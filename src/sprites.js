@@ -543,7 +543,8 @@ export function getSprite(id) {
 // ───────── 正式美術（Gemini 原圖 → scripts/process-art.py → art/humans/代號.png，112×112）─────────
 // 有圖的人類用圖，沒有的繼續用上面的暫時版。新增圖時把代號加進 ART。
 export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE',
-  'COW_BACK', 'PIG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK', 'DOG', 'DOG_BACK']; // _BACK = 家畜在我方時的背面圖
+  'COW', 'PIG', 'SHEEP', 'CHICKEN', 'DOG',
+  'COW_BACK', 'PIG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK', 'DOG_BACK']; // _BACK = 家畜在我方時的背面圖
 
 /** 這張圖載入了沒（沒有暫時版的圖要先問過才能畫） */
 export const hasArt = (id) => !!cache[id];
