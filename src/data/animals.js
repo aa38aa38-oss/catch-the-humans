@@ -30,11 +30,11 @@ export const ANIMALS = {
     learnset: [{ level: 8, move: 'BUSYBODY' }, { level: 15, move: 'CHICKEN_FIRST' }, { level: 25, move: 'NO_EGG_TODAY' }, { level: 35, move: 'POPCORN_CHICKEN' }, { level: 45, move: 'CHAOS' }],
   },
   DOG: {
-    name: '狗', desc: '攻守均衡',
-    base: { hp: 75, atk: 85, def: 70, spd: 85 },
+    name: '奇異果', desc: '攻擊力強',
+    base: { hp: 75, atk: 100, def: 70, spd: 70 },
     moves: ['CORGI_BITE', 'PUPPY_EYES'],
     learnset: [{ level: 8, move: 'GUARD_DOG' }, { level: 15, move: 'BUTT_BUMP' }, { level: 25, move: 'LICK_WOUND' }, { level: 35, move: 'DOG_BITES_DONGBIN' }, { level: 45, move: 'CORNERED_DOG' }],
   },
 };
 
-export const ANIMAL_ORDER = ['COW', 'PIG', 'SHEEP', 'CHICKEN', 'DOG'];
+export const ANIMAL_ORDER = ['COW', 'PIG', 'DOG', 'SHEEP', 'CHICKEN'];

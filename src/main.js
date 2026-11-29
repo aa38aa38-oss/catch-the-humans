@@ -236,7 +236,7 @@ function drawTitle(now) {
 function drawSelect(now) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
-  text('選擇你的家畜', W / 2, 10, C.ink, FONT, 'center');
+  text('選擇遊戲主角', W / 2, 10, C.ink, FONT, 'center');
   ANIMAL_ORDER.forEach((id, i) => {
     const x = 3 + i * 76, y = 34;
     if (i === SEL) {
