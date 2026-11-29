@@ -547,7 +547,8 @@ export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE',
   'COW', 'PIG', 'SHEEP', 'CHICKEN', 'DOG',
   'COW_BACK', 'PIG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK', 'DOG_BACK',
   'ANGLER', 'FIREFIGHTER', 'CHEF', 'TANG_KI', 'LIFEGUARD',
-  'IRON_FAN', 'MASON', 'WEATHERMAN', 'ZHUGE', 'BULL_KING', 'HANZO'];
+  'IRON_FAN', 'MASON', 'WEATHERMAN', 'ZHUGE', 'BULL_KING', 'HANZO',
+  'ACE', 'ASH', 'MOUNTAIN_MONKEY', 'BATMAN', 'GAARA', 'AOKIJI'];
 
 /** 這張圖載入了沒（沒有暫時版的圖要先問過才能畫） */
 export const hasArt = (id) => !!cache[id];
