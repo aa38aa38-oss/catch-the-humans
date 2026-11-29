@@ -131,6 +131,27 @@ export const MOVES = {
   },
   CHAOS: { name: '雞飛狗跳', kind: 'attack', element: null, pp: 10, power: 25, accuracy: 90, hits: [2, 5] },
 
+  // 狗
+  CORGI_BITE: { name: '咬住不放', kind: 'attack', element: null, pp: 25, power: 45, accuracy: 100 },
+  PUPPY_EYES: {
+    name: '無辜眼神', kind: 'status', element: null, pp: 15, accuracy: 100,
+    effect: { stat: 'atk', stages: -1, target: 'foe' },
+    text: '{user}用水汪汪的大眼睛看著{foe}。{foe}下不了手。',
+  },
+  GUARD_DOG: {
+    name: '看門狗', kind: 'status', element: null, pp: 15, accuracy: 100,
+    effect: { stat: 'def', stages: 1, target: 'self' },
+    text: '{user}擺出看門的架勢，連主人都不放過。',
+  },
+  BUTT_BUMP: { name: '電臀衝撞', kind: 'attack', element: null, pp: 15, power: 65, accuracy: 100, priority: 1 },
+  LICK_WOUND: {
+    name: '舔舔傷口', kind: 'status', element: null, pp: 5, accuracy: 100,
+    effect: { heal: 0.5 },
+    text: '{user}認真舔了舔傷口。口水療法。',
+  },
+  DOG_BITES_DONGBIN: { name: '狗咬呂洞賓', kind: 'attack', element: null, pp: 10, power: 85, accuracy: 95 },
+  CORNERED_DOG: { name: '狗急跳牆', kind: 'attack', element: null, pp: 5, power: 115, accuracy: 90, recoil: 0.15 },
+
   // ── 野生人類 ──
   FIRE_FIST: { name: '火拳', kind: 'attack', element: 'FIRE', pp: 15, power: 50, accuracy: 100 },
   FLAME_RING: {

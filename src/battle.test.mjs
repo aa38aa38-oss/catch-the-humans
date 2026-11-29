@@ -89,7 +89,7 @@ for (let i = 0; i < 2000; i++) {
   const w = rollWild(Object.values(AREAS)[i % Object.keys(AREAS).length], Math.random, GRADES);
   const st = createBattle({
     mode: 'wild', seed: i,
-    teams: [[animal(ANIMAL_ORDER[i % 4]), human('FIREFIGHTER', 4)], [human(w.species, w.level, w.gradeId)]],
+    teams: [[animal(ANIMAL_ORDER[i % ANIMAL_ORDER.length]), human('FIREFIGHTER', 4)], [human(w.species, w.level, w.gradeId)]],
   });
   let turns = 0;
   while (st.winner === null && turns < 100) {

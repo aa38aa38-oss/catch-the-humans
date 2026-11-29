@@ -13,6 +13,9 @@ COLORS = 48         # 減色後最多幾色
 OUTLINE = (32, 30, 40, 255)
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 
+# 被腳或手圍住、從四邊流不到的白色洞：代號 → 洞中心的相對位置 (x, y)
+HOLES = {'CHICKEN_BACK': [(0.489, 0.788)]}
+
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
 
 def cut_subtitle(im):
@@ -28,10 +31,11 @@ def cut_subtitle(im):
     y -= max(2, h // 200)   # 再往上多切幾行，把條上緣的亮邊也切掉
     return im.crop((0, 0, w, y)), True
 
-def remove_white(im):
+def remove_white(im, holes=()):
     """從四邊開始，把連在一起的白色背景變透明（人物身上的白衣服不會被去掉）"""
     im = im.convert('RGBA'); w, h = im.size; px = im.load()
     q = deque((x, y) for x in range(w) for y in (0, h - 1)) ; q.extend((x, y) for y in range(h) for x in (0, w - 1))
+    q.extend((int(x * w), int(y * h)) for x, y in holes)
     seen = set()
     while q:
         x, y = q.popleft()
@@ -46,7 +50,7 @@ def process(path):
     name = os.path.splitext(os.path.basename(path))[0]
     im = Image.open(path).convert('RGB')
     im, had_bar = cut_subtitle(im)
-    im = remove_white(im)
+    im = remove_white(im, HOLES.get(name, ()))
     im = im.crop(im.getbbox())
     w, h = im.size; k = (SIZE - 2) / max(w, h)
     small = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)

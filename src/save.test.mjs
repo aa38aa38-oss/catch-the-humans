@@ -22,13 +22,13 @@ if (JSON.stringify(G) !== before) { const a = JSON.parse(before), b = G; for (co
 assert(JSON.stringify(G) === before, '匯入後進度一模一樣');
 console.log('匯出／匯入存檔測試全部通過 ✔');
 
-// 美術：ART 清單裡的每張圖都要存在，而且是有效的人類代號
+// 美術：ART 清單裡的每張圖都要存在，而且是有效的人類或家畜代號（家畜背面 = 代號_BACK）
 const fs = await import('node:fs');
-const { HUMANS } = await import('./data/humans.js');
+const { HUMANS, ANIMALS } = await import('./data/index.js');
 const src = fs.readFileSync(new URL('./sprites.js', import.meta.url), 'utf8');
 const art = JSON.parse(src.match(/export const ART = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
 for (const id of art) {
-  assert(HUMANS[id], `ART 裡的 ${id} 不是人類代號`);
+  assert(HUMANS[id] || ANIMALS[id.replace(/_BACK$/, '')], `ART 裡的 ${id} 不是人類或家畜代號`);
   assert(fs.existsSync(new URL(`../art/humans/${id}.png`, import.meta.url)), `少了 art/humans/${id}.png`);
 }
 console.log(`美術檔案檢查通過（${art.length} 張）✔`);

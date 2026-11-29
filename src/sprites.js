@@ -105,6 +105,20 @@ function sheep() {
   return g.outline();
 }
 
+// 柯基：正常用 art/humans/DOG.png，這張是圖載入失敗時的暫時版
+function dog() {
+  const T = '#d89a5c', W = '#f4f0e0', S = '#34302e', P = '#d89090';
+  const g = new Grid();
+  g.rect(7, 21, 3, 4, W).rect(17, 21, 3, 4, W).rect(10, 22, 2, 3, T).rect(20, 22, 2, 3, T);
+  g.line(6, 14, 3, 9, S).line(5, 14, 2, 9, S).ell(2.5, 8, 1.4, 1.8, W);
+  g.ell(13, 17, 9, 5, T);
+  g.ell(12, 15, 6, 3, S).ell(19, 19, 4, 3.5, W);
+  g.ell(22, 12, 4.5, 4.5, T).ell(25, 14, 2.6, 2, W).px(27, 13, K).px(26, 13, K);
+  g.rect(19, 4, 2, 5, T).rect(23, 4, 2, 5, T).px(20, 6, P).px(20, 7, P).px(24, 6, P).px(24, 7, P);
+  g.px(23, 11, K).line(23, 8, 25, 12, W);
+  return g.outline();
+}
+
 function chicken() {
   const W = '#fcfaf2', G = '#d8d4c8', R = '#e04040', Y = '#f0b830';
   const g = new Grid();
@@ -517,10 +531,10 @@ const DRAW = {
   KISAME: kisame, ELSA: elsa, BRUCE_LEE: bruceLee, CHEN_CAIYOU: chenCaiyou,
   BIAO_GE: biaoGe, THE_ROCK: theRock, MASON: mason,
   SUPERMAN: superman, DANCING_UNCLE: dancingUncle, STORM: storm, ZHUGE: zhuge, WEATHERMAN: weatherman,
-  RAT: rat, PIGEON: pigeon, STAFF: staff, CAT_STAFF: catStaff, SALES: sales, COW: cow, PIG: pig, SHEEP: sheep, CHICKEN: chicken, ACE: ace, THING: thing, IRON_FAN: ironFan, FIREFIGHTER: firefighter };
+  RAT: rat, PIGEON: pigeon, STAFF: staff, CAT_STAFF: catStaff, SALES: sales, COW: cow, PIG: pig, SHEEP: sheep, CHICKEN: chicken, DOG: dog, ACE: ace, THING: thing, IRON_FAN: ironFan, FIREFIGHTER: firefighter };
 const cache = {};
 
-/** 回傳 28×28 的角色圖（canvas） */
+/** 回傳角色圖（canvas）：暫時版 28×28，正式美術 112×112 */
 export function getSprite(id) {
   if (!cache[id]) cache[id] = DRAW[id]().toCanvas();
   return cache[id];
@@ -528,7 +542,11 @@ export function getSprite(id) {
 
 // ───────── 正式美術（Gemini 原圖 → scripts/process-art.py → art/humans/代號.png，112×112）─────────
 // 有圖的人類用圖，沒有的繼續用上面的暫時版。新增圖時把代號加進 ART。
-export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE'];
+export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE',
+  'COW_BACK', 'PIG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK', 'DOG', 'DOG_BACK']; // _BACK = 家畜在我方時的背面圖
+
+/** 這張圖載入了沒（沒有暫時版的圖要先問過才能畫） */
+export const hasArt = (id) => !!cache[id];
 
 /** 遊戲開始前載入所有圖；載入失敗的就用暫時版 */
 export function loadArt() {

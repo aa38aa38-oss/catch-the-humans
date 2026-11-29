@@ -21,7 +21,7 @@ import { explore, drawWorld, placeAt } from './overworld.js';
 import { synthesize, shipPrice, SYNTH_MATERIALS, MAX_BOOST } from './ranch.js';
 import { ITEMS, SHOP } from './data/items.js';
 import { itemCount, addItem } from './save.js';
-import { SIZE, loadArt, ART } from './sprites.js';
+import { SIZE, loadArt, ART, hasArt } from './sprites.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, say, show, clearText, menu, box, text, chip, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
@@ -64,7 +64,10 @@ function drawFighter(s, now) {
   const sz = SIZE * 4 * sc;
   const cx = p.x + 56 + v.x + wobble, cy = p.y + 56;
   const flip = posOf(s) === 'top' && f.kind === 'animal';
-  if (!v.blink || Math.floor(now / 70) % 2) sprite(f.species, cx - sz / 2, cy - sz / 2 + v.drop * 112, 4 * sc, { flip });
+  // 家畜在我方時用背面圖
+  const back = `${f.species}_BACK`;
+  const art = posOf(s) === 'bottom' && f.kind === 'animal' && hasArt(back) ? back : f.species;
+  if (!v.blink || Math.floor(now / 70) % 2) sprite(art, cx - sz / 2, cy - sz / 2 + v.drop * 112, 4 * sc, { flip });
   ctx.restore();
 }
 
@@ -212,7 +215,7 @@ function drawTitle(now) {
   ball(W / 2, 114 + bob, 50, { alpha: 0.4, squash: Math.sin(now / 160) * 0.04 });
   text('人類捕捉計畫', W / 2, 14, C.ink, BIG, 'center');
   text('CATCH  THE  HUMANS', W / 2, 50, C.ball, FONT, 'center');
-  ANIMAL_ORDER.forEach((a, i) => sprite(a, 46 + i * 76, 196 + (i % 2) * 6, 2));
+  ANIMAL_ORDER.forEach((a, i) => sprite(a, 12 + i * 76, 196 + (i % 2) * 6, 2));
   if (!UI.menu && Math.floor(now / 500) % 2) text('按 A 開始', W / 2, 172, C.ink, FONT, 'center');
   drawMenu();
 }
@@ -222,7 +225,7 @@ function drawSelect(now) {
   ctx.fillRect(0, 0, W, H);
   text('選擇你的家畜', W / 2, 10, C.ink, FONT, 'center');
   ANIMAL_ORDER.forEach((id, i) => {
-    const x = 40 + i * 77, y = 34;
+    const x = 3 + i * 76, y = 34;
     if (i === SEL) {
       ctx.fillStyle = C.grass;
       ctx.beginPath(); ctx.roundRect(x, y, 74, 74, 6); ctx.fill();
@@ -403,7 +406,7 @@ async function selectAnimal() {
       if (i === 0) break;
       continue;
     }
-    SEL = (SEL + (k === 'LEFT' || k === 'UP' ? -1 : 1) + 4) % 4;
+    SEL = (SEL + (k === 'LEFT' || k === 'UP' ? -1 : 1) + ANIMAL_ORDER.length) % ANIMAL_ORDER.length;
     sfx('move');
   }
   newGame(ANIMAL_ORDER[SEL]);
@@ -613,7 +616,7 @@ async function secretHumans() {
 }
 
 async function secretAnimal() {
-  const i = await menu(ANIMAL_ORDER.map((a) => ANIMALS[a].name), { x: 224, y: 40, w: 160, h: 164, rowH: 34 });
+  const i = await menu(ANIMAL_ORDER.map((a) => ANIMALS[a].name), { x: 224, y: 40, w: 160, h: 198, rowH: 34 });
   if (i < 0) return;
   const level = await pickLevel();
   if (!level) return;
