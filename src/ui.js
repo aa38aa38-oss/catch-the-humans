@@ -407,7 +407,9 @@ export function cursor(x, y) {
 }
 export function sprite(id, x, y, scale = 4, { flip = false } = {}) {
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  // 大圖縮很小（地圖上走路）時開平滑，不然會花掉
+  ctx.imageSmoothingEnabled = getSprite(id).width >= SIZE * scale * 3;
+  ctx.imageSmoothingQuality = 'high';
   if (flip) {
     ctx.translate(x + SIZE * scale, y);
     ctx.scale(-1, 1);

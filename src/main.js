@@ -22,6 +22,7 @@ import { synthesize, shipPrice, SYNTH_MATERIALS, MAX_BOOST } from './ranch.js';
 import { ITEMS, SHOP } from './data/items.js';
 import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
+import { loadScenes, battleBg } from './scenes.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, say, show, clearText, menu, box, text, chip, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
@@ -114,11 +115,23 @@ function drawInfo(s, now) {
 function drawBattle(now) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = C.grass;
-  ctx.beginPath(); ctx.ellipse(316, 110, 62, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.ellipse(72, 186, 70, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = C.grassDk;
-  for (const [x, y] of [[278, 106], [340, 112], [304, 116], [40, 182], [96, 190], [70, 180]]) ctx.fillRect(x, y, 6, 2);
+  // 背景：依目前所在的地圖換場景
+  const bg = battleBg(G.pos.map);
+  if (bg) {
+    ctx.drawImage(bg, 0, 0);
+    // 兩邊腳下的站台：陰影加亮邊，讓角色站得住
+    for (const [x, y, rx] of [[316, 110, 62], [72, 186, 70]]) {
+      ctx.fillStyle = 'rgba(24,20,32,0.28)';
+      ctx.beginPath(); ctx.ellipse(x, y, rx, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = C.grass;
+    ctx.beginPath(); ctx.ellipse(316, 110, 62, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(72, 186, 70, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = C.grassDk;
+    for (const [x, y] of [[278, 106], [340, 112], [304, 116], [40, 182], [96, 190], [70, 180]]) ctx.fillRect(x, y, 6, 2);
+  }
 
   ctx.save();
   ctx.translate(B.shake ? Math.round(Math.sin(now / 20) * B.shake) : 0, 0);
@@ -1642,7 +1655,7 @@ async function pvpBattle(conn, mine, getOpp) {
 
 // ───────── 啟動 ─────────
 async function boot() {
-  await Promise.all([loadFont(), loadArt()]);
+  await Promise.all([loadFont(), loadArt(), loadScenes()]);
   requestAnimationFrame(render);
   // 檢查美術用：網址加 ?test-battle=代號，直接跟那隻人類打
   const t = new URLSearchParams(location.search).get('test-battle');

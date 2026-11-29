@@ -31,6 +31,12 @@ for (const id of art) {
   assert(HUMANS[id] || ANIMALS[id.replace(/_BACK$/, '')], `ART 裡的 ${id} 不是人類或家畜代號`);
   assert(fs.existsSync(new URL(`../art/humans/${id}.png`, import.meta.url)), `少了 art/humans/${id}.png`);
 }
+const { BATTLE_BG } = await import('./scenes.js');
+const { MAPS } = await import('./data/maps/index.js');
+for (const id of BATTLE_BG) {
+  assert(MAPS[id], `BATTLE_BG 裡的 ${id} 不是地圖代號`);
+  assert(fs.existsSync(new URL(`../art/bg/${id}.png`, import.meta.url)), `少了 art/bg/${id}.png`);
+}
 console.log(`美術檔案檢查通過（${art.length} 張）✔`);
 
 // 隊伍順序：家畜可以換到任何位置，存檔後順序不變

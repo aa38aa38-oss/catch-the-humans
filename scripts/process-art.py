@@ -14,7 +14,8 @@ OUTLINE = (32, 30, 40, 255)
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 
 # 被腳或手圍住、從四邊流不到的白色洞：代號 → 洞中心的相對位置 (x, y)
-HOLES = {'CHICKEN_BACK': [(0.489, 0.788)]}
+HOLES = {'CHICKEN_BACK': [(0.489, 0.788)],
+         'ANGLER': [(0.886, 0.152), (0.778, 0.322), (0.35, 0.34), (0.751, 0.366)]}
 
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
 

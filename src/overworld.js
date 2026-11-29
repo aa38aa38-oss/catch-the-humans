@@ -2,6 +2,7 @@
 // 只負責「走」，遇到事情（遇敵、對話、開選單）就回傳一個事件給 main.js 處理。
 import { MAPS } from './data/maps/index.js';
 import { TILES } from './data/tiles.js';
+import { drawAtlasTile } from './scenes.js';
 import { G, save } from './save.js';
 import { W, H, ctx, C, FONT, text, box, sprite, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
 
@@ -31,6 +32,48 @@ function syncPixels() {
 }
 
 // ───────── 畫格子 ─────────
+// 有正式圖塊的格子
+const ART_TILE = {
+  '"': 'grass', p: 'brick', w: 'wall', '*': 'tree', e: 'door', '.': 'floor', ':': 'checker', '#': 'iwall',
+  B: 'counter', '=': 'ticket', n: 'board', '|': 'pillar', g: 'gate', S: 'stairs', b: 'benchf',
+};
+// 鋪在地板上、上面的東西仍用程式畫的格子
+const ON_FLOOR = {
+  _: [['#f0c830', 0, 10, 32, 8], ...[2, 8, 14, 20, 26].map((i) => ['#c8a020', i, 12, 3, 3])],
+  ',': [4, 12, 20, 28].flatMap((i) => [4, 12, 20, 28].map((j) => ['#9fb2c8', i, j, 3, 3])),
+  G: [['#8a8e98', 0, 0, 5, 32], ['#8a8e98', 27, 0, 5, 32], ['#48b860', 12, 10, 8, 12]],
+  s: [['#3c5ca8', 3, 4, 26, 22], ['#2c4a8c', 3, 4, 26, 6], ['#f4f4f0', 6, 6, 8, 3]],
+};
+
+/** 用圖塊畫；畫不了回傳 false */
+function drawArtTile(t, x, y, tx, ty) {
+  const m = currentMap();
+  let name = ART_TILE[t];
+  if (t === 'o') name = tileAt(m, tx, ty - 1) === 'o' ? 'asphalt' : 'road';
+  if (t === 'b' && m === MAPS.TPE_PLAZA) name = 'bench';
+  if (ON_FLOOR[t]) name = 'floor';
+  if (!name || !drawAtlasTile(ctx, name, x, y, TILE)) return false;
+  const deco = [...(ON_FLOOR[t] ?? [])];
+  if (t === '"') {
+    // 草皮和別的地面交界處加石頭路緣，裡面偶爾開幾朵花（位置固定）
+    const other = (dx, dy) => tileAt(m, tx + dx, ty + dy) !== '"';
+    if (other(0, -1)) deco.push(['#eadfc4', 0, 0, 32, 3], ['#8c7a5c', 0, 3, 32, 1]);
+    if (other(0, 1)) deco.push(['#eadfc4', 0, 28, 32, 3], ['#8c7a5c', 0, 31, 32, 1]);
+    if (other(-1, 0)) deco.push(['#eadfc4', 0, 0, 3, 32], ['#8c7a5c', 3, 0, 1, 32]);
+    if (other(1, 0)) deco.push(['#eadfc4', 29, 0, 3, 32], ['#8c7a5c', 28, 0, 1, 32]);
+    const k = (tx * 7 + ty * 13) % 5;
+    if (k < 2) for (const [fx, fy] of k ? [[8, 9], [21, 19]] : [[19, 8]]) {
+      const petal = k ? '#fff4f0' : '#ffd84c';
+      deco.push([petal, fx, fy - 2, 2, 6], [petal, fx - 2, fy, 6, 2], ['#e0662c', fx, fy, 2, 2]);
+    }
+  }
+  for (const [col, dx, dy, w, h] of deco) {
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x) + dx, Math.round(y) + dy, w, h);
+  }
+  return true;
+}
+
 function drawTile(t, x, y, now) {
   const T = TILE;
   const f = (col, dx = 0, dy = 0, w = T, h = T) => { ctx.fillStyle = col; ctx.fillRect(x + dx, y + dy, w, h); };
@@ -107,7 +150,9 @@ export function drawWorld(now) {
   for (let ty = y0; ty <= y0 + 10; ty++)
     for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) {
       const t = m.rows[ty]?.[tx];
-      if (t) drawTile(t, tx * TILE - camX, ty * TILE - camY, now);
+      if (!t) continue;
+      const sx = tx * TILE - camX, sy = ty * TILE - camY;
+      if (!drawArtTile(t, sx, sy, tx, ty)) drawTile(t, sx, sy, now);
     }
   for (const l of m.labels ?? []) {
     const lx = l.x * TILE - camX + TILE / 2, ly = l.y * TILE - camY;
@@ -125,6 +170,8 @@ export function drawWorld(now) {
   // 主角
   const bob = OW.walking ? Math.abs(Math.sin(now / 60)) * -2 : 0;
   const dir = G.pos.dir;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(OW.px - camX + 16, OW.py - camY + 29, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
   sprite(G.animal.species, OW.px - camX + 2, OW.py - camY + 2 + bob, 1, { flip: dir === 'LEFT' });
   if (dir === 'UP' || dir === 'DOWN') {
     // 只有側面圖，用小箭頭表示面向
