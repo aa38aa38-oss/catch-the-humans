@@ -15,7 +15,12 @@ ROOT = os.path.join(os.path.dirname(__file__), '..')
 
 # 被腳或手圍住、從四邊流不到的白色洞：代號 → 洞中心的相對位置 (x, y)
 HOLES = {'CHICKEN_BACK': [(0.489, 0.788)],
-         'ANGLER': [(0.886, 0.152), (0.778, 0.322), (0.35, 0.34), (0.751, 0.366)]}
+         'ANGLER': [(0.886, 0.152), (0.778, 0.322), (0.35, 0.34), (0.751, 0.366)],
+         'IRON_FAN': [(0.377, 0.152), (0.18, 0.537), (0.172, 0.787)],
+         'MASON': [(0.27, 0.715), (0.715, 0.76)]}
+
+# 身體佔滿畫面下緣、會被誤認成字幕條的圖
+NO_SUBTITLE = {'WEATHERMAN'}
 
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
 
@@ -50,7 +55,7 @@ def remove_white(im, holes=()):
 def process(path):
     name = os.path.splitext(os.path.basename(path))[0]
     im = Image.open(path).convert('RGB')
-    im, had_bar = cut_subtitle(im)
+    im, had_bar = (im, False) if name in NO_SUBTITLE else cut_subtitle(im)
     im = remove_white(im, HOLES.get(name, ()))
     im = im.crop(im.getbbox())
     w, h = im.size; k = (SIZE - 2) / max(w, h)
