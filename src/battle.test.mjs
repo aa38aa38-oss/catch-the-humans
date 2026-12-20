@@ -6,7 +6,8 @@ import { ANIMALS, HUMANS, MOVES, GRADES, AREAS, DATA_VERSION } from './data/inde
 import { ANIMAL_ORDER } from './data/animals.js';
 import { createIndividual, toWire, fromWire, defaultMoves, movesLearnedAt, learnableMoves } from './individual.js';
 import { MAPS, START, FIRST_RESPAWN } from './data/maps/index.js';
-import { synthesize, synthBlock, shipPrice, MAX_BOOST } from './ranch.js';
+import { synthesize, synthPlan, synthBlock, shipPrice, MAX_BOOST } from './ranch.js';
+import { RECIPES } from './data/recipes.js';
 import { ITEMS, SHOP, STARTING_BAG } from './data/items.js';
 import { makeFighter } from './battle.js';
 import { TILES } from './data/tiles.js';
@@ -235,33 +236,36 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   assert.equal(active(st, 0).stages.acc, -2, '飛沙走石最多降 2 次');
 }
 
-// ── 養殖場：合成強化、出貨 ──
+// ── 養殖場：合成、出貨 ──
 {
   const main = human('FIREFIGHTER', 10, 'CHOICE');
   const before = makeFighter(main, 0, 0).stats.atk;
-  assert.ok(synthBlock(main, [human('FIREFIGHTER')]), '材料不夠');
+  assert.ok(synthBlock(main, []), '沒有材料');
   assert.equal(synthBlock(main, [human('ACE'), human('THING')]), null, '不同種也可以合成');
-  // 同種三隻：一定還是同種，肉質升一級
-  assert.equal(synthesize(main, [human('FIREFIGHTER'), human('FIREFIGHTER')]).gradeUp, true);
-  assert.equal(main.species, 'FIREFIGHTER');
-  assert.equal(main.gradeId, 'PRIME', '冷凍肉 → 溫體牛');
-  assert.equal(main.boost, 1);
+  // 同種兩隻材料：種類不變、強化 +4、肉質升一級、拿到經驗值
+  const plan = synthPlan(main, [human('FIREFIGHTER', 5), human('FIREFIGHTER', 5)]);
+  assert.deepEqual([plan.species, plan.boost, plan.gradeId, plan.exp], ['FIREFIGHTER', 4, 'PRIME', 40]);
+  synthesize(main, [human('FIREFIGHTER', 5), human('FIREFIGHTER', 5)]);
+  assert.equal(makeFighter(main, 0, 0).name, '消防隊員+4');
   assert.ok(makeFighter(main, 0, 0).stats.atk > before, '能力變強');
-  assert.equal(makeFighter(main, 0, 0).name, '消防隊員+1');
-  // 不同種：結果隨機變成其中一種；肉質取最好的再升一級
-  const mix = human('ACE', 12, 'CHOICE');
-  const r = synthesize(mix, [human('THING', 5, 'PRIME'), human('IRON_FAN')], () => 0.5); // 0.5 → 第 2 隻（石頭人）
-  assert.deepEqual([r.changed, mix.species, mix.gradeId, mix.level], [true, 'THING', 'A5', 12], '變成石頭人、溫體牛再升一級 = A5、等級沿用主體');
-  assert.ok(mix.moves.every((m) => learnableMoves('human', 'THING').has(m)), '變種之後招式要換成新物種的');
-  const seenKinds = new Set();
-  for (let i = 0; i < 60; i++) {
-    const m = human('ACE');
-    synthesize(m, [human('THING'), human('IRON_FAN')]);
-    seenKinds.add(m.species);
+  assert.ok(main.level > 10 || main.exp > 0, '材料給經驗值');
+  // 同屬性 +1，不同屬性 +0
+  assert.equal(synthPlan(human('ACE'), [human('CHEF')]).boost, 1);
+  assert.equal(synthPlan(human('ACE'), [human('THING')]).boost, 0);
+  // 配方：誰當主體都可以，招式換成新物種的
+  for (const [a, b] of [['CHEF', 'ANGLER'], ['ANGLER', 'CHEF']]) {
+    const m = human(a, 12);
+    assert.equal(synthesize(m, [human(b)]).species, 'RAMSAY');
+    assert.ok(m.moves.every((x) => learnableMoves('human', 'RAMSAY').has(x)));
   }
-  assert.equal(seenKinds.size, 3, '三種都有機會出現');
+  for (const r of RECIPES) assert.ok(HUMANS[r.a] && HUMANS[r.b] && HUMANS[r.to] && r.hint, `配方 ${r.id} 有問題`);
+  // 傳承來的招式可以拿去連線
+  const heir = human('ACE', 8);
+  assert.ok(synthPlan(heir, [human('THING')]).inherit.includes('ROCK_PUNCH'));
+  heir.moves = [heir.moves[0], 'ROCK_PUNCH'];
+  assert.ok(fromWire(toWire(heir), 50), '傳承招式可以傳');
   main.boost = MAX_BOOST;
-  assert.ok(synthBlock(main, [human('FIREFIGHTER'), human('FIREFIGHTER')]), '強化有上限');
+  assert.ok(synthBlock(main, [human('FIREFIGHTER')]), '強化有上限');
   assert.ok(shipPrice(human('ACE', 10, 'A5')) > shipPrice(human('ACE', 10, 'CHOICE')), 'A5 比較貴');
   // 連線時強化次數也會傳過去
   const w = toWire(main);

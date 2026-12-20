@@ -75,6 +75,24 @@ def tiles(path):
     atlas.quantize(128, method=Image.MEDIANCUT).save(os.path.join(ROOT, 'art/tiles/atlas.png'), optimize=True)
     print(f'atlas.png：{len(order)} 個圖塊')
 
+def region_tiles(path):
+    """四大天王地圖的圖塊表（4×4）→ art/tiles/regions.png，順序見 src/scenes.js 的 REGION"""
+    im = Image.open(path).convert('RGB')
+    xs, ys = segments(im, 0), segments(im, 1)
+    out = Image.new('RGB', (T * 16, T))
+    for r, (y0, y1) in enumerate(ys):
+        for c, (x0, x1) in enumerate(xs):
+            tile = im.crop((x0 + 6, y0 + 6, x1 - 6, y1 - 6)).resize((T, T), Image.LANCZOS)
+            if c < 2 and not (r == 2 and c == 1):   # 走得到的地面：降低對比，角色才看得清楚
+                tile = ImageEnhance.Brightness(ImageEnhance.Contrast(tile).enhance(0.55)).enhance(1.08)
+            elif c > 1:                             # 牆和障礙：壓暗一點，一眼看出走不過去
+                tile = ImageEnhance.Brightness(tile).enhance(0.9)
+            out.paste(tile, ((r * 4 + c) * T, 0))
+    out.quantize(128, method=Image.MEDIANCUT).save(os.path.join(ROOT, 'art/tiles/regions.png'), optimize=True)
+    print('regions.png：16 個圖塊')
+
 for d in ('art/bg', 'art/tiles'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
 for f in sorted(glob.glob(os.path.join(ROOT, 'art/source/bg/*.png'))): background(f)
 tiles(os.path.join(ROOT, 'art/source/tiles/taipei.png'))
+if os.path.exists(os.path.join(ROOT, 'art/source/tiles/regions.png')):
+    region_tiles(os.path.join(ROOT, 'art/source/tiles/regions.png'))

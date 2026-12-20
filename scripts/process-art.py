@@ -21,7 +21,8 @@ HOLES = {'CHICKEN_BACK': [(0.489, 0.788)],
          'GAARA': [(0.877, 0.385), (0.242, 0.467), (0.832, 0.779)]}
 
 # 身體佔滿畫面下緣、會被誤認成字幕條的圖
-NO_SUBTITLE = {'WEATHERMAN'}
+NO_SUBTITLE = {'WEATHERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
+               'NPC_TURTLE', 'NPC_FROG', 'STAFF', 'CAT_STAFF', 'SALES', 'RAT', 'PIGEON', 'NPC_RACCOON'}
 
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
 

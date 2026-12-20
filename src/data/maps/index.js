@@ -12,8 +12,9 @@
 import { TPE_PLAZA, TPE_HALL, TPE_PLATFORM } from './taipei.js';
 import { RANCH } from './ranch.js';
 import { TRAIN_GYM } from './train.js';
+import { NIGHT_MARKET, HARBOR, GORGE, TOWER101 } from './regions.js';
 
-export const MAPS = { TPE_PLAZA, TPE_HALL, TPE_PLATFORM, RANCH, TRAIN_GYM };
+export const MAPS = { TPE_PLAZA, TPE_HALL, TPE_PLATFORM, RANCH, TRAIN_GYM, NIGHT_MARKET, HARBOR, GORGE, TOWER101 };
 
 /** 新遊戲的出發點 */
 export const START = { map: 'TPE_PLAZA', x: 9, y: 9, dir: 'UP' };

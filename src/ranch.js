@@ -1,52 +1,74 @@
-// 人類養殖場的規則：合成強化、出貨價格（純邏輯，方便測試）。
+// 人類養殖場的規則：合成、出貨價格（純邏輯，方便測試）。
+//
+// 合成：主體 1 隻＋材料 1～2 隻。結果完全看得到、沒有運氣成分：
+//   - 主體的種類不變；湊到配方（data/recipes.js）就進化成配方指定的人類
+//   - 強化值：同種材料 +2、同屬性材料 +1（配方至少 +1），最多 10，每點能力 +3%
+//   - 肉質：取最好的；兩隻材料的肉質都不比主體差時，再升一級
+//   - 經驗值：每隻材料給「等級 × 4」
+//   - 招式傳承：可以從材料學會的招裡挑一招給主體
 import { GRADES, HUMANS } from './data/index.js';
+import { RECIPES } from './data/recipes.js';
 import { defaultMoves } from './individual.js';
+import { gainExp } from './battle.js';
 
-export const SYNTH_MATERIALS = 2; // 主體之外要幾隻人類當材料（不同種也可以）
-export const MAX_BOOST = 5; // 最多強化幾次
-export const BOOST_STAT = 0.04; // 每次強化，能力值 +4%
+export const MAX_MATERIALS = 2;
+export const MAX_BOOST = 10;
+export const BOOST_STAT = 0.03;
 
 /** 強化帶來的能力倍率 */
 export const boostMult = (boost = 0) => 1 + BOOST_STAT * Math.min(MAX_BOOST, boost);
 
-/** 能不能拿 materials 來強化 main；回傳 null 代表可以，否則回傳原因 */
+/** 能不能拿 materials 合成 main；回傳 null 代表可以，否則回傳原因 */
 export function synthBlock(main, materials) {
   if (main.kind !== 'human') return '只有人類可以合成。';
-  if ((main.boost ?? 0) >= MAX_BOOST) return '已經強化到最高了。';
-  if (materials.length !== SYNTH_MATERIALS) return `需要 ${SYNTH_MATERIALS} 隻材料。`;
+  if (materials.length < 1 || materials.length > MAX_MATERIALS) return `需要 1～${MAX_MATERIALS} 隻材料。`;
   if (materials.some((m) => m.uid === main.uid)) return '主體不能當材料。';
   if (materials.some((m) => m.kind !== 'human')) return '只有人類可以當材料。';
+  if ((main.boost ?? 0) >= MAX_BOOST && !recipeFor(main, materials)) return '已經強化到最高了，只能用在配方進化。';
   return null;
+}
+
+export function recipeFor(main, materials) {
+  return RECIPES.find((r) => materials.some((m) =>
+    (main.species === r.a && m.species === r.b) || (main.species === r.b && m.species === r.a))) ?? null;
 }
 
 const gradeIndex = (id) => Math.max(0, GRADES.findIndex((g) => g.id === id));
 
-/**
- * 合成：3 隻合成 1 隻（主體＋2 隻材料，可以不同種）。
- * - 結果隨機變成 3 隻裡面其中一種人類（同種的越多，越容易變成那一種）
- * - 肉質：取 3 隻裡最好的，再升一級（最高 A5）
- * - 強化次數：主體的 +1；等級、經驗值、耳標沿用主體
- * - 變成別種人類時，招式換成那種人類在這個等級會的招
- * 回傳 { from, to, gradeUp, changed }
- */
-export function synthesize(main, materials, rand = Math.random) {
+/** 合成之前先算出結果（給玩家確認用） */
+export function synthPlan(main, materials) {
+  const recipe = recipeFor(main, materials);
+  const species = recipe ? recipe.to : main.species;
+  let boost = 0;
+  for (const m of materials) {
+    if (m.species === main.species) boost += 2;
+    else if (HUMANS[m.species].element === HUMANS[main.species].element) boost += 1;
+  }
+  if (recipe) boost = Math.max(1, boost);
+  boost = Math.min(MAX_BOOST, (main.boost ?? 0) + boost);
+  let grade = Math.max(...[main, ...materials].map((h) => gradeIndex(h.gradeId)));
+  if (materials.length === 2 && materials.every((m) => gradeIndex(m.gradeId) >= gradeIndex(main.gradeId))) grade = Math.min(GRADES.length - 1, grade + 1);
+  const exp = materials.reduce((sum, m) => sum + m.level * 4, 0);
+  const fee = 50 * materials.length + (recipe ? 200 : 0);
+  const moves = recipe ? defaultMoves('human', species, main.level) : [...main.moves];
+  const inherit = [...new Set(materials.flatMap((m) => m.moves))].filter((id) => !moves.includes(id));
+  return { recipe, species, boost, gradeId: GRADES[grade].id, exp, fee, moves, inherit };
+}
+
+/** 真的合成：直接改 main。招式傳承另外由呼叫的人處理。回傳 plan 加上升到的等級 */
+export function synthesize(main, materials) {
   const why = synthBlock(main, materials);
   if (why) throw new Error(why);
-  const all = [main, ...materials];
-  const from = main.species;
-  const to = all[Math.floor(rand() * all.length)].species;
-  const bestGrade = Math.max(...all.map((h) => gradeIndex(h.gradeId)));
-  const next = Math.min(GRADES.length - 1, bestGrade + 1);
-  const gradeUp = next > gradeIndex(main.gradeId);
-  main.gradeId = GRADES[next].id;
-  main.boost = (main.boost ?? 0) + 1;
-  const changed = to !== from;
-  if (changed) {
-    main.species = to;
-    main.moves = defaultMoves('human', to, main.level);
+  const plan = synthPlan(main, materials);
+  if (plan.species !== main.species) {
+    main.species = plan.species;
+    main.moves = [...plan.moves];
     main.pp = null;
   }
-  return { from, to, gradeUp, changed };
+  main.boost = plan.boost;
+  main.gradeId = plan.gradeId;
+  const levels = gainExp(main, plan.exp);
+  return { ...plan, levels };
 }
 
 const GRADE_PRICE = { CHOICE: 1, PRIME: 2, A5: 5 };

@@ -27,19 +27,23 @@ export const G = {
   caught: {}, // 每種人類總共抓過幾隻（抓滿 4 隻可以快速收服）
   pvp: { w: 0, l: 0, d: 0 },
   animalSlot: 0, // 家畜在隊伍裡排第幾個（0 = 第一個上場）
+  recipes: [], // 已經發現的合成配方
 };
 
 export function newGame(animalId) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0,
-    flags: {}, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: 0,
+    flags: {}, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: 0, recipes: [],
   });
   save();
 }
 
 export const findHuman = (uid) => G.humans.find((h) => h.uid === uid);
 export const findInd = (uid) => (G.animal?.uid === uid ? G.animal : findHuman(uid));
+
+/** 拿到幾個徽章 */
+export const badgeCount = () => Object.keys(G.flags).filter((k) => k.startsWith('BADGE:')).length;
 
 /** 全部回滿（體力、PP） */
 export function healAll() {
@@ -162,6 +166,7 @@ export function load() {
     caught: d.caught ?? countOf(d.humans ?? []),
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
     animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : 0,
+    recipes: d.recipes ?? [],
   });
   G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);
   for (const ind of [G.animal, ...G.humans]) if (!ind.moves?.length) ind.moves = defaultMoves(ind.kind, ind.species, ind.level);

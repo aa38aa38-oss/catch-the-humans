@@ -19,10 +19,12 @@ export function defaultMoves(kind, species, level) {
   return all.slice(-MOVE_SLOTS);
 }
 
-/** 這個物種「有可能」會的所有招式（升級、進化、招式學習器），用來檢查對手傳來的招式 */
+/** 這個物種「有可能」會的所有招式（升級、進化、招式學習器、合成傳承），用來檢查對手傳來的招式 */
 export function learnableMoves(kind, species) {
   const sp = speciesOf(kind, species);
-  return new Set([...sp.moves, ...(sp.learnset ?? []).map((e) => e.move), ...(sp.evolveMoves ?? []), ...(sp.tms ?? [])]);
+  // 人類可以透過合成傳承別的人類的招式
+  const inherited = kind === 'human' ? Object.values(HUMANS).flatMap((h) => [...h.moves, ...(h.learnset ?? []).map((e) => e.move)]) : [];
+  return new Set([...inherited, ...sp.moves, ...(sp.learnset ?? []).map((e) => e.move), ...(sp.evolveMoves ?? []), ...(sp.tms ?? [])]);
 }
 
 /**

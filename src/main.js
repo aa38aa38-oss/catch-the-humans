@@ -1,7 +1,7 @@
 // 遊戲流程：標題、選家畜、養殖場、隊伍、野生戰鬥、連線 PK。
 // 規則在 battle.js / capture.js / pvp.js，資料在 data/，畫面工具在 ui.js。
 import {
-  createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expReward, expToNext, calcStats,
+  createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expReward, expToNext, calcStats, LEVEL_CAP,
   fill, pick, tag, rollWild, hasPp, STRUGGLE, makeFighter,
 } from './battle.js';
 import { createCapture, press, update, quickChance, QUICK_AFTER } from './capture.js';
@@ -18,8 +18,11 @@ import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS } from './save.js';
 import { explore, drawWorld, placeAt } from './overworld.js';
-import { synthesize, shipPrice, SYNTH_MATERIALS, MAX_BOOST } from './ranch.js';
-import { ITEMS, SHOP } from './data/items.js';
+import { synthesize, synthPlan, synthBlock, recipeFor, shipPrice, MAX_MATERIALS } from './ranch.js';
+import { RECIPES } from './data/recipes.js';
+import { ITEMS } from './data/items.js';
+import { openShop, drawShop } from './shop.js';
+import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg } from './scenes.js';
@@ -137,6 +140,7 @@ function drawBattle(now) {
   ctx.translate(B.shake ? Math.round(Math.sin(now / 20) * B.shake) : 0, 0);
   const foe = 1 - B.me;
   drawFighter(foe, now);
+  if (B.trainer) sprite(B.trainer.id, POS.top.x + B.trainer.x, POS.top.y, 4);
   if (B.ball) {
     const k = B.ball;
     if (k.mode === 'burst') {
@@ -379,7 +383,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene }[scene];
+  const draw = { stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -391,6 +395,7 @@ function render(now) {
 // ───────── 標題與開場 ─────────
 async function titleScreen() {
   scene = 'title';
+  music('title');
   clearText();
   await waitKey(['A']);
   sfx('blip');
@@ -434,11 +439,15 @@ async function selectAnimal() {
 }
 
 // ───────── 地圖（台北車站）與選單 ─────────
+const MAP_SONG = { RANCH: 'ranch', TRAIN_GYM: 'train', NIGHT_MARKET: 'night', HARBOR: 'harbor', GORGE: 'gorge', TOWER101: 'tower' };
+const mapSong = () => MAP_SONG[G.pos.map] ?? 'town';
+
 async function world() {
   placeAt(G.pos);
   for (;;) {
     scene = 'world';
     clearText();
+    music(mapSong());
     const ev = await explore();
     if (ev.type === 'encounter') {
       await wildBattle(ev.area);
@@ -470,7 +479,7 @@ async function talk(thing) {
   healAll();
   G.respawn = { ...G.pos };
   save();
-  sfx('heal');
+  jingle('rest');
   await say('大家點了素食便當。排骨的部分，誰都沒有碰。');
   await say('隊伍的體力和招式次數全部回滿了！');
 }
@@ -681,9 +690,10 @@ function removeHumans(uids) {
 
 async function ranchMenu() {
   for (;;) {
+    music('ranch');
     scene = 'world';
     show(`錢包：${G.money} 元`, 140);
-    const i = await menu(['合成強化', '出貨', '查看人類', '隊伍', '離開'], { x: 160, y: 56, w: 160, h: 168, rowH: 28 });
+    const i = await menu(['合成', '出貨', '查看人類', '隊伍', '離開'], { x: 160, y: 56, w: 160, h: 168, rowH: 28 });
     clearText();
     if (i < 0 || i === 4) return;
     if (!G.humans.length && i !== 3) {
@@ -698,38 +708,91 @@ async function ranchMenu() {
 }
 
 async function synthMenu() {
-  const need = SYNTH_MATERIALS + 1;
-  await say(`合成強化：任意 ${need} 隻人類合成 1 隻（主體 1 隻＋材料 ${SYNTH_MATERIALS} 隻）。不同種也可以！`);
-  await say('合成出來會隨機變成其中一種人類。肉質取三隻裡最好的再升一級，能力也會變強。');
-  if (G.humans.length < need) {
-    await say(`養殖場裡只有 ${G.humans.length} 隻人類，還差 ${need - G.humans.length} 隻。`);
-    return;
+  for (;;) {
+    scene = 'ranch';
+    show('合成：讓主體吃掉材料，變得更強。');
+    const i = await menu(['開始合成', '配方筆記', '怎麼合成？', '返回'], { x: 160, y: 56, w: 160, h: 130, rowH: 26 });
+    clearText();
+    if (i < 0 || i === 3) return;
+    if (i === 0) await doSynth();
+    if (i === 1) await recipeBook();
+    if (i === 2) {
+      await say('選 1 隻主體，再選 1～2 隻材料。材料會消失。');
+      await say('同一種的材料強化 +2，同屬性 +1。兩隻材料肉質都不輸主體，肉質再升一級。');
+      await say('材料的等級會變成主體的經驗值，還可以傳承一招給主體。');
+      await say('某些組合會進化成另一種人類，去「配方筆記」看提示。');
+    }
   }
-  const main = await pickHuman('要用哪一隻當主體？（等級、耳標會留下來）', G.humans.filter((h) => (h.boost ?? 0) < MAX_BOOST));
+}
+
+async function recipeBook() {
+  scene = 'ranch';
+  const known = (r) => G.recipes.includes(r.id);
+  show(`已發現 ${G.recipes.length}／${RECIPES.length} 個配方。`);
+  let start = 0;
+  for (;;) {
+    const items = RECIPES.map((r) => (known(r) ? `${HUMANS[r.a].name}＋${HUMANS[r.b].name}＝${HUMANS[r.to].name}`
+      : `${HUMANS[r.a].name}＋？？？＝？？？`));
+    const i = await menu(items, LIST_BOX, { start });
+    if (i < 0) return clearText();
+    start = i;
+    await say(known(RECIPES[i]) ? `${HUMANS[RECIPES[i].to].name}的合成方法，已經記下來了。` : `提示：${RECIPES[i].hint}`);
+    show(`已發現 ${G.recipes.length}／${RECIPES.length} 個配方。`);
+  }
+}
+
+async function doSynth() {
+  scene = 'ranch';
+  if (G.humans.length < 2) return say('養殖場裡至少要有 2 隻人類才能合成。');
+  const main = await pickHuman('主體：要強化哪一隻？（耳標、招式會留下來）', G.humans);
   if (!main) return;
   const mats = [];
-  const pool = () => G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h));
-  while (mats.length < SYNTH_MATERIALS) {
-    const m = await pickHuman(`選第 ${mats.length + 1} 隻材料`, pool());
-    if (!m) return;
+  while (mats.length < MAX_MATERIALS) {
+    const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h));
+    if (!pool.length) break;
+    // 能觸發配方的材料標星號
+    const label = (h) => `${recipeFor(main, [h]) ? '★ ' : ''}${shortLabel(h)}`;
+    const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給牠？（★ 會進化）', pool, label);
+    if (!m) break;
     mats.push(m);
   }
-  const kinds = [...new Set([main, ...mats].map((h) => HUMANS[h.species].name))];
-  show(`把${[main, ...mats].map(nameOf).join('、')}丟進絞肉機？材料會消失。`);
-  if ((await menu(['合成', '取消'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return;
+  if (!mats.length) return;
+  const why = synthBlock(main, mats);
+  if (why) return say(why);
+  const plan = synthPlan(main, mats);
+  const found = plan.recipe && G.recipes.includes(plan.recipe.id);
+  const result = plan.recipe && !found ? '？？？' : HUMANS[plan.species].name;
+  await say(`結果：${result}　肉質 ${gradeOf(plan.gradeId).name}　強化 +${plan.boost}　經驗 ${plan.exp}`);
+  if (G.money < plan.fee) return say(`加工費要 ${plan.fee} 元，錢不夠。`);
+  show(`加工費 ${plan.fee} 元。材料${mats.map(nameOf).join('、')}會消失。`);
+  if ((await menu(['合成', '取消'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+
   const before = nameOf(main);
+  G.money -= plan.fee;
   const res = synthesize(main, mats);
   removeHumans(mats.map((m) => m.uid));
-  markSeen(main.species);
-  if (GRADE_ORDER.indexOf(main.gradeId) > GRADE_ORDER.indexOf(G.best[main.species] ?? '')) G.best[main.species] = main.gradeId;
+  markCaughtSpecies(main);
+  if (res.recipe && !G.recipes.includes(res.recipe.id)) G.recipes.push(res.recipe.id);
   save();
   await say('絞肉機轟隆隆地轉了起來……');
-  if (kinds.length > 1) await say(`裡面混著${kinds.join('、')}的味道……`);
-  sfx('caught');
+  jingle('capture');
   for (let k = 0; k < 2; k++) await tween(140, (t) => (fx.flash = 0.8 * (1 - t)));
-  if (res.changed) await say(`轟！${before}變成了${nameOf(main)}！`);
+  if (res.recipe) await say(`轟！${before}進化成了${nameOf(main)}！`);
   else await say(`${before}吃下了營養補給品，變成了${nameOf(main)}！`);
-  await say(`肉質是「${gradeOf(main.gradeId).name}」，能力提升了！`);
+  if (res.levels.length) {
+    jingle('levelup');
+    await say(`${nameOf(main)}升到了 Lv.${main.level}！`);
+    for (const lv of res.levels) for (const mv of movesLearnedAt('human', main.species, lv)) await learnMove(main, nameOf(main), mv);
+  }
+  // 招式傳承
+  const inherit = res.inherit.filter((id) => !main.moves.includes(id));
+  if (inherit.length) {
+    show('要傳承材料的哪一招？（B：不用）');
+    const i = await menu(inherit.map((id) => MOVES[id].name), LIST_BOX);
+    clearText();
+    if (i >= 0) await learnMove(main, nameOf(main), inherit[i]);
+  }
+  save();
 }
 
 async function shipMenu() {
@@ -1011,7 +1074,24 @@ async function fieldBag() {
     if (j < 0) continue;
     const ind = team[j];
     const [hp, max] = hpOf(ind);
-    if (it.kind === 'heal') {
+    if (it.kind === 'level') {
+      if (ind.level >= LEVEL_CAP) { await say(`${nameOf(ind)}已經是最高等級了。`); continue; }
+      addItem(id, -1);
+      const oldMax = max;
+      ind.level++;
+      ind.exp = 0;
+      jingle('levelup');
+      await say(`${nameOf(ind)}吃了${it.name}，升到 Lv.${ind.level}！`);
+      for (const m of movesLearnedAt(ind.kind, ind.species, ind.level)) await learnMove(ind, nameOf(ind), m);
+      if (ind.hp != null) ind.hp += makeFighter(ind, 0, 0).stats.hp - oldMax;
+      save();
+      continue;
+    }
+    if (it.kind === 'revive') {
+      if (hp > 0) { await say(`${nameOf(ind)}還站得好好的。`); continue; }
+      ind.hp = Math.ceil(max * it.heal);
+      await say(`${nameOf(ind)}吞下${it.name}，又站起來了！`);
+    } else if (it.kind === 'heal') {
       if (hp <= 0) { await say(`${nameOf(ind)}已經倒下了。${it.name}救不回來，去便當店休息吧。`); continue; }
       if (hp >= max) { await say(`${nameOf(ind)}的體力已經是滿的。`); continue; }
       const nhp = Math.min(max, hp + Math.ceil(max * it.heal));
@@ -1048,8 +1128,29 @@ async function battleBag(canCatch) {
     const j = await menu(side.team.map((f) => `${f.name} Lv${f.level} ${f.hp > 0 ? `${f.hp}/${f.stats.hp}` : '倒下'}`), LIST_BOX);
     if (j < 0) continue;
     const f = side.team[j];
+    if (it.kind === 'revive') {
+      if (f.hp > 0) { await say(`${f.name}還站得好好的。`); continue; }
+      addItem(id, -1);
+      f.hp = Math.ceil(f.stats.hp * it.heal);
+      f.status = null;
+      await say(`${f.name}吞下${it.name}，又站起來了！`);
+      return 'used';
+    }
     if (f.hp <= 0) { await say(`${f.name}已經倒下了，${it.name}救不回來。`); continue; }
-    if (it.kind === 'heal') {
+    if (it.kind === 'cure') {
+      if (!f.status) { await say(`${f.name}沒有異常狀態。`); continue; }
+      addItem(id, -1);
+      f.status = null;
+      f.sleepTurns = 0;
+      await say(`${f.name}塗了${it.name}，整隻清醒了！`);
+    } else if (it.kind === 'stage') {
+      if (j !== side.active) { await say('只能給場上的隊員用。'); continue; }
+      if (f.stages[it.stat] >= 2) { await say('再吃也沒有效果了。'); continue; }
+      addItem(id, -1);
+      f.stages[it.stat]++;
+      sfx('heal');
+      await say(`${f.name}用了${it.name}，${{ atk: '攻擊', def: '防禦', acc: '命中' }[it.stat]}提升了！`);
+    } else if (it.kind === 'heal') {
       if (f.hp >= f.stats.hp) { await say(`${f.name}的體力已經是滿的。`); continue; }
       addItem(id, -1);
       const nhp = Math.min(f.stats.hp, f.hp + Math.ceil(f.stats.hp * it.heal));
@@ -1066,40 +1167,20 @@ async function battleBag(canCatch) {
   }
 }
 
-// ───────── 商店（一樓大廳的超商）─────────
-async function shopMenu() {
-  for (;;) {
-    scene = 'world';
-    show(`錢包：${G.money} 元\n要買什麼？`);
-    const i = await menu(SHOP.map((id) => `${ITEMS[id].name}　${ITEMS[id].price}元`), LIST_BOX);
-    if (i < 0) {
-      await say('浣熊店員：「謝謝光臨！」');
-      return;
-    }
-    const id = SHOP[i];
-    const it = ITEMS[id];
-    await say(it.desc);
-    show(`${it.name}要買幾個？（背包裡有 ${itemCount(id)} 個）`);
-    const qs = [1, 5, 10];
-    const q = await menu(qs.map((n) => `${n} 個　${n * it.price}元`), { x: 150, y: 80, w: 170, h: 112, rowH: 28 });
-    if (q < 0) continue;
-    const n = qs[q];
-    if (G.money < n * it.price) {
-      await say('錢不夠。去養殖場出貨一些人類吧。');
-      continue;
-    }
-    G.money -= n * it.price;
-    addItem(id, n);
-    save();
-    sfx('ping');
-    await say(`買了 ${n} 個${it.name}！`);
-    if (G.animal.species === 'CHICKEN') await say('浣熊店員：「要不要加購一顆茶葉蛋？」……雞沉默了。');
-  }
-}
+// ───────── 商店（超商）─────────
+const shopMenu = async () => {
+  await openShop((s) => (scene = s));
+  await say('浣熊店員：「謝謝光臨！」');
+};
 
 // ───────── 圖鑑、設定 ─────────
 const markSeen = (species) => { if (!G.seen.includes(species)) G.seen.push(species); };
 const GRADE_ORDER = ['CHOICE', 'PRIME', 'A5'];
+/** 圖鑑記錄（合成出來的也算看過、抓過最高肉質） */
+function markCaughtSpecies(ind) {
+  markSeen(ind.species);
+  if (GRADE_ORDER.indexOf(ind.gradeId) > GRADE_ORDER.indexOf(G.best[ind.species] ?? '')) G.best[ind.species] = ind.gradeId;
+}
 function markCaught(ind) {
   markSeen(ind.species);
   G.caught[ind.species] = (G.caught[ind.species] ?? 0) + 1;
@@ -1132,8 +1213,9 @@ async function speciesDex() {
 async function settings() {
   for (;;) {
     show('換手機時：舊手機「匯出存檔」，新手機「匯入存檔」。');
-    const i = await menu(['文字速度', '匯出存檔', '匯入存檔'], { x: 150, y: 80, w: 170, h: 112, rowH: 28 });
+    const i = await menu(['文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`], { x: 150, y: 52, w: 170, h: 140, rowH: 28 });
     if (i < 0) return clearText();
+    if (i === 3) { toggleMusic(); continue; }
     if (i === 0) await textSpeedSetting();
     if (i === 1) await exportSave();
     if (i === 2 && (await importSave())) return 'imported';
@@ -1194,11 +1276,18 @@ async function textSpeedSetting() {
 const ACTIONS = ['技能', '換人', '背包', '逃跑'];
 const ACTION_BOX = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 };
 
+/** 隊伍實力：最強的三隻的平均等級 */
+const teamLevel = () => {
+  const lv = teamInds().map((x) => x.level).sort((a, b) => b - a).slice(0, 3);
+  return lv.reduce((s, x) => s + x, 0) / lv.length;
+};
+
 async function wildBattle(areaId, force = null) {
-  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES);
+  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, teamLevel());
   const wild = createIndividual('human', w.species, w.level, w.gradeId);
   const st = createBattle({ mode: 'wild', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), [wild]] });
   startBattleView(st, 0);
+  music('battle');
   const joined = new Set([active(st, 0).uid]);
   B.onSwitch = (s, f) => s === 0 && joined.add(f.uid);
   await battleIntro();
@@ -1248,6 +1337,8 @@ async function wildBattle(areaId, force = null) {
           const ind = createIndividual('human', e.species, e.level, e.gradeId, { no: G.nextNo++ });
           G.humans.push(ind);
           markCaught(ind);
+          music(null);
+          jingle('capture');
           const lines = [...HUMANS[e.species].lines.caught, ...GENERIC_CAUGHT];
           await showCard(ind, fill(pick(lines), { ...v, grade: gradeOf(e.gradeId).name, no: pad3(ind.no) }));
           if (G.team.length < TEAM_HUMANS) {
@@ -1269,7 +1360,12 @@ async function wildBattle(areaId, force = null) {
 
     await play(runTurn(st, [action, chooseAiAction(st, 1)]));
     if (st.winner === 0) {
+      music(null);
+      jingle('victory');
       for (const s of TEXT.humanFainted.slice(1)) await say(fill(s, v));
+      const coins = e.level * 3;
+      G.money += coins;
+      await say(`野生人類掉了 ${coins} 元零錢。`);
       return afterBattle(joined, expReward(e));
     }
     if (st.winner === 1) {
@@ -1303,7 +1399,22 @@ async function trainerBattle(tr) {
   startBattleView(st, 0);
   const joined = new Set([active(st, 0).uid]);
   B.onSwitch = (s, f) => (s === 0 ? joined.add(f.uid) : markSeen(f.species));
+  music(tr.leader && tr.reward >= 1000 ? 'boss' : 'trainer');
+  // 訓練家先亮相，再退場換人類上
+  const sp = tr.sprite ?? null;
+  if (sp) {
+    B.view[1].vis = false;
+    B.trainer = { id: sp, x: 260 };
+  }
   await battleIntro();
+  if (sp) {
+    await tween(450, (k) => (B.trainer.x = 260 * (1 - ease(k))));
+    await say(`${tr.name}向你挑戰！`);
+    await tween(350, (k) => (B.trainer.x = 260 * ease(k)));
+    B.trainer = null;
+    B.view[1].vis = true;
+    await slide(1, false);
+  }
   B.view[1].info = true;
   markSeen(active(st, 1).species);
   await say(`${tr.name}派出了${active(st, 1).name}！`);
@@ -1325,6 +1436,8 @@ async function trainerBattle(tr) {
 
     await play(runTurn(st, [action, chooseAiAction(st, 1)]));
     if (st.winner === 0) {
+      music(null);
+      jingle('victory');
       for (const line of tr.win) await say(withAnimal(line));
       G.flags[tr.id] = true;
       G.money += tr.reward;
@@ -1332,11 +1445,13 @@ async function trainerBattle(tr) {
       await say(`得到了 ${tr.reward} 元！`);
       if (tr.badge) {
         G.flags[`BADGE:${tr.badge}`] = true;
-        sfx('ping');
+        jingle('badge');
         await say(`★ 得到了「${tr.badge}」！ ★`);
       }
       const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * 1.5);
-      return afterBattle(joined, exp);
+      await afterBattle(joined, exp);
+      if (tr.champion) await ending();
+      return;
     }
     if (st.winner === 1) {
       await say(`${tr.name}：「下次再來挑戰吧！」`);
@@ -1349,6 +1464,21 @@ async function trainerBattle(tr) {
       await play(replace(st, [mine, theirs]));
     }
   }
+}
+
+/** 打贏四大天王 */
+async function ending() {
+  scene = 'story';
+  music('champion');
+  G.flags.CHAMPION = true;
+  save();
+  const v = { animal: nameOf(G.animal) };
+  await say(fill('四大天王全部倒下了。{animal}站在台北101的最高點。', v));
+  await say('從被圈養的那一方，變成了圈養人類的那一方。');
+  await say(fill('{animal}望著底下的城市，忽然想起當年的主人也說過：「我對你們很好啊，有吃有住。」', v));
+  await say('……牠決定，今天的人類加菜。');
+  await say(fill('★ 恭喜！{animal}成為了新的牧場之王！ ★', v));
+  scene = 'world';
 }
 
 /**
@@ -1365,13 +1495,15 @@ async function afterBattle(joined, exp, wiped = false) {
   }
   if (exp > 0) {
     for (const f of B.st.sides[0].team) {
-      if (!joined.has(f.uid) || f.hp <= 0) continue;
+      if (f.hp <= 0) continue;
       const ind = findInd(f.uid);
       if (!ind) continue;
+      // 沒上場的隊員在旁邊看，也學到一半
+      const got = joined.has(f.uid) ? exp : Math.ceil(exp / 2);
       const oldMax = makeFighter(ind, 0, 0).stats.hp;
-      await say(fill(TEXT.expGain, { animal: f.name, exp }));
-      for (const lv of gainExp(ind, exp)) {
-        sfx('caught');
+      await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
+      for (const lv of gainExp(ind, got)) {
+        jingle('levelup');
         await say(fill(TEXT.levelUp, { animal: f.name, level: lv }));
         for (const m of movesLearnedAt(ind.kind, ind.species, lv)) await learnMove(ind, f.name, m);
       }
@@ -1590,6 +1722,7 @@ async function pvpBattle(conn, mine, getOpp) {
   const opp0 = getOpp();
   const { state: st, mySide } = setupBattle(mine, opp0);
   startBattleView(st, mySide);
+  music('trainer');
   await battleIntro();
   B.view.forEach((v) => (v.info = true));
   await say(`對手派出了${active(st, 1 - mySide).name}！`);

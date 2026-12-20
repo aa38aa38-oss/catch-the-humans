@@ -536,7 +536,7 @@ const cache = {};
 
 /** 回傳角色圖（canvas）：暫時版 28×28，正式美術 112×112 */
 export function getSprite(id) {
-  if (!cache[id]) cache[id] = DRAW[id]().toCanvas();
+  if (!cache[id]) cache[id] = (DRAW[id] ?? DRAW.STAFF)().toCanvas();
   return cache[id];
 }
 
@@ -548,7 +548,9 @@ export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE',
   'COW_BACK', 'PIG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK', 'DOG_BACK',
   'ANGLER', 'FIREFIGHTER', 'CHEF', 'TANG_KI', 'LIFEGUARD',
   'IRON_FAN', 'MASON', 'WEATHERMAN', 'ZHUGE', 'BULL_KING', 'HANZO',
-  'ACE', 'ASH', 'MOUNTAIN_MONKEY', 'BATMAN', 'GAARA', 'AOKIJI'];
+  'ACE', 'ASH', 'MOUNTAIN_MONKEY', 'BATMAN', 'GAARA', 'AOKIJI',
+  'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
+  'NPC_TURTLE', 'NPC_FROG', 'NPC_RACCOON', 'STAFF', 'CAT_STAFF', 'SALES', 'RAT', 'PIGEON'];
 
 /** 這張圖載入了沒（沒有暫時版的圖要先問過才能畫） */
 export const hasArt = (id) => !!cache[id];

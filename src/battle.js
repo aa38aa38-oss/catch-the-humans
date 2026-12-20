@@ -358,7 +358,7 @@ export function gainExp(ind, amount) {
 }
 
 /** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random） */
-export function rollWild(area, rand = Math.random, grades) {
+export function rollWild(area, rand = Math.random, grades, teamLevel = null) {
   const total = area.encounters.reduce((sum, e) => sum + e.weight, 0);
   let x = rand() * total;
   let enc = area.encounters[0];
@@ -367,7 +367,10 @@ export function rollWild(area, rand = Math.random, grades) {
     x -= e.weight;
   }
   const [lo, hi] = enc.levels;
-  const level = lo + Math.floor(rand() * (hi - lo + 1));
+  // 有 band 的地區：野生人類的等級跟著隊伍走（比隊伍低 0～3 級），但限制在這一區的範圍內
+  const level = area.band && teamLevel
+    ? Math.max(lo, Math.min(hi, Math.round(teamLevel) - Math.floor(rand() * 4)))
+    : lo + Math.floor(rand() * (hi - lo + 1));
   let g = rand();
   let gradeId = grades[0].id;
   for (const gr of grades) {

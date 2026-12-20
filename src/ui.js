@@ -1,5 +1,6 @@
 // 畫面與操作的共用工具：畫布、按鍵、文字框、選單、音效、繪圖小工具。
 // 之後加地圖畫面、商店畫面時都共用這些。
+import { setMuted } from './music.js';
 import { getSprite, SIZE } from './sprites.js';
 
 // ───────── 畫布 ─────────
@@ -66,6 +67,7 @@ export function sfx(name) {
     }
   } catch {}
 }
+setMuted(!soundOn);
 const soundBtn = document.getElementById('sound');
 const syncSound = () => {
   soundBtn.textContent = soundOn ? '聲音 開' : '聲音 關';
@@ -73,6 +75,7 @@ const syncSound = () => {
 };
 soundBtn.addEventListener('click', () => {
   soundOn = !soundOn;
+  setMuted(!soundOn);
   try { localStorage.setItem('cth-sound', soundOn ? 'on' : 'off'); } catch {}
   syncSound();
 });

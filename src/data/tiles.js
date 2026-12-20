@@ -31,5 +31,10 @@ export const TILES = {
   H: { name: '掛肉架', solid: true },
   M: { name: '超商櫃台', solid: true },
   D: { name: '列車車門' },
+  // 四大天王地圖：地面、遇敵區、牆、障礙物
+  a: { name: '夜市地面' }, A: { name: '夜市人潮' }, z: { name: '攤販遮棚', solid: true }, Z: { name: '餐車', solid: true },
+  j: { name: '碼頭' }, J: { name: '漁網碼頭' }, y: { name: '海水', solid: true }, Y: { name: '貨櫃', solid: true },
+  i: { name: '碎石地' }, I: { name: '長草叢' }, t: { name: '岩壁', solid: true }, R: { name: '大岩石', solid: true },
+  u: { name: '樓頂地磚' }, U: { name: '雲霧' }, l: { name: '玻璃帷幕', solid: true }, L: { name: '冷氣主機', solid: true },
   s: { name: '座椅', solid: true },
 };

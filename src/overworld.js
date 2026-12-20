@@ -2,7 +2,7 @@
 // 只負責「走」，遇到事情（遇敵、對話、開選單）就回傳一個事件給 main.js 處理。
 import { MAPS } from './data/maps/index.js';
 import { TILES } from './data/tiles.js';
-import { drawAtlasTile } from './scenes.js';
+import { drawAtlasTile, drawRegionTile } from './scenes.js';
 import { G, save } from './save.js';
 import { W, H, ctx, C, FONT, text, box, sprite, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
 
@@ -48,6 +48,7 @@ const ON_FLOOR = {
 /** 用圖塊畫；畫不了回傳 false */
 function drawArtTile(t, x, y, tx, ty) {
   const m = currentMap();
+  if (drawRegionTile(ctx, t, x, y, TILE)) return true;
   let name = ART_TILE[t];
   if (t === 'o') name = tileAt(m, tx, ty - 1) === 'o' ? 'asphalt' : 'road';
   if (t === 'b' && m === MAPS.TPE_PLAZA) name = 'bench';
@@ -135,6 +136,23 @@ function drawTile(t, x, y, now) {
       f('#9a9a96'); f('#4a4e56', 0, 2, T, 3);
       for (const hx of [6, 20]) { f('#b4bac2', hx, 5, 2, 8); f('#b4bac2', hx - 2, 12, 2, 3); f('#a03a3a', hx - 4, 14, 9, 12); f('#d88a8a', hx - 2, 16, 5, 4); f('#7a1414', hx - 1, 26, 2, 5); }
       break;
+    // 四大天王地圖（圖塊沒載到時的暫時版）
+    case 'a': f('#56545e'); f('#4a4852', 6, 8, 3, 3); f('#66646e', 20, 22, 3, 3); break;
+    case 'A': f('#64545a'); f('#d84838', 6, 8, 6, 4); f('#e8d0a0', 20, 20, 8, 2); break;
+    case 'z': f('#a02c2c'); for (let i = 0; i < T; i += 8) f('#f0c830', i, T - 6, 4, 6); break;
+    case 'Z': f('#56545e'); f('#c87830', 3, 8, 26, 16); f('#f6f0e0', 6, 4, 20, 6); f('#202028', 6, 24, 6, 6); f('#202028', 20, 24, 6, 6); break;
+    case 'j': f('#a8784c'); for (let i = 7; i < T; i += 8) f('#86603c', 0, i, T, 1); break;
+    case 'J': f('#a8784c'); for (let i = 2; i < T; i += 7) { f('#3c6868', i, 0, 1, T); f('#3c6868', 0, i, T, 1); } break;
+    case 'y': f('#28588c'); f('#5890c0', 4 + (Math.floor(now / 500) % 2) * 4, 10, 10, 2); f('#5890c0', 16, 24, 10, 2); break;
+    case 'Y': f('#b84830'); for (let i = 3; i < T; i += 7) f('#8c3424', i, 2, 3, T - 4); break;
+    case 'i': f('#d0c0a0'); f('#b8a888', 5, 7, 4, 3); f('#b8a888', 21, 20, 5, 3); break;
+    case 'I': f('#d0c0a0'); for (let i = 3; i < T; i += 6) { f('#6e9440', i, 6, 2, 22); f('#8cb050', i + 2, 12, 2, 16); } break;
+    case 't': f('#8c8a92'); f('#aaa8b0', 0, 0, T, 5); f('#6c6a74', 8, 8, 3, 20); f('#6c6a74', 22, 4, 3, 14); break;
+    case 'R': f('#d0c0a0'); f('#8c8a92', 4, 8, 24, 20); f('#aaa8b0', 8, 5, 14, 8); break;
+    case 'u': f('#c8ccd4'); f('#aab0bc', 0, T - 1, T, 1); f('#aab0bc', T - 1, 0, 1, T); break;
+    case 'U': f('#c8ccd4'); f('#f6f8fc', 2, 10, 20, 10); f('#f6f8fc', 8, 6, 14, 8); f('#e4e8f0', 14, 20, 16, 8); break;
+    case 'l': f('#3c7890'); f('#78b8c8', 3, 3, 11, 26); f('#78b8c8', 18, 3, 11, 26); break;
+    case 'L': f('#c8ccd4'); f('#9aa0ac', 3, 5, 26, 22); for (let i = 8; i < 26; i += 4) f('#5a606c', 6, i, 20, 2); break;
     default: f('#000');
   }
 }
