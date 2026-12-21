@@ -22,6 +22,7 @@ import { synthesize, synthPlan, synthBlock, recipeFor, shipPrice, MAX_MATERIALS 
 import { RECIPES } from './data/recipes.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
+import { MAPS } from './data/maps/index.js';
 import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
@@ -468,7 +469,7 @@ async function talk(thing) {
   for (const line of thing.lines ?? []) await say(withAnimal(line));
   if (thing.shop) return shopMenu();
   if (thing.action === 'ranch') return ranchMenu();
-  if (thing.action === 'secret') return secretDoor();
+  if (thing.action === 'secret') return SAVE_LOCK.on ? say('你已經在暗門裡面了。') : secretDoor();
   if (!thing.heal) return;
   show('要吃便當休息嗎？');
   const i = await menu(['吃便當', '不用了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 });
@@ -581,10 +582,11 @@ async function secretRoom() {
     scene = 'secret';
     SECRET = null;
     show('測試室：在這裡做的事都不會存檔。', 220);
-    const items = ['人類一覽', '隊伍', '換家畜', '全員回滿', '離開'];
-    const i = await menu(items, { x: 224, y: 0, w: 160, h: 192, rowH: 34 });
+    const items = ['地圖參觀', '人類一覽', '隊伍', '換家畜', '全員回滿', '離開'];
+    const i = await menu(items, { x: 224, y: 0, w: 160, h: 192, rowH: 29 });
     clearText();
     if (i < 0 || items[i] === '離開') return;
+    if (items[i] === '地圖參觀') await secretTour();
     if (items[i] === '人類一覽') await secretHumans();
     if (items[i] === '換家畜') await secretAnimal();
     if (items[i] === '隊伍') await teamScreen();
@@ -608,6 +610,87 @@ const pickGrade = async () => {
   const i = await menu(GRADES.map((g) => g.name), { x: 224, y: 40, w: 160, h: 130, rowH: 34 });
   return i < 0 ? null : GRADES[i].id;
 };
+
+// 地圖參觀：[地圖代號, 落點 x, y, 面向, 建議等級, 到這張圖時應該有的徽章數]
+const TOUR = [
+  ['TPE_PLAZA', 9, 9, 'UP', 5, 0], ['TPE_HALL', 8, 11, 'UP', 8, 0], ['TPE_PLATFORM', 1, 4, 'RIGHT', 11, 0],
+  ['RANCH', 1, 7, 'RIGHT', 10, 0], ['TRAIN_GYM', 1, 2, 'RIGHT', 12, 0], ['NIGHT_MARKET', 9, 17, 'UP', 18, 1],
+  ['HARBOR', 9, 17, 'UP', 25, 2], ['GORGE', 9, 17, 'UP', 32, 3], ['TOWER101', 9, 17, 'UP', 40, 4],
+];
+const BADGES = ['列車徽章', '火焰徽章', '海潮徽章', '磐石徽章'];
+
+/** 挑主角、等級、夥伴和地圖，直接走進去看。一樣不會存檔 */
+async function secretTour() {
+  scene = 'secret';
+  show('要到哪一張地圖？');
+  const m = await menu(TOUR.map(([id, , , , lv]) => `${MAPS[id].name}　Lv.${lv}`), LIST_BOX);
+  if (m < 0) return;
+  const [id, x, y, dir, lv, badges] = TOUR[m];
+
+  show('用哪一隻主角？');
+  const a = await menu(ANIMAL_ORDER.map((k) => ANIMALS[k].name), LIST_BOX, { start: Math.max(0, ANIMAL_ORDER.indexOf(G.animal.species)) });
+  if (a < 0) return;
+  lastLevel = lv;
+  const level = await pickLevel(); // 預設是這張圖的建議等級
+  if (!level) return;
+  G.animal = createIndividual('animal', ANIMAL_ORDER[a], level);
+
+  show('帶哪些人類夥伴？');
+  const p = await menu(['自己挑（最多 4 隻）', '用目前的隊伍', '只帶主角'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
+  if (p < 0) return;
+  if (p === 2) G.team = [];
+  if (p === 1) for (const h of teamInds()) if (h.kind === 'human') h.level = level;
+  if (p === 0) {
+    const ids = Object.keys(HUMANS).sort((q, r) => HUMANS[q].no - HUMANS[r].no);
+    const picked = [];
+    let start = 0;
+    while (picked.length < TEAM_HUMANS) {
+      show(`選第 ${picked.length + 1} 隻夥伴（B：選好了）`);
+      const i = await menu(ids.map((k) => `${picked.includes(k) ? '✔ ' : ''}${HUMANS[k].name}`), LIST_BOX, { start });
+      if (i < 0) break;
+      start = i;
+      if (!picked.includes(ids[i])) picked.push(ids[i]);
+    }
+    const team = picked.map((k) => createIndividual('human', k, level, 'CHOICE', { no: G.nextNo++ }));
+    G.humans.push(...team);
+    G.team = team.map((h) => h.uid);
+  }
+
+  show('路上的訓練家和天王要怎麼辦？');
+  const t = await menu(['全部讓路（自由逛）', '照常擋路（可以打打看）'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
+  if (t < 0) return;
+  G.flags = {};
+  BADGES.slice(0, t === 0 ? BADGES.length : badges).forEach((b) => (G.flags[`BADGE:${b}`] = true));
+  if (t === 0) for (const map of Object.values(MAPS)) for (const n of map.npcs ?? []) if (n.trainer) G.flags[n.trainer.id] = true;
+  G.animalSlot = 0;
+  G.money = 99999;
+  G.bag = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 20]));
+  G.repel = 0;
+  healAll();
+  const pos = { map: id, x, y, dir };
+  G.respawn = { ...pos };
+  placeAt(pos);
+  await say('出發！路上按 B 可以回測試室。這裡做的事都不會存檔。');
+
+  for (;;) {
+    scene = 'world';
+    clearText();
+    music(mapSong());
+    const ev = await explore();
+    if (ev.type === 'encounter') await wildBattle(ev.area);
+    else if (ev.type === 'notice') await say(ev.text);
+    else if (ev.type === 'talk') await talk(ev.thing);
+    else if (ev.type === 'menu') {
+      const items = ['繼續逛', '隊伍', '背包', '回測試室'];
+      const i = await menu(items, { x: 176, y: 0, w: 144, h: 140, rowH: 30 });
+      if (items[i] === '隊伍') await teamScreen();
+      if (items[i] === '背包') await fieldBag();
+      if (items[i] === '回測試室') break;
+    }
+  }
+  healAll();
+  music('town');
+}
 
 async function secretHumans() {
   const ids = Object.keys(HUMANS).sort((a, b) => HUMANS[a].no - HUMANS[b].no);
