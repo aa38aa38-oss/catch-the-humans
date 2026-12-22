@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""把一張好幾個人的大圖切成一人一張：找出最大的幾塊連在一起的圖案（左到右），道具伸到隔壁也不會切壞。
+順便列出「被人物包住的白色區塊」，要變透明的就把座標加進 process-art.py 的 HOLES。"""
+import os
+from PIL import Image
+
+ROOT = os.path.join(os.path.dirname(__file__), '..')
+SHEETS = {
+    'new1': ['ACE', 'AKAINU', 'RENGOKU', 'MUSTANG'],
+    'new2': ['AOKIJI', 'AQUAMAN', 'KISAME', 'COLONEL'],
+    'new3': ['HULK', 'RYOTSU', 'GAARA', 'BATMAN'],
+    'new4': ['MOUNTAIN_MONKEY', 'SUPERMAN', 'STORM'],
+    'new5': ['ASH'],
+}
+
+def blobs(w, h, ok, diag):
+    near = [(1, 0), (-1, 0), (0, 1), (0, -1)] + ([(1, 1), (1, -1), (-1, 1), (-1, -1)] if diag else [])
+    seen = bytearray(w * h); out = []
+    for s in range(w * h):
+        if seen[s] or not ok(s % w, s // w): continue
+        seen[s] = 1; comp = [(s % w, s // w)]
+        for x, y in comp:
+            for dx, dy in near:
+                a, b = x + dx, y + dy
+                if 0 <= a < w and 0 <= b < h and not seen[b * w + a] and ok(a, b):
+                    seen[b * w + a] = 1; comp.append((a, b))
+        out.append(comp)
+    return out
+
+for sheet, names in SHEETS.items():
+    im = Image.open(os.path.join(ROOT, 'art/source/sheets', sheet + '.png')).convert('RGB'); px = im.load()
+    big = sorted(blobs(*im.size, lambda x, y: min(px[x, y]) < 235, True), key=len, reverse=True)[:len(names)]
+    for name, comp in zip(names, sorted(big, key=lambda c: min(x for x, _ in c) + max(x for x, _ in c))):
+        x0, x1 = min(x for x, _ in comp) - 12, max(x for x, _ in comp) + 13
+        y0, y1 = min(y for _, y in comp) - 12, max(y for _, y in comp) + 13
+        mine = set(comp); w, h = x1 - x0, y1 - y0
+        # 人物外側的白＝背景；裡面的白照原圖留著
+        out = Image.new('RGB', (w, h), 'white'); q = out.load()
+        outside = max(blobs(w, h, lambda x, y: (x + x0, y + y0) not in mine, False), key=len); out_set = set(outside)
+        for y in range(h):
+            for x in range(w):
+                if (x, y) not in out_set and 0 <= x + x0 < im.width and 0 <= y + y0 < im.height: q[x, y] = px[x + x0, y + y0]
+        out.save(os.path.join(ROOT, 'art/source', name + '.png'))
+        holes = [c for c in blobs(w, h, lambda x, y: (x, y) not in out_set and min(q[x, y]) >= 246, False) if len(c) > 220]
+        print(name, (w, h), [(len(c), c[len(c) // 2]) for c in sorted(holes, key=len, reverse=True)[:9]])

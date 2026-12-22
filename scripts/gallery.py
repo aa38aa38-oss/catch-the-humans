@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""整理「美術圖庫」（在專案資料夾的上一層，不進 git）：把 art/source 的原圖用中文名字分類放好。
+有新圖或改名後再跑一次即可；Gemini 下載的大圖請放「06_Gemini原始大圖」，不要留在下載資料夾。"""
+import os, re, shutil, io
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+OUT = os.path.join(ROOT, '..', '美術圖庫')
+EL = {'FIRE': '火系', 'WATER': '水系', 'EARTH': '土系', 'WIND': '風系'}
+ANIMAL = {'COW': '牛', 'PIG': '豬', 'SHEEP': '羊', 'CHICKEN': '雞', 'DOG': '奇異果（柯基）'}
+NPC = {'BOSS_BEAR': '天王・黑熊夜市老闆', 'BOSS_PENGUIN': '天王・企鵝港口船長', 'BOSS_BOAR': '天王・山豬工頭', 'BOSS_EAGLE': '天王・老鷹董事長',
+       'NPC_STUDENT': '路人・學生', 'NPC_DUCK': '路人・鴨子', 'NPC_RABBIT': '路人・兔子', 'NPC_MONKEY': '路人・猴子', 'NPC_TURTLE': '路人・烏龜',
+       'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子'}
+BG = {'GORGE': '太魯閣峽谷', 'HARBOR': '高雄港', 'NIGHT_MARKET': '士林夜市', 'RANCH': '牧場', 'TOWER101': '台北101樓頂',
+      'TPE_HALL': '台北車站大廳', 'TPE_PLATFORM': '台北車站月台', 'TPE_PLAZA': '台北車站廣場', 'TRAIN_GYM': '列車道館'}
+TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊'}
+
+want = {}
+s = io.open(os.path.join(ROOT, 'src/data/humans.js'), encoding='utf-8').read()
+for i, no, name, el in re.findall(r"h\('(\w+)', (\d+), '([^']+)', '(\w+)'", s):
+    want[f'01_人類角色/{EL[el]}/{int(no):02d}_{name}.png'] = f'art/source/{i}.png'
+for k, n in ANIMAL.items():
+    want[f'02_主角動物/{n}_正面.png'] = f'art/source/{k}.png'; want[f'02_主角動物/{n}_背面.png'] = f'art/source/{k}_BACK.png'
+for k, n in NPC.items(): want[f'03_天王與路人/{n}.png'] = f'art/source/{k}.png'
+for k, n in BG.items(): want[f'04_戰鬥背景/{n}.png'] = f'art/source/bg/{k}.png'
+for k, n in TILE.items(): want[f'05_地圖圖塊/{n}.png'] = f'art/source/tiles/{k}.png'
+
+miss = [v for v in want.values() if not os.path.exists(os.path.join(ROOT, v))]
+for dst, src in want.items():
+    if src in miss: continue
+    d = os.path.join(OUT, dst); os.makedirs(os.path.dirname(d), exist_ok=True); shutil.copyfile(os.path.join(ROOT, src), d)
+os.makedirs(os.path.join(OUT, '06_Gemini原始大圖'), exist_ok=True)
+print('已整理', len(want) - len(miss), '張', '｜缺圖：' + '、'.join(miss) if miss else '')

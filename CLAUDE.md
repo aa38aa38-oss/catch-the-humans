@@ -20,6 +20,8 @@
 - 正式美術：原圖放 `art/source/代號.png` → `python3 scripts/process-art.py` → `art/humans/代號.png`，再把代號加進 `src/sprites.js` 的 `ART`。
   - 使用者在遊戲裡看美術：廣場左下角的暗門測試室（方向鍵輸入 81000）。
   - 檢查美術只截一張圖：本機開 `dist/index.html?test-battle=代號`，等 4.5 秒（出場字幕條會出現）再截。
+- **圖片收納（使用者要求）**：Gemini 下載的圖不要留在「下載」資料夾，搬到 `../美術圖庫/06_Gemini原始大圖/` 的對應分類；加完圖跑 `python scripts/gallery.py`，會用中文名字分類放進 `../美術圖庫/`。
+- **角色一律原創**：自己的名字、造型、台詞，不畫知名作品角色。
 - 新增人類的填寫範本：`docs/新增人類範本.md`；候選名單：`docs/人類候選名單.md`
 
 ## 測試與發布

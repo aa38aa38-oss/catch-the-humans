@@ -153,9 +153,9 @@ export const MOVES = {
   CORNERED_DOG: { name: '狗急跳牆', kind: 'attack', element: null, pp: 5, power: 115, accuracy: 90, recoil: 0.15 },
 
   // ── 野生人類 ──
-  FIRE_FIST: { name: '火拳', kind: 'attack', element: 'FIRE', pp: 15, power: 50, accuracy: 100 },
+  FIRE_FIST: { name: '連環鞭炮', kind: 'attack', element: 'FIRE', pp: 15, power: 50, accuracy: 100 },
   FLAME_RING: {
-    name: '炎戒', kind: 'attack', element: 'FIRE', pp: 15, power: 25, accuracy: 100,
+    name: '鞭炮護身', kind: 'attack', element: 'FIRE', pp: 15, power: 25, accuracy: 100,
     effect: { status: 'burn', target: 'foe', chance: 0.5 },
   },
   ROCK_PUNCH: { name: '岩石重拳', kind: 'attack', element: 'EARTH', pp: 15, power: 55, accuracy: 90 },
@@ -179,22 +179,22 @@ export const MOVES = {
 
   // ── 第二批野生人類 ──
   // 火
-  GREAT_ERUPTION: { name: '大噴火', kind: 'attack', element: 'FIRE', pp: 10, power: 70, accuracy: 90 },
+  GREAT_ERUPTION: { name: '土窯噴火', kind: 'attack', element: 'FIRE', pp: 10, power: 70, accuracy: 90 },
   ABSOLUTE_JUSTICE: {
-    name: '徹底的正義', kind: 'status', element: 'FIRE', pp: 10, accuracy: 100,
+    name: '吃飽再上', kind: 'status', element: 'FIRE', pp: 10, accuracy: 100,
     effect: { stat: 'atk', stages: 2, target: 'self' },
-    text: '{user}：「邪惡必須徹底消滅！」……他說的邪惡，是{foe}。',
+    text: '{user}塞了三條地瓜進嘴裡：「吃飽才有力氣！」',
   },
-  SHIRANUI: { name: '炎之呼吸・不知火', kind: 'attack', element: 'FIRE', pp: 15, power: 45, accuracy: 100, priority: 1 },
-  FLAME_TIGER: { name: '炎之呼吸・炎虎', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
+  SHIRANUI: { name: '炭火快刺', kind: 'attack', element: 'FIRE', pp: 15, power: 45, accuracy: 100, priority: 1 },
+  FLAME_TIGER: { name: '香腸連環烤', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
   I_CHOOSE_YOU: {
-    name: '就決定是你了', kind: 'attack', element: 'FIRE', pp: 15, power: 55, accuracy: 100,
-    text: '{user}丟出了紅白相間的球……裡面什麼都沒有。',
+    name: '瓦斯桶重擊', kind: 'attack', element: 'FIRE', pp: 15, power: 55, accuracy: 100,
+    text: '{user}把瓦斯桶砸了過去：「簽收！」',
   },
   FOREVER_TEN: {
-    name: '永遠十歲', kind: 'status', element: 'FIRE', pp: 5, accuracy: 100,
+    name: '電梯口休息', kind: 'status', element: 'FIRE', pp: 5, accuracy: 100,
     effect: { heal: 0.5 },
-    text: '{user}過了二十幾年，還是十歲。',
+    text: '{user}坐在樓梯口喘了一下，順便滑手機。',
   },
   WOK_FIRE: { name: '大火快炒', kind: 'attack', element: 'FIRE', pp: 15, power: 60, accuracy: 95 },
   THICKEN: {
@@ -213,14 +213,14 @@ export const MOVES = {
   },
   // 水
   ICE_AGE: {
-    name: '冰河時代', kind: 'attack', element: 'WATER', pp: 10, power: 60, accuracy: 95,
+    name: '剉冰雪崩', kind: 'attack', element: 'WATER', pp: 10, power: 60, accuracy: 95,
     effect: { status: 'sleep', target: 'foe', chance: 0.2 },
     text: '{foe}被凍住，動不了了！',
   },
   LAZY_JUSTICE: {
-    name: '懶散的正義', kind: 'status', element: 'WATER', pp: 5, accuracy: 100,
+    name: '提早打烊', kind: 'status', element: 'WATER', pp: 5, accuracy: 100,
     effect: { heal: 0.5 },
-    text: '{user}把眼罩拉下來，打了個盹。',
+    text: '{user}拉下鐵門，睡了一下。',
   },
   CAST_ROD: { name: '甩竿', kind: 'attack', element: 'WATER', pp: 20, power: 45, accuracy: 95 },
   SLACK_OFF: {
@@ -234,7 +234,7 @@ export const MOVES = {
     effect: { stat: 'atk', stages: -1, target: 'foe' },
     text: '{user}對著鏡頭大吼：「颱風天就是要泛舟啊！」{foe}被嚇到了。',
   },
-  TRIDENT: { name: '海神三叉戟', kind: 'attack', element: 'WATER', pp: 15, power: 65, accuracy: 95 },
+  TRIDENT: { name: '撈魚網突刺', kind: 'attack', element: 'WATER', pp: 15, power: 65, accuracy: 95 },
   FISH_SWARM: { name: '召喚魚群', kind: 'attack', element: 'WATER', pp: 15, power: 20, accuracy: 95, hits: [2, 4] },
   LIFEBUOY: { name: '丟救生圈', kind: 'attack', element: 'WATER', pp: 20, power: 50, accuracy: 100 },
   CPR: {
@@ -250,28 +250,28 @@ export const MOVES = {
     text: '{user}一聲大吼，地面都在晃。',
   },
   SECRET_SPICES: {
-    name: '十一種香料', kind: 'status', element: 'EARTH', pp: 15, accuracy: 100,
+    name: '胡椒鹽風暴', kind: 'status', element: 'EARTH', pp: 15, accuracy: 100,
     effect: { stat: 'def', stages: -1, target: 'foe' },
-    text: '{user}把祕密香料撒在{foe}身上，醃得很入味。',
+    text: '{user}對著{foe}狂撒胡椒鹽，醃得很入味。',
   },
-  ORIGINAL_RECIPE: { name: '原味炸雞', kind: 'attack', element: 'EARTH', pp: 15, power: 60, accuracy: 100 },
-  HULK_SMASH: { name: '浩克砸', kind: 'attack', element: 'EARTH', pp: 10, power: 85, accuracy: 85 },
+  ORIGINAL_RECIPE: { name: '雞排拍擊', kind: 'attack', element: 'EARTH', pp: 15, power: 60, accuracy: 100 },
+  HULK_SMASH: { name: '冰箱重摔', kind: 'attack', element: 'EARTH', pp: 10, power: 85, accuracy: 85 },
   ANGRIER: {
-    name: '越氣越強', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
+    name: '越搬越有力', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
     effect: { stat: 'atk', stages: 2, target: 'self' },
-    text: '{user}的衣服又被撐破了。',
+    text: '{user}背上又多疊了一台洗衣機，反而更有精神了。',
   },
-  POLICE_BIKE: { name: '巡邏腳踏車衝撞', kind: 'attack', element: 'EARTH', pp: 20, power: 55, accuracy: 100 },
+  POLICE_BIKE: { name: '推車衝撞', kind: 'attack', element: 'EARTH', pp: 20, power: 55, accuracy: 100 },
   GET_RICH_SCHEME: {
-    name: '發財大計畫', kind: 'status', element: 'EARTH', pp: 5, accuracy: 100,
+    name: '賣紙箱', kind: 'status', element: 'EARTH', pp: 5, accuracy: 100,
     effect: { heal: 0.5 },
-    text: '{user}偷賣了上司的模型，用賺來的錢吃了一頓好的。',
+    text: '{user}賣掉一車紙箱，吃了一頓好的。',
   },
-  SAND_BURIAL: { name: '沙瀑送葬', kind: 'attack', element: 'EARTH', pp: 15, power: 65, accuracy: 95 },
+  SAND_BURIAL: { name: '貓砂活埋', kind: 'attack', element: 'EARTH', pp: 15, power: 65, accuracy: 95 },
   SAND_SHIELD: {
-    name: '沙之盾', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
+    name: '貓砂護牆', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 2, target: 'self' },
-    text: '沙子自己擋在{user}前面。',
+    text: '{user}用貓砂堆起一道牆。貓很滿意。',
   },
   // 風
   HAPPY_MEAL: {
@@ -280,11 +280,11 @@ export const MOVES = {
     text: '{foe}盯著哭臉氣球晃啊晃……不知不覺睡著了。',
   },
   FRY_MISSILE: { name: '氣球連爆', kind: 'attack', element: 'WIND', pp: 15, power: 20, accuracy: 90, hits: [2, 5] },
-  BATARANG: { name: '蝙蝠鏢', kind: 'attack', element: 'WIND', pp: 20, power: 45, accuracy: 100, priority: 1 },
+  BATARANG: { name: '傘骨飛鏢', kind: 'attack', element: 'WIND', pp: 20, power: 45, accuracy: 100, priority: 1 },
   SMOKE_BOMB: {
-    name: '煙霧彈', kind: 'status', element: 'WIND', pp: 15, accuracy: 100,
+    name: '傘下隱身', kind: 'status', element: 'WIND', pp: 15, accuracy: 100,
     effect: { stat: 'acc', stages: -1, target: 'foe', limit: 2 },
-    text: '{user}壓低聲音說：「我是蝙蝠俠。」然後消失在煙霧裡。',
+    text: '{user}同時打開十支雨傘，{foe}看不出人躲在哪一支後面。',
   },
   KNEE_DOWN: { name: '壓車過彎', kind: 'attack', element: 'WIND', pp: 15, power: 65, accuracy: 90 },
   STRAIGHT_PIPE: {
@@ -307,11 +307,11 @@ export const MOVES = {
   },
   WHY_SO_LOUD: { name: '你在大聲什麼啦', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
   SNAP_SPARK: {
-    name: '火花手套彈指', kind: 'status', element: 'FIRE', pp: 10, accuracy: 85,
+    name: '辣油飛濺', kind: 'status', element: 'FIRE', pp: 10, accuracy: 85,
     effect: { status: 'burn', target: 'foe' },
-    text: '啪！{user}彈了一下手指。',
+    text: '{user}甩了一下湯杓，辣油噴得{foe}滿臉都是。',
   },
-  FLAME_ALCHEMY: { name: '高溫定點引爆', kind: 'attack', element: 'FIRE', pp: 10, power: 80, accuracy: 90 },
+  FLAME_ALCHEMY: { name: '麻辣滾鍋', kind: 'attack', element: 'FIRE', pp: 10, power: 80, accuracy: 90 },
   STILL_RAW: {
     name: '火候不足', kind: 'attack', element: 'FIRE', pp: 15, power: 40, accuracy: 100,
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
@@ -327,9 +327,9 @@ export const MOVES = {
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
   },
   // 水
-  SHARK_BOMB: { name: '大鮫彈之術', kind: 'attack', element: 'WATER', pp: 10, power: 75, accuracy: 90 },
+  SHARK_BOMB: { name: '冷凍鮪魚全壘打', kind: 'attack', element: 'WATER', pp: 10, power: 75, accuracy: 90 },
   SHARK_PRISON: {
-    name: '水牢鮫舞', kind: 'attack', element: 'WATER', pp: 15, power: 40, accuracy: 100,
+    name: '冰水潑灑', kind: 'attack', element: 'WATER', pp: 15, power: 40, accuracy: 100,
     effect: { stat: 'acc', stages: -1, target: 'foe', chance: 0.5, limit: 2 },
   },
   FROZEN_LAND: {
@@ -371,18 +371,18 @@ export const MOVES = {
   GROUT_SEAL: { name: '灌漿封頂', kind: 'attack', element: 'EARTH', pp: 10, power: 70, accuracy: 95 },
   // 風
   SONIC_TAKEOFF: {
-    name: '音爆起飛', kind: 'attack', element: 'WIND', pp: 15, power: 45, accuracy: 100,
+    name: '強風起飛', kind: 'attack', element: 'WIND', pp: 15, power: 45, accuracy: 100,
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
   },
-  HEAT_VISION_DIVE: { name: '熱視線俯衝', kind: 'attack', element: 'WIND', pp: 10, power: 80, accuracy: 90 },
+  HEAT_VISION_DIVE: { name: '啤酒肚俯衝', kind: 'attack', element: 'WIND', pp: 10, power: 80, accuracy: 90 },
   SHAKE_SHAKE: { name: '搖咧搖咧', kind: 'attack', element: 'WIND', pp: 20, power: 40, accuracy: 100, priority: 1 },
   AFRO_SPIN: { name: '爆炸頭旋轉', kind: 'attack', element: 'WIND', pp: 15, power: 20, accuracy: 95, hits: [2, 5] },
   SUMMON_TORNADO: {
-    name: '召喚龍捲風', kind: 'attack', element: 'WIND', pp: 15, power: 45, accuracy: 100,
+    name: '吹風機龍捲', kind: 'attack', element: 'WIND', pp: 15, power: 45, accuracy: 100,
     effect: { stat: 'acc', stages: -1, target: 'foe', chance: 0.5, limit: 2 },
   },
   AIR_SHIELD: {
-    name: '高空氣流護盾', kind: 'status', element: 'WIND', pp: 10, accuracy: 100,
+    name: '定型噴霧護盾', kind: 'status', element: 'WIND', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
   EAST_WIND: {
