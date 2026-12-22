@@ -21,7 +21,7 @@ HOLES = {'CHICKEN_BACK': [(0.489, 0.788)],
          'GAARA': [(0.877, 0.385), (0.242, 0.467), (0.832, 0.779)]}
 
 # 身體佔滿畫面下緣、會被誤認成字幕條的圖
-NO_SUBTITLE = {'WEATHERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
+NO_SUBTITLE = {'WEATHERMAN', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
                'NPC_TURTLE', 'NPC_FROG', 'STAFF', 'CAT_STAFF', 'SALES', 'RAT', 'PIGEON', 'NPC_RACCOON'}
 
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
@@ -54,11 +54,34 @@ def remove_white(im, holes=()):
         q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
     return im
 
+# 去背後把「飄在旁邊的小碎片」（火星、斷掉的劍尖）去掉，免得人物被縮得太小
+CLEAN = {'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN'}
+
+def drop_specks(im, ratio=0.02):
+    w, h = im.size; px = im.load(); seen = {}; sizes = []
+    for y0 in range(h):
+        for x0 in range(w):
+            if px[x0, y0][3] == 0 or (x0, y0) in seen: continue
+            comp = [(x0, y0)]; seen[(x0, y0)] = len(sizes); i = 0
+            while i < len(comp):
+                x, y = comp[i]; i += 1
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        q = (x + dx, y + dy)
+                        if 0 <= q[0] < w and 0 <= q[1] < h and q not in seen and px[q][3]:
+                            seen[q] = len(sizes); comp.append(q)
+            sizes.append(len(comp))
+    keep = max(sizes) * ratio
+    for (x, y), k in seen.items():
+        if sizes[k] < keep: px[x, y] = (0, 0, 0, 0)
+    return im
+
 def process(path):
     name = os.path.splitext(os.path.basename(path))[0]
     im = Image.open(path).convert('RGB')
     im, had_bar = (im, False) if name in NO_SUBTITLE else cut_subtitle(im)
     im = remove_white(im, HOLES.get(name, ()))
+    if name in CLEAN: im = drop_specks(im)
     im = im.crop(im.getbbox())
     w, h = im.size; k = (SIZE - 2) / max(w, h)
     small = im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)

@@ -9,11 +9,15 @@ SHEETS = {
     'npcs': (4, 3, ['NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
                     'NPC_TURTLE', 'NPC_FROG', 'STAFF', 'CAT_STAFF',
                     'SALES', 'RAT', 'PIGEON', 'NPC_RACCOON']),
+    'fire': (3, 1, ['AKAINU', 'RENGOKU', 'MUSTANG']),
+    'misc': (3, 1, ['KISAME', 'RYOTSU', 'HULK'], 40),   # 第 4 個數字：每格往內縮幾像素（切掉 Gemini 畫的格線框）
+    'hero': (3, 1, ['STORM', 'AQUAMAN', 'SUPERMAN']),
 }
-for sheet, (cols, rows, names) in SHEETS.items():
+for sheet, (cols, rows, names, *m) in SHEETS.items():
+    pad = m[0] if m else 0
     im = Image.open(os.path.join(ROOT, 'art/source/sheets', sheet + '.png'))
     w, h = im.size
     for i, name in enumerate(names):
         c, r = i % cols, i // cols
-        im.crop((c * w // cols, r * h // rows, (c + 1) * w // cols, (r + 1) * h // rows)).save(os.path.join(ROOT, 'art/source', name + '.png'))
+        im.crop((c * w // cols + pad, r * h // rows + pad, (c + 1) * w // cols - pad, (r + 1) * h // rows - pad)).save(os.path.join(ROOT, 'art/source', name + '.png'))
         print(name)
