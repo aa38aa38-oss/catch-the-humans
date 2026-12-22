@@ -21,7 +21,7 @@ HOLES = {'CHICKEN_BACK': [(0.489, 0.788)],
          'GAARA': [(0.877, 0.385), (0.242, 0.467), (0.832, 0.779)]}
 
 # 身體佔滿畫面下緣、會被誤認成字幕條的圖
-NO_SUBTITLE = {'WEATHERMAN', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
+NO_SUBTITLE = {'WEATHERMAN', 'THING', 'ELSA', 'COLONEL', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
                'NPC_TURTLE', 'NPC_FROG', 'STAFF', 'CAT_STAFF', 'SALES', 'RAT', 'PIGEON', 'NPC_RACCOON'}
 
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
@@ -55,7 +55,7 @@ def remove_white(im, holes=()):
     return im
 
 # 去背後把「飄在旁邊的小碎片」（火星、斷掉的劍尖）去掉，免得人物被縮得太小
-CLEAN = {'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN'}
+CLEAN = {'THING', 'ELSA', 'COLONEL', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN'}
 
 def drop_specks(im, ratio=0.02):
     w, h = im.size; px = im.load(); seen = {}; sizes = []
