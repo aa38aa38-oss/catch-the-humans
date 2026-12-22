@@ -28,5 +28,6 @@
 - 測試：`scripts/test.sh`（資料完整性、地圖連通、戰鬥、連線同步都會檢查）
 - 發布：`scripts/build-artifact.sh`，再用 Artifact 工具發布 `dist/index.html`，`root` 設為 `dist`，`files` 用腳本印出的清單。
   - 遊戲網址（更新同一個）：https://claude.ai/artifact/18T75fpgM7C7kKjF2vVYNU （要帶 `url` 參數更新）
+- **做好就自動更新公開網址（使用者 2026-12-22 要求，不用再問）**：測試全過後 commit、推工作分支，再快轉推到 `main`（`git push origin HEAD:main`，不可強推），等 GitHub Pages 部署完並確認線上檔案是新版，最後給網址 https://aa38aa38-oss.github.io/catch-the-humans/ 。測試沒過就不要推 `main`。
 - 開發分支：用這次對話指定的分支，改完 commit 並 push。
   - 每個新對話的分支可能停在舊版本。開工前先 `git fetch origin`，找出最新的 `claude/*` 分支（`git log --oneline --all -3`），用 `git merge --ff-only` 接上，再開始改。
