@@ -76,6 +76,14 @@ def drop_specks(im, ratio=0.02):
         if sizes[k] < keep: px[x, y] = (0, 0, 0, 0)
     return im
 
+# 縮小後看不清楚的細節，直接在成品上補點：代號 -> [(x, y, 顏色)]
+_D, _W = (38, 24, 58, 255), (255, 255, 255, 255)
+TOUCHUP = {
+    # 冰雪女魔頭：深色眼窩＋全白眼睛
+    'ELSA': [(x, y, _D) for x, y in ((51, 17), (52, 18), (53, 18), (54, 19), (59, 17), (58, 18), (57, 18), (56, 19), (51, 18), (59, 18), (52, 20), (53, 20), (57, 20), (58, 20))]
+            + [(x, 19, _W) for x in (51, 52, 53, 57, 58, 59)],
+}
+
 def process(path):
     name = os.path.splitext(os.path.basename(path))[0]
     im = Image.open(path).convert('RGB')
@@ -97,6 +105,7 @@ def process(path):
             if px[x, y][3] == 0 and any(0 <= x + dx < SIZE and 0 <= y + dy < SIZE and px[x + dx, y + dy][3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                 add.append((x, y))
     for x, y in add: px[x, y] = OUTLINE
+    for x, y, c in TOUCHUP.get(name, ()): out.putpixel((x, y), c)
     out.save(os.path.join(ROOT, 'art/humans', name + '.png'))
     print(f'{name}: {"切掉字幕條，" if had_bar else ""}輸出 {SIZE}×{SIZE}')
 

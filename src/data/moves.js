@@ -337,7 +337,7 @@ export const MOVES = {
     effect: { stat: 'atk', stages: -1, target: 'foe', chance: 0.5 },
   },
   ICE_CASTLE: {
-    name: '冰雪城堡', kind: 'status', element: 'WATER', pp: 10, accuracy: 100,
+    name: '冰獄之牆', kind: 'status', element: 'WATER', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
   BE_WATER: {
