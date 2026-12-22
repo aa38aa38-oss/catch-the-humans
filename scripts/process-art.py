@@ -18,10 +18,15 @@ HOLES = {'CHICKEN_BACK': [(0.489, 0.788)],
          'ANGLER': [(0.886, 0.152), (0.778, 0.322), (0.35, 0.34), (0.751, 0.366)],
          'IRON_FAN': [(0.377, 0.152), (0.18, 0.537), (0.172, 0.787)],
          'MASON': [(0.27, 0.715), (0.715, 0.76)],
-         'GAARA': [(0.877, 0.385), (0.242, 0.467), (0.832, 0.779)]}
+         'GAARA': [(0.877, 0.385), (0.242, 0.467), (0.832, 0.779)],
+         'RAMSAY': [(0.62131, 0.18403)],
+         'THE_ROCK': [(0.30439, 0.27266), (0.61355, 0.27266)],
+         'TONGSHEN': [(0.47181, 0.17222), (0.66299, 0.43413), (0.61152, 0.05317)],
+         'CHEN_CAIYOU': [(0.49857, 0.63707), (0.16429, 0.18190), (0.23286, 0.55948)],
+         'RONALD': [(0.26382, 0.26319), (0.22926, 0.26319), (0.28456, 0.29653), (0.20853, 0.30069)]}
 
 # 身體佔滿畫面下緣、會被誤認成字幕條的圖
-NO_SUBTITLE = {'WEATHERMAN', 'THING', 'ELSA', 'COLONEL', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
+NO_SUBTITLE = {'RAMSAY', 'BRUCE_LEE', 'THE_ROCK', 'TONGSHEN', 'CHEN_CAIYOU', 'RONALD', 'WEATHERMAN', 'THING', 'ELSA', 'COLONEL', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN', 'BOSS_BEAR', 'BOSS_PENGUIN', 'BOSS_BOAR', 'BOSS_EAGLE', 'NPC_STUDENT', 'NPC_DUCK', 'NPC_RABBIT', 'NPC_MONKEY',
                'NPC_TURTLE', 'NPC_FROG', 'STAFF', 'CAT_STAFF', 'SALES', 'RAT', 'PIGEON', 'NPC_RACCOON'}
 
 def is_white(p): return p[0] > 228 and p[1] > 228 and p[2] > 228
@@ -55,7 +60,7 @@ def remove_white(im, holes=()):
     return im
 
 # 去背後把「飄在旁邊的小碎片」（火星、斷掉的劍尖）去掉，免得人物被縮得太小
-CLEAN = {'THING', 'ELSA', 'COLONEL', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN'}
+CLEAN = {'RAMSAY', 'BRUCE_LEE', 'THE_ROCK', 'TONGSHEN', 'CHEN_CAIYOU', 'RONALD', 'THING', 'ELSA', 'COLONEL', 'AKAINU', 'RENGOKU', 'MUSTANG', 'KISAME', 'RYOTSU', 'HULK', 'STORM', 'AQUAMAN', 'SUPERMAN'}
 
 def drop_specks(im, ratio=0.02):
     w, h = im.size; px = im.load(); seen = {}; sizes = []
@@ -79,6 +84,8 @@ def drop_specks(im, ratio=0.02):
 # 縮小後看不清楚的細節，直接在成品上補點：代號 -> [(x, y, 顏色)]
 _D, _W = (38, 24, 58, 255), (255, 255, 255, 255)
 TOUCHUP = {
+    # 午夜氣球小丑：縮小後消失的氣球線（三條，收到手上）
+    'RONALD': [(round(x0 + (38 - x0) * t / 10), 34 + t, _D) for x0 in (32, 39, 46) for t in range(11)],
     # 冰雪女魔頭：深色眼窩＋全白眼睛
     'ELSA': [(x, y, _D) for x, y in ((51, 17), (52, 18), (53, 18), (54, 19), (59, 17), (58, 18), (57, 18), (56, 19), (51, 18), (59, 18), (52, 20), (53, 20), (57, 20), (58, 20))]
             + [(x, 19, _W) for x in (51, 52, 53, 57, 58, 59)],

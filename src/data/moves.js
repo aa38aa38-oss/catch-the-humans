@@ -275,11 +275,11 @@ export const MOVES = {
   },
   // 風
   HAPPY_MEAL: {
-    name: '歡樂兒童餐', kind: 'status', element: 'WIND', pp: 10, accuracy: 80,
+    name: '催眠氣球', kind: 'status', element: 'WIND', pp: 10, accuracy: 80,
     effect: { status: 'sleep', target: 'foe' },
-    text: '{foe}吃完兒童餐，滿足地睡著了……玩具還沒拆。',
+    text: '{foe}盯著哭臉氣球晃啊晃……不知不覺睡著了。',
   },
-  FRY_MISSILE: { name: '薯條飛彈', kind: 'attack', element: 'WIND', pp: 15, power: 20, accuracy: 90, hits: [2, 5] },
+  FRY_MISSILE: { name: '氣球連爆', kind: 'attack', element: 'WIND', pp: 15, power: 20, accuracy: 90, hits: [2, 5] },
   BATARANG: { name: '蝙蝠鏢', kind: 'attack', element: 'WIND', pp: 20, power: 45, accuracy: 100, priority: 1 },
   SMOKE_BOMB: {
     name: '煙霧彈', kind: 'status', element: 'WIND', pp: 15, accuracy: 100,
@@ -313,15 +313,15 @@ export const MOVES = {
   },
   FLAME_ALCHEMY: { name: '高溫定點引爆', kind: 'attack', element: 'FIRE', pp: 10, power: 80, accuracy: 90 },
   STILL_RAW: {
-    name: '生到還在叫', kind: 'attack', element: 'FIRE', pp: 15, power: 40, accuracy: 100,
+    name: '火候不足', kind: 'attack', element: 'FIRE', pp: 15, power: 40, accuracy: 100,
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
   },
   IDIOT_SANDWICH: {
-    name: '白吐司夾頭', kind: 'status', element: 'FIRE', pp: 10, accuracy: 85,
+    name: '滾油潑灑', kind: 'status', element: 'FIRE', pp: 10, accuracy: 85,
     effect: { status: 'burn', target: 'foe' },
-    text: '{user}用兩片白吐司夾住{foe}的頭：「你是什麼？」',
+    text: '{user}一勺滾油潑向{foe}：「幫你逼一下油！」',
   },
-  DESK_SLAM: { name: '拍桌重擊', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
+  DESK_SLAM: { name: '鍵盤重砸', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
   BLAME_SHIFT: {
     name: '咆哮甩鍋', kind: 'attack', element: 'FIRE', pp: 15, power: 40, accuracy: 100,
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
@@ -341,7 +341,7 @@ export const MOVES = {
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
   BE_WATER: {
-    name: '化水無形', kind: 'status', element: 'WATER', pp: 10, accuracy: 100,
+    name: '鬍鬚流水', kind: 'status', element: 'WATER', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
   ONE_INCH: { name: '寸勁連擊', kind: 'attack', element: 'WATER', pp: 15, power: 20, accuracy: 95, hits: [2, 5] },
@@ -350,7 +350,7 @@ export const MOVES = {
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
   POLE_BARRIER: {
-    name: '全台電線桿結界', kind: 'attack', element: 'WATER', pp: 15, power: 45, accuracy: 100,
+    name: '防水膠纏身', kind: 'attack', element: 'WATER', pp: 15, power: 45, accuracy: 100,
     effect: { stat: 'atk', stages: -1, target: 'foe', chance: 0.5 },
   },
   // 土
@@ -360,10 +360,10 @@ export const MOVES = {
   },
   TETRAPOD: { name: '消波塊鎮壓', kind: 'attack', element: 'EARTH', pp: 10, power: 75, accuracy: 90 },
   EYEBROW_RAISE: {
-    name: '眉毛挑動', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
+    name: '石化繃緊', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
-  PEOPLES_ELBOW: { name: '人民之肘', kind: 'attack', element: 'EARTH', pp: 10, power: 80, accuracy: 90 },
+  PEOPLES_ELBOW: { name: '石槓鈴重壓', kind: 'attack', element: 'EARTH', pp: 10, power: 80, accuracy: 90 },
   BRICK_WALL: {
     name: '紅磚牆構築', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
