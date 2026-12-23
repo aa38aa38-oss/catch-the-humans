@@ -8,7 +8,7 @@ import { createCapture, press, update, quickChance, QUICK_AFTER } from './captur
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
-import { TEXT } from './data/text.js';
+import { TEXT, INTRO } from './data/text.js';
 import { ELEMENT_NAMES } from './elements.js';
 import { createIndividual, nameOf, movesLearnedAt, MOVE_SLOTS } from './individual.js';
 import { canConnect, openRoom } from './net.js';
@@ -17,7 +17,8 @@ import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS } from './save.js';
-import { explore, drawWorld, placeAt } from './overworld.js';
+import { explore, drawWorld, placeAt, zoneArea, currentMap, OW, TILE } from './overworld.js';
+import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
 import { synthesize, synthPlan, synthBlock, recipeFor, shipPrice, MAX_MATERIALS } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
 import { ITEMS } from './data/items.js';
@@ -30,7 +31,7 @@ import { loadScenes, battleBg } from './scenes.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, say, show, clearText, menu, box, text, chip, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
-  panel, copyText,
+  panel, copyText, wrap, textWidth,
 } from './ui.js';
 
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -41,6 +42,8 @@ let B = null; // 戰鬥畫面狀態
 let SEL = 0; // 選家畜的游標
 let CARD = null; // 圖鑑卡
 let LOBBY = null; // 連線大廳
+let STORY = null; // 開場劇情的畫面 { img, prev, t0 }
+let TOAST = null; // 剛接到的任務提示 { quest, until }
 const fx = { flash: 0, stripes: 0, stars: [] };
 
 // 戰鬥畫面：自己這方在下面，對方在上面
@@ -269,12 +272,19 @@ function drawSelect(now) {
   drawMenu();
 }
 
-function drawStory() {
+function drawStory(now) {
   ctx.fillStyle = C.night;
   ctx.fillRect(0, 0, W, H);
-  if (G.animal) sprite(G.animal.species, W / 2 - 56, 50, 4);
+  if (STORY) {
+    // 換頁時從上一張慢慢淡入
+    if (STORY.prev) ctx.drawImage(STORY.prev, 0, 0, W, 192);
+    ctx.globalAlpha = Math.min(1, (now - STORY.t0) / 450);
+    if (STORY.img) ctx.drawImage(STORY.img, 0, 0, W, 192);
+    ctx.globalAlpha = 1;
+  } else if (G.animal) sprite(G.animal.species, W / 2 - 56, 50, 4);
   box(0, 192, W, 96);
   drawText();
+  if (STORY) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
 }
 
 function drawRanch(now) {
@@ -373,8 +383,65 @@ function drawLobby(now) {
   drawMenu();
 }
 
+/** 任務列、剛接到任務時的提示、指路箭頭 */
+function drawQuest(now) {
+  const q = currentQuest();
+  if (!q) return;
+  const at = questPoint(q);
+  // 站在遇敵區裡就不用再指路去遇敵區
+  const arrived = (q.id === 'CATCH' || q.id === 'CREW') && zoneArea(currentMap(), G.pos.x, G.pos.y);
+  if (at && !arrived) {
+    const sx = at.x * TILE - (OW.px - (W / 2 - TILE)) + TILE / 2;
+    const sy = at.y * TILE - (OW.py - (H / 2 - TILE)) - 4;
+    const x = Math.min(W - 16, Math.max(16, sx)), y = Math.min(H - 16, Math.max(46, sy));
+    const off = Math.abs(x - sx) > 1 || Math.abs(y - sy) > 1; // 在畫面外：貼在邊邊，指向那個方向
+    const bob = Math.sin(now / 160) * 3;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(off ? Math.atan2(sy - y, sx - x) - Math.PI / 2 : 0);
+    ctx.translate(0, bob - 3);
+    ctx.beginPath();
+    for (const [ax, ay] of [[-3, -14], [3, -14], [3, -5], [9, -5], [0, 6], [-9, -5], [-3, -5]]) ctx.lineTo(ax, ay);
+    ctx.closePath();
+    ctx.fillStyle = C.ball; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  if (OW.banner && now < OW.banner.until) return;
+  if (TOAST?.quest === q && now < TOAST.until) {
+    box(8, 6, W - 16, 74);
+    text('新任務：' + questLabel(q), 22, 15, C.hpR);
+    TOAST.lines.forEach((l, i) => text(l, 22, 34 + i * 19, C.ink));
+    return;
+  }
+  const label = '任務 ' + questLabel(q);
+  ctx.fillStyle = 'rgba(32,32,40,0.8)';
+  ctx.beginPath(); ctx.roundRect(6, 6, textWidth(label) + 16, 24, 5); ctx.fill();
+  text(label, 14, 9, '#f6f4ea');
+}
+
+/** 接到新任務：上面跳出提示幾秒，不會擋住操作 */
+function newQuestToast() {
+  const quest = currentQuest();
+  if (!quest || TOAST?.quest === quest) return;
+  TOAST = { quest, lines: wrap(quest.tip, W - 44).slice(0, 2), until: performance.now() + 6500 };
+  sfx('ping');
+}
+
+/** 每次回到地圖都檢查一下任務有沒有完成 */
+async function checkQuest() {
+  for (let r = claimQuest(); r; r = claimQuest()) {
+    save();
+    jingle('levelup');
+    await say(`★ 任務完成：${r.quest.title}\n得到了${r.got}！`);
+  }
+  clearText();
+  newQuestToast();
+}
+
 function drawWorldScene(now) {
   drawWorld(now);
+  if (!UI.text && !UI.menu && OW.fade === 0) drawQuest(now);
   if (UI.text) {
     box(0, 192, W, 96);
     drawText();
@@ -429,14 +496,40 @@ async function selectAnimal() {
     sfx('move');
   }
   newGame(ANIMAL_ORDER[SEL]);
+  TOAST = null;
+  await intro();
+  return world();
+}
+
+/** 開場劇情：A 下一頁、B 全部跳過 */
+async function intro() {
   scene = 'story';
   const v = { animal: nameOf(G.animal) };
-  await say(fill('{animal}被人類養了一輩子。每天吃飽、睡飽，等著被吃。', v));
-  await say('直到今天早上，牠聽見主人在講電話：「明天就送去。」');
-  await say(fill('{animal}決定，換一下立場。', v));
-  await say('這一次，輪到人類被圈養。');
-  await say(fill('運送家畜的貨車停在台北車站前。趁司機去買便當，{animal}跳下了車。', v));
-  return world();
+  let key = null;
+  const f = (k) => { if (k === 'A' || k === 'B') key = k; };
+  waiters.add(f);
+  try {
+    for (const [art, line] of INTRO) {
+      STORY = { img: battleBg(art), prev: STORY?.img ?? null, t0: performance.now() };
+      if (art === 'INTRO4') { sfx('ping'); tween(380, (t) => (fx.flash = 0.8 * (1 - t))); } // 打雷
+      show(fill(line, v));
+      const T = UI.text;
+      T.n = 0;
+      key = null;
+      while (T.n < T.total && !key) { await sleep(TEXT_SPEEDS[getTextSpeed()]); T.n++; }
+      T.n = T.total;
+      if (key === 'B') break;
+      key = null;
+      T.arrow = true;
+      while (!key) await sleep(30);
+      sfx('blip');
+      if (key === 'B') break;
+    }
+  } finally {
+    waiters.delete(f);
+    clearText();
+    STORY = null;
+  }
 }
 
 // ───────── 地圖（台北車站）與選單 ─────────
@@ -449,6 +542,7 @@ async function world() {
     scene = 'world';
     clearText();
     music(mapSong());
+    await checkQuest();
     const ev = await explore();
     if (ev.type === 'encounter') {
       await wildBattle(ev.area);
@@ -479,6 +573,7 @@ async function talk(thing) {
   }
   healAll();
   G.respawn = { ...G.pos };
+  if (!SAVE_LOCK.on) G.flags.RESTED = true;
   save();
   jingle('rest');
   await say('大家點了素食便當。排骨的部分，誰都沒有碰。');
@@ -772,6 +867,7 @@ function removeHumans(uids) {
 }
 
 async function ranchMenu() {
+  if (!SAVE_LOCK.on) G.flags.RANCHED = true;
   for (;;) {
     music('ranch');
     scene = 'world';
@@ -899,11 +995,16 @@ async function worldMenu() {
     clearText();
     const badges = Object.keys(G.flags).filter((k) => k.startsWith('BADGE:')).length;
     show(`錢包：${G.money} 元\n徽章：${badges} 個`, 150);
-    const items = ['隊伍', '背包', '人類圖鑑', '連線對戰', '設定', '存檔', '回標題'];
-    const i = await menu(items, { x: 176, y: 0, w: 144, h: 240, rowH: 30 });
+    const items = ['任務', '隊伍', '背包', '人類圖鑑', '連線對戰', '設定', '存檔', '回標題'];
+    const i = await menu(items, { x: 176, y: 0, w: 144, h: 264, rowH: 30 });
     clearText();
     if (i < 0) return null;
     const pickd = items[i];
+    if (pickd === '任務') {
+      const q = currentQuest();
+      await say(q ? `【${questLabel(q)}】` : '沒有任務了。好好享受當王的日子吧。');
+      if (q) await say(q.tip);
+    }
     if (pickd === '隊伍') await teamScreen();
     if (pickd === '背包') await fieldBag();
     if (pickd === '人類圖鑑') await speciesDex();

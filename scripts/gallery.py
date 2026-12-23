@@ -11,7 +11,8 @@ NPC = {'BOSS_BEAR': '天王・黑熊夜市老闆', 'BOSS_PENGUIN': '天王・企
        'NPC_STUDENT': '路人・學生', 'NPC_DUCK': '路人・鴨子', 'NPC_RABBIT': '路人・兔子', 'NPC_MONKEY': '路人・猴子', 'NPC_TURTLE': '路人・烏龜',
        'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子'}
 BG = {'GORGE': '太魯閣峽谷', 'HARBOR': '高雄港', 'NIGHT_MARKET': '士林夜市', 'RANCH': '牧場', 'TOWER101': '台北101樓頂',
-      'TPE_HALL': '台北車站大廳', 'TPE_PLATFORM': '台北車站月台', 'TPE_PLAZA': '台北車站廣場', 'TRAIN_GYM': '列車道館'}
+      'TPE_HALL': '台北車站大廳', 'TPE_PLATFORM': '台北車站月台', 'TPE_PLAZA': '台北車站廣場', 'TRAIN_GYM': '列車道館',
+      **{f'INTRO{i}': f'開場{i}_{n}' for i, n in enumerate(('牧場生活', '半夜偷聽', '台北車站跳車', '四大天王', '出發'), 1)}}
 TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊'}
 
 want = {}

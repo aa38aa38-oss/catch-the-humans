@@ -264,13 +264,18 @@ export async function copyText(ta) {
 export const UI = { text: null, menu: null };
 export const TEXT_X = 18, TEXT_W = W - 36;
 
-function wrap(text, maxW) {
+export function wrap(text, maxW) {
   ctx.font = FONT;
   const lines = [];
   let cur = '';
   for (const ch of text) {
     if (ch === '\n') { lines.push(cur); cur = ''; continue; }
-    if (cur && ctx.measureText(cur + ch).width > maxW) { lines.push(cur); cur = ch; } else cur += ch;
+    if (cur && ctx.measureText(cur + ch).width > maxW) {
+      // 標點不放在行首：把前一個字一起帶到下一行
+      const carry = '，。、！？：；」』）'.includes(ch) && cur.length > 1 ? cur.slice(-1) : '';
+      lines.push(carry ? cur.slice(0, -1) : cur);
+      cur = carry + ch;
+    } else cur += ch;
   }
   if (cur) lines.push(cur);
   return lines;

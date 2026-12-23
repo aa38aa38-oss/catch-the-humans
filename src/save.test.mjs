@@ -31,12 +31,13 @@ for (const id of art) {
   assert(HUMANS[id] || ANIMALS[id.replace(/_(BACK|UP|SIDE1|SIDE2)$/, '')] || /^(NPC|BOSS)_/.test(id) || ['RAT', 'PIGEON', 'STAFF', 'CAT_STAFF', 'SALES'].includes(id), `ART 裡的 ${id} 不是人類或家畜代號`);
   assert(fs.existsSync(new URL(`../art/humans/${id}.png`, import.meta.url)), `少了 art/humans/${id}.png`);
 }
-const { BATTLE_BG } = await import('./scenes.js');
+const { BATTLE_BG, STORY_ART } = await import('./scenes.js');
 const { MAPS } = await import('./data/maps/index.js');
 for (const id of BATTLE_BG) {
   assert(MAPS[id], `BATTLE_BG 裡的 ${id} 不是地圖代號`);
   assert(fs.existsSync(new URL(`../art/bg/${id}.png`, import.meta.url)), `少了 art/bg/${id}.png`);
 }
+for (const id of STORY_ART) assert(fs.existsSync(new URL(`../art/bg/${id}.png`, import.meta.url)), `少了 art/bg/${id}.png`);
 console.log(`美術檔案檢查通過（${art.length} 張）✔`);
 
 // 隊伍順序：家畜可以換到任何位置，存檔後順序不變
@@ -51,4 +52,36 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
   const t = teamInds();
   assert(t[0].uid === a.uid && t[1].uid === b.uid && t[2].kind === 'animal', '家畜換到第三個，存檔後還是第三個');
   console.log('隊伍順序測試通過 ✔');
+}
+
+// 任務引導：每個任務都指得到路、獎勵道具存在、完成後會換下一個
+{
+  const { QUESTS, currentQuest, claimQuest, questPoint } = await import('./quests.js');
+  const { ITEMS } = await import('./data/items.js');
+  const { INTRO } = await import('./data/text.js');
+  const { G } = await import('./save.js');
+  for (const q of QUESTS) {
+    for (const id of Object.keys(q.reward)) assert(id === 'money' || ITEMS[id], `${q.id} 的獎勵 ${id} 不存在`);
+    assert(q.tip.length <= 42, `${q.id} 的提示太長`);
+    if (!q.at) continue;
+    const [map, x, y] = q.at;
+    assert(MAPS[map].rows[y]?.[x], `${q.id} 的箭頭指到地圖外`);
+    for (const from of Object.keys(MAPS)) assert(questPoint(q, from), `從 ${from} 找不到去 ${map} 的路`);
+  }
+  for (const [art, line] of INTRO) {
+    assert(STORY_ART.includes(art), art);
+    const ls = line.split('\n');
+    assert(ls.length <= 2 && ls.every((l) => l.replace('{animal}', '奇異果').length <= 21), `開場文字太長：${line}`);
+  }
+  const keep = JSON.stringify(G);
+  // 新遊戲：第一個任務 → 抓到人就完成
+  Object.assign(G, { flags: { QUESTS: true }, best: {}, bag: {} });
+  assert(currentQuest().id === 'CATCH' && claimQuest() === null, '第一個任務');
+  G.best = { ACE: 'CHOICE' };
+  assert(claimQuest().quest.id === 'CATCH' && G.bag.BALL === 5 && currentQuest().id === 'REST', '完成後換下一個');
+  // 舊存檔：打贏過夜市天王的，直接從下一位開始
+  Object.assign(G, { flags: { 'BADGE:列車徽章': true, 'BADGE:火焰徽章': true }, best: { ACE: 'CHOICE' } });
+  assert(currentQuest().id === 'PENGUIN', '舊存檔接續');
+  Object.assign(G, JSON.parse(keep));
+  console.log(`任務引導測試通過（${QUESTS.length} 個任務）✔`);
 }

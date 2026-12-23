@@ -5,6 +5,9 @@
 export const BATTLE_BG = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'RANCH', 'TRAIN_GYM',
   'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
 
+/** 開場劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾） */
+export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5'];
+
 /** art/tiles/atlas.png 裡圖塊的順序（跟 process-scenes.py 一樣） */
 const ATLAS = ['grass', 'brick', 'road', 'asphalt', 'wall', 'tree', 'bench', 'door', 'floor', 'checker',
   'iwall', 'counter', 'ticket', 'board', 'pillar', 'gate', 'stairs', 'benchf'];
@@ -25,7 +28,7 @@ const load = (src) => new Promise((done) => {
 
 export async function loadScenes() {
   await Promise.all([
-    ...BATTLE_BG.map(async (id) => { bgs[id] = await load(`art/bg/${id}.png`); }),
+    ...[...BATTLE_BG, ...STORY_ART].map(async (id) => { bgs[id] = await load(`art/bg/${id}.png`); }),
     load('art/tiles/atlas.png').then((img) => { atlas = img; }),
     load('art/tiles/regions.png').then((img) => { regions = img; }),
   ]);

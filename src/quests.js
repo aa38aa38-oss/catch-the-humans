@@ -1,0 +1,73 @@
+// 任務引導：一次只給一個任務。畫面上方一行字＋地圖上的箭頭，完成就給獎勵，不做長教學。
+// 要加任務：在 QUESTS 裡加一筆。at 是箭頭指的地方（地圖代號、x、y）；done 是完成條件。
+// 完成紀錄存在 G.flags['Q:代號']。
+import { MAPS } from './data/maps/index.js';
+import { ITEMS } from './data/items.js';
+import { HUMANS } from './data/humans.js';
+import { G, addItem, SAVE_LOCK } from './save.js';
+
+const kinds = () => Object.keys(G.best).length;
+const badge = (b) => () => !!G.flags[`BADGE:${b}`];
+const q = (id, title, tip, at, done, reward = {}, count = null) => ({ id, title, tip, at, done, reward, count });
+
+export const QUESTS = [
+  q('CATCH', '抓第一個人類', '走進草皮會遇到人類。打到快倒，再從背包丟寶貝球。', ['TPE_PLAZA', 5, 7], () => kinds() > 0, { BALL: 5 }),
+  q('REST', '去便當店休息', '往上走進台北車站，左上角的便當店能補滿體力。', ['TPE_HALL', 3, 1], () => !!G.flags.RESTED, { ESSENCE: 2 }),
+  q('CREW', '抓滿 3 種人類', '火剋土、土剋風、風剋水、水剋火。各種屬性都帶一個。', ['TPE_HALL', 8, 6], () => kinds() >= 3, { BALL: 5 }, () => `${Math.min(3, kinds())}/3`),
+  q('RANCH', '參觀人類養殖場', '在車站外廣場的右邊。三個人類可以合成一個更強的。', ['RANCH', 4, 4], () => !!G.flags.RANCHED, { money: 200 }),
+  q('TRAIN', '打贏鴿子列車長', '大廳右邊通往月台，自強號就是道館。隊伍先練到 Lv.10。', ['TRAIN_GYM', 20, 2], badge('列車徽章'), { GLUE_BALL: 2 }),
+  q('BEAR', '打倒夜市天王黑熊', '從自強號車尾下車就是夜市。他用火，帶水屬性去澆熄他。', ['NIGHT_MARKET', 9, 3], badge('火焰徽章'), { ESSENCE_BIG: 1 }),
+  q('PENGUIN', '打倒港口天王企鵝', '夜市的下一站是高雄港。他用水，帶風屬性去吹翻他。', ['HARBOR', 9, 3], badge('海潮徽章'), { REVIVE: 1 }),
+  q('BOAR', '打倒峽谷天王山豬', '港口的下一站是太魯閣。他用土，帶火屬性去烤他。', ['GORGE', 9, 3], badge('磐石徽章'), { GOLD_BALL: 1 }),
+  q('EAGLE', '打倒 101 天王老鷹', '最後一站，101 頂樓。他用風，帶土屬性去壓扁他。', ['TOWER101', 9, 3], badge('蒼空徽章'), { GOLD_BALL: 1 }),
+  q('DEX', '抓齊所有人類', '你已經是牧場之王了。剩下的人類，一個都別放過。', null, () => kinds() >= Object.keys(HUMANS).length, { money: 9999 },
+    () => `${kinds()}/${Object.keys(HUMANS).length}`),
+];
+
+const key = (x) => `Q:${x.id}`;
+
+/** 舊存檔第一次進來：已經做過的任務直接算完成，不重新引導 */
+function settle() {
+  if (G.flags.QUESTS) return;
+  G.flags.QUESTS = true;
+  const last = QUESTS.findLastIndex((x) => x.done());
+  QUESTS.slice(0, last + 1).forEach((x) => { G.flags[key(x)] = true; });
+}
+
+/** 現在的任務；全部完成就是 null。測試室裡沒有任務 */
+export function currentQuest() {
+  if (SAVE_LOCK.on) return null;
+  settle();
+  return QUESTS.find((x) => !G.flags[key(x)]) ?? null;
+}
+
+export const questLabel = (x) => x.title + (x.count ? `　${x.count()}` : '');
+
+/** 目前的任務完成了就領獎，回傳 { quest, got }；還沒完成回傳 null */
+export function claimQuest() {
+  const x = currentQuest();
+  if (!x?.done()) return null;
+  G.flags[key(x)] = true;
+  const got = Object.entries(x.reward).map(([id, n]) => {
+    if (id === 'money') { G.money += n; return `${n} 元`; }
+    addItem(id, n);
+    return `${ITEMS[id].name} ×${n}`;
+  }).join('、');
+  return { quest: x, got };
+}
+
+/** 箭頭要指哪裡：目標在別張地圖時，指向通往那裡的出口 */
+export function questPoint(x, from = G.pos.map) {
+  if (!x?.at) return null;
+  const [to, tx, ty] = x.at;
+  if (from === to) return { x: tx, y: ty };
+  const seen = new Set([from]);
+  const queue = (MAPS[from].warps ?? []).map((w) => ({ map: w.to, first: w }));
+  for (const s of queue) {
+    if (seen.has(s.map)) continue;
+    seen.add(s.map);
+    if (s.map === to) return { x: s.first.x, y: s.first.y };
+    for (const w of MAPS[s.map].warps ?? []) queue.push({ map: w.to, first: s.first });
+  }
+  return null;
+}
