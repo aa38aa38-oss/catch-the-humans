@@ -413,10 +413,10 @@ export function cursor(x, y) {
   ctx.lineTo(x, y + 14);
   ctx.fill();
 }
-export function sprite(id, x, y, scale = 4, { flip = false } = {}) {
+export function sprite(id, x, y, scale = 4, { flip = false, smooth = false } = {}) {
   ctx.save();
   // 大圖縮很小（地圖上走路）時開平滑，不然會花掉
-  ctx.imageSmoothingEnabled = getSprite(id).width >= SIZE * scale * 3;
+  ctx.imageSmoothingEnabled = smooth || getSprite(id).width >= SIZE * scale * 3;
   ctx.imageSmoothingQuality = 'high';
   if (flip) {
     ctx.translate(x + SIZE * scale, y);
@@ -424,6 +424,23 @@ export function sprite(id, x, y, scale = 4, { flip = false } = {}) {
     ctx.drawImage(getSprite(id), 0, 0, SIZE * scale, SIZE * scale);
   } else ctx.drawImage(getSprite(id), x, y, SIZE * scale, SIZE * scale);
   ctx.restore();
+}
+/** 鐵鏈：從 (x0, y0) 垂到 (x1, y1)，正面的圓環和側面的鏈環一個接一個。s 是大小 */
+export function chain(x0, y0, x1, y1, s = 1) {
+  const n = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / (3 * s)));
+  const at = (k) => [Math.round(x0 + ((x1 - x0) * k) / n), Math.round(y0 + ((y1 - y0) * k) / n + Math.sin((k / n) * Math.PI) * 3 * s)];
+  const dot = (col, x, y, dx, dy, w, h) => { ctx.fillStyle = col; ctx.fillRect(x + dx * s, y + dy * s, w * s, h * s); };
+  for (let k = 1; k <= n; k += 2) {
+    const [x, y] = at(k);
+    dot('#4e545e', x, y, 0, -1, 1, 3);
+  }
+  for (let k = 0; k <= n; k += 2) { // 圓環中間鏤空，看得到後面
+    const [x, y] = at(k);
+    dot('#a9b0ba', x, y, -1, -1, 1, 3);
+    dot('#666d78', x, y, 1, -1, 1, 3);
+    dot('#8d949f', x, y, 0, -2, 1, 1);
+    dot('#5a606b', x, y, 0, 2, 1, 1);
+  }
 }
 export function hpBar(x, y, w, hp, max) {
   const r = Math.max(0, hp / max);

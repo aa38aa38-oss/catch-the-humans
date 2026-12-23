@@ -17,7 +17,7 @@ import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS } from './save.js';
-import { explore, drawWorld, placeAt, zoneArea, currentMap, OW, TILE } from './overworld.js';
+import { explore, drawWorld, placeAt, zoneArea, currentMap, camera, OW, TILE } from './overworld.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
 import { synthesize, synthPlan, synthBlock, recipeFor, shipPrice, MAX_MATERIALS } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
@@ -27,11 +27,11 @@ import { MAPS } from './data/maps/index.js';
 import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
-import { loadScenes, battleBg } from './scenes.js';
+import { loadScenes, battleBg, roomArt } from './scenes.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, say, show, clearText, menu, box, text, chip, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
-  panel, copyText, wrap, textWidth,
+  panel, copyText, wrap, textWidth, chain,
 } from './ui.js';
 
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -287,38 +287,31 @@ function drawStory(now) {
   if (STORY) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
 }
 
+/** 養殖場選單的背景：隊伍裡的人類拴在柵欄後面，主角站在冷藏庫門口 */
 function drawRanch(now) {
-  // 養殖場：水泥牆、血跡、鐵欄杆後面拴著鐵鏈的人類
-  ctx.fillStyle = '#c8c4bc';
+  const art = roomArt('RANCH_PEN');
+  ctx.fillStyle = C.night;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = '#8a8a86';
-  ctx.fillRect(0, 96, W, 96);
-  ctx.fillStyle = '#7a1414';
-  for (const [x, y, w] of [[30, 170, 22], [150, 182, 30], [250, 160, 16], [96, 110, 12]]) ctx.fillRect(x, y, w, 6);
-  text('人類養殖場', 18, 14);
-  text(`已收服 ${G.humans.length} 隻`, W - 18, 14, C.soft, FONT, 'right');
-  const a = G.animal;
-  text(`${nameOf(a)}　Lv.${a.level}`, 18, 40);
-  ctx.fillStyle = C.line;
-  ctx.fillRect(18, 64, 120, 3);
-  ctx.fillStyle = C.exp;
-  ctx.fillRect(18, 64, Math.round((120 * a.exp) / expToNext(a.level)), 3);
-  const { w, l } = G.pvp;
-  if (w + l) text(`PK ${w}勝${l}敗`, 18, 72, C.soft);
-  sprite(a.species, 240, 34, 3);
+  if (art) ctx.drawImage(art.back, 0, 0);
   teamInds().filter((x) => x.kind === 'human').forEach((h, i) => {
-    const shake = Math.sin(now / 240 + i * 1.7) * 2;
-    const x = 40 + i * 76 + shake;
-    // 鐵鏈拴在脖子上
-    ctx.fillStyle = '#b4bac2';
-    for (let k = 0; k < 6; k++) ctx.fillRect(x + 28 + k * 2, 112 + k * 5, 4, 4);
-    sprite(h.species, x, 136, 2);
+    const ring = [48, 99, 182, 232][i]; // 圖上鐵環的位置
+    const x = ring + Math.sin(now / 240 + i * 1.7) * 2;
+    chain(ring, 80, x, 132, 2);
+    sprite(h.species, x - 28, 110, 2, { smooth: true });
   });
-  // 前面一排鐵欄杆
-  ctx.fillStyle = '#3a3e46';
-  ctx.fillRect(0, 104, W, 4);
-  ctx.fillRect(0, 186, W, 4);
-  for (let x = 4; x < W; x += 18) ctx.fillRect(x, 104, 4, 86);
+  if (art?.front) ctx.drawImage(art.front, 0, 0);
+  const a = G.animal;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.beginPath(); ctx.ellipse(334, 187, 30, 5, 0, 0, Math.PI * 2); ctx.fill();
+  sprite(a.species, 334 - 36, 117, 2.6, { smooth: true });
+  // 上方資訊列
+  ctx.fillStyle = 'rgba(30,22,18,0.82)';
+  ctx.fillRect(0, 0, W, 27);
+  text(`人類養殖場　${G.humans.length} 隻`, 12, 5, '#f6f4ea');
+  const { w, l } = G.pvp;
+  text(`${w + l ? `PK ${w}勝${l}敗　` : ''}${nameOf(a)} Lv.${a.level}`, W - 12, 5, '#f6f4ea', FONT, 'right');
+  ctx.fillStyle = C.exp;
+  ctx.fillRect(0, 27, Math.round((W * a.exp) / expToNext(a.level)), 2);
   box(0, 192, W, 96);
   drawText();
   drawMenu();
@@ -391,8 +384,9 @@ function drawQuest(now) {
   // 站在遇敵區裡就不用再指路去遇敵區
   const arrived = (q.id === 'CATCH' || q.id === 'CREW') && zoneArea(currentMap(), G.pos.x, G.pos.y);
   if (at && !arrived) {
-    const sx = at.x * TILE - (OW.px - (W / 2 - TILE)) + TILE / 2;
-    const sy = at.y * TILE - (OW.py - (H / 2 - TILE)) - 4;
+    const cam = camera();
+    const sx = at.x * TILE - cam.x + TILE / 2;
+    const sy = at.y * TILE - cam.y - 4;
     const x = Math.min(W - 16, Math.max(16, sx)), y = Math.min(H - 16, Math.max(46, sy));
     const off = Math.abs(x - sx) > 1 || Math.abs(y - sy) > 1; // 在畫面外：貼在邊邊，指向那個方向
     const bob = Math.sin(now / 160) * 3;

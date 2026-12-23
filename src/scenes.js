@@ -8,6 +8,11 @@ export const BATTLE_BG = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'RANCH', 'TRA
 /** 開場劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾） */
 export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5'];
 
+/** 整間畫成一張圖的地圖（art/rooms/代號.png，一格 32 像素）；true 是另外有前景圖（代號_FRONT.png），蓋在人物前面 */
+export const ROOMS = { RANCH: true };
+/** 不是地圖、但一樣有前景圖的畫面：養殖場選單背景（豬欄近景，384×192） */
+export const CLOSEUPS = { RANCH_PEN: true };
+
 /** art/tiles/atlas.png 裡圖塊的順序（跟 process-scenes.py 一樣） */
 const ATLAS = ['grass', 'brick', 'road', 'asphalt', 'wall', 'tree', 'bench', 'door', 'floor', 'checker',
   'iwall', 'counter', 'ticket', 'board', 'pillar', 'gate', 'stairs', 'benchf'];
@@ -16,6 +21,7 @@ const ATLAS = ['grass', 'brick', 'road', 'asphalt', 'wall', 'tree', 'bench', 'do
 const REGION = ['a', 'A', 'z', 'Z', 'j', 'J', 'y', 'Y', 'i', 'I', 't', 'R', 'u', 'U', 'l', 'L'];
 
 const bgs = {};
+const rooms = {};
 let atlas = null;
 let regions = null;
 
@@ -29,12 +35,18 @@ const load = (src) => new Promise((done) => {
 export async function loadScenes() {
   await Promise.all([
     ...[...BATTLE_BG, ...STORY_ART].map(async (id) => { bgs[id] = await load(`art/bg/${id}.png`); }),
+    ...Object.entries({ ...ROOMS, ...CLOSEUPS }).map(async ([id, hasFront]) => {
+      const [back, front] = await Promise.all([load(`art/rooms/${id}.png`), hasFront ? load(`art/rooms/${id}_FRONT.png`) : null]);
+      rooms[id] = back && { back, front };
+    }),
     load('art/tiles/atlas.png').then((img) => { atlas = img; }),
     load('art/tiles/regions.png').then((img) => { regions = img; }),
   ]);
 }
 
 export const battleBg = (mapId) => bgs[mapId] ?? null;
+/** 整張圖的房間 { back, front }；沒有圖就是 null（退回用格子畫） */
+export const roomArt = (mapId) => rooms[mapId] ?? null;
 
 /** 畫一個圖塊；還沒有圖就回傳 false */
 export function drawAtlasTile(ctx, name, x, y, size) {

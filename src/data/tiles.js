@@ -28,6 +28,7 @@ export const TILES = {
   v: { name: '豬欄', solid: true },
   x: { name: '水泥地' },
   q: { name: '排水溝' },
+  k: { name: '雜物（飼料袋、磅秤、木箱）', solid: true },
   H: { name: '掛肉架', solid: true },
   M: { name: '超商櫃台', solid: true },
   D: { name: '列車車門' },

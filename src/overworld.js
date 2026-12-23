@@ -2,10 +2,10 @@
 // 只負責「走」，遇到事情（遇敵、對話、開選單）就回傳一個事件給 main.js 處理。
 import { MAPS } from './data/maps/index.js';
 import { TILES } from './data/tiles.js';
-import { drawAtlasTile, drawRegionTile } from './scenes.js';
+import { drawAtlasTile, drawRegionTile, roomArt } from './scenes.js';
 import { G, save } from './save.js';
-import { W, H, ctx, C, FONT, text, box, sprite, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
-import { hasArt } from './sprites.js';
+import { W, H, ctx, C, FONT, text, box, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
+import { hasArt, SIZE } from './sprites.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
 const STEP_MS = 170;
@@ -26,6 +26,15 @@ export function passable(m, x, y) {
   return !!t && !t.solid && !npcAt(m, x, y);
 }
 export const zoneArea = (m, x, y) => m.encounters?.[tileAt(m, x, y)] ?? null;
+
+/** 鏡頭左上角在地圖上的位置：主角固定在畫面中間；整張圖的房間不會拍到圖外面 */
+export function camera() {
+  const x = OW.px - (W / 2 - TILE), y = OW.py - (H / 2 - TILE);
+  if (!roomArt(G.pos.map)) return { x, y };
+  const { rows } = currentMap();
+  const keep = (v, size, view) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, v)));
+  return { x: keep(x, rows[0].length * TILE, W), y: keep(y, rows.length * TILE, H) };
+}
 
 function syncPixels() {
   OW.px = G.pos.x * TILE;
@@ -76,7 +85,7 @@ function drawArtTile(t, x, y, tx, ty) {
   return true;
 }
 
-function drawTile(t, x, y, now) {
+function drawTile(t, x, y, now, tx, ty) {
   const T = TILE;
   const f = (col, dx = 0, dy = 0, w = T, h = T) => { ctx.fillStyle = col; ctx.fillRect(x + dx, y + dy, w, h); };
   switch (t) {
@@ -106,7 +115,7 @@ function drawTile(t, x, y, now) {
     case '|': f('#e8e2d2'); f('#f8f6f0', 6, 0, 20, T); f('#c8c2b4', 22, 0, 4, T); break;
     case 'b': f('#e8e2d2'); f('#3c70c8', 2, 10, T - 4, 12); f('#24304c', 4, 22, 4, 8); f('#24304c', T - 8, 22, 4, 8); break;
     case '*': f('#cf9c84'); f('#3c7a3c', 2, 0, 28, 24); f('#5aa050', 6, 3, 10, 8); f('#7a5030', 13, 24, 6, 8); break;
-    case 'o': f('#5a5c64'); if (Math.floor(y / T) % 2 === 0) f('#e8e2d2', 4, T - 3, 14, 3); break;
+    case 'o': f('#5a5c64'); if (ty % 2 === 0) f('#e8e2d2', 4, T - 3, 14, 3); break;
     case 'T': f('#c8ccd4'); f('#e45a32', 0, 18, T, 5); f('#3c4c64', 4, 4, 10, 10); f('#3c4c64', 18, 4, 10, 10); break;
     case 'r': f('#6a6458'); f('#8a8478', 0, 6, T, 3); f('#8a8478', 0, 23, T, 3); for (let i = 2; i < T; i += 10) f('#4a3a2a', i, 4, 5, 24); break;
     case 'f': f('#8cc060'); f('#b08858', 0, 8, T, 4); f('#b08858', 0, 20, T, 4); f('#8c6440', 4, 4, 5, 26); f('#8c6440', 22, 4, 5, 26); break;
@@ -116,8 +125,7 @@ function drawTile(t, x, y, now) {
     case 'D': f('#c8ccd4'); f('#e45a32', 0, 18, T, 5); f('#3c4c64', 6, 2, 20, 30); f('#9ab0c8', 9, 5, 6, 12); f('#9ab0c8', 17, 5, 6, 12); break;
     case 's': f('#e8e2d2'); f('#3c5ca8', 3, 4, 26, 22); f('#2c4a8c', 3, 4, 26, 6); f('#f4f4f0', 6, 6, 8, 3); break;
     case 'x': case 'q': case 'v': {
-      // 水泥地，上面有洗不掉的血跡（位置固定，看起來每格都不一樣）
-      const tx = Math.floor((x + 1e4) / T), ty = Math.floor((y + 1e4) / T);
+      // 水泥地，上面有洗不掉的污漬。用地圖座標算，才不會跟著主角跑
       const hsh = (a) => { const v = Math.sin((tx + a) * 12.9898 + (ty - a) * 78.233) * 43758.5453; return v - Math.floor(v); };
       f(t === 'v' ? '#8a7a6a' : '#9a9a96');
       f(t === 'v' ? '#7a6a5a' : '#8a8a86', 0, T - 2, T, 2);
@@ -132,6 +140,7 @@ function drawTile(t, x, y, now) {
       if (t === 'q') { f('#3a3a40', 4, 10, 24, 12); for (let i = 6; i < 28; i += 5) f('#1e1e24', i, 12, 2, 8); f('#8a1414', 6, 20, 16, 2); }
       break;
     }
+    case 'k': f('#9a9a96'); f('#a8804c', 3, 6, 26, 24); f('#7a5a30', 3, 16, 26, 2); break;
     case 'c': f('#9a9a96'); f('#3a3e46', 0, 4, T, 3); f('#3a3e46', 0, 22, T, 3); for (let i = 3; i < T; i += 7) f('#5a606a', i, 0, 3, T); break;
     case 'H':
       f('#9a9a96'); f('#4a4e56', 0, 2, T, 3);
@@ -160,19 +169,23 @@ function drawTile(t, x, y, now) {
 
 export function drawWorld(now) {
   const m = currentMap();
-  // 鏡頭：主角固定在畫面中間（第 5 欄、第 4 列）
-  const camX = OW.px - (W / 2 - TILE);
-  const camY = OW.py - (H / 2 - TILE);
+  const { x: camX, y: camY } = camera();
   ctx.fillStyle = '#16161c';
   ctx.fillRect(0, 0, W, H);
-  const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
-  for (let ty = y0; ty <= y0 + 10; ty++)
-    for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) {
-      const t = m.rows[ty]?.[tx];
-      if (!t) continue;
-      const sx = tx * TILE - camX, sy = ty * TILE - camY;
-      if (!drawArtTile(t, sx, sy, tx, ty)) drawTile(t, sx, sy, now);
-    }
+  const room = roomArt(G.pos.map);
+  if (room) ctx.drawImage(room.back, -Math.round(camX), -Math.round(camY));
+  else {
+    const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+    for (let ty = y0; ty <= y0 + 10; ty++)
+      for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) {
+        const t = m.rows[ty]?.[tx];
+        if (!t) continue;
+        const sx = tx * TILE - camX, sy = ty * TILE - camY;
+        if (!drawArtTile(t, sx, sy, tx, ty)) drawTile(t, sx, sy, now, tx, ty);
+      }
+  }
+  if (m.stalls) drawStalls(m.stalls, -Math.round(camX), -Math.round(camY), now);
+  if (room?.front) ctx.drawImage(room.front, -Math.round(camX), -Math.round(camY));
   for (const l of m.labels ?? []) {
     const lx = l.x * TILE - camX + TILE / 2, ly = l.y * TILE - camY;
     ctx.font = FONT;
@@ -185,7 +198,6 @@ export function drawWorld(now) {
     const p = npcPos(n);
     sprite(n.sprite, p.x * TILE - camX + 2, p.y * TILE - camY + 2, 1, { flip: n.trainer && p.x > G.pos.x });
   }
-  if (m.stalls) drawStalls(m.stalls, camX, camY, now);
   // 主角
   if (OW.walking) OW.lastWalk = now;
   const moving = now - (OW.lastWalk ?? -999) < 60; // 連續走路時，格子之間不要停頓
@@ -219,26 +231,21 @@ function drawWalker(id, x, y, dir, moving, beat) {
   sprite(step ? `${base}@${beat ? 'R' : 'L'}` : base, x + 2 + (step ? (beat ? -1 : 1) : 0), y + 2, 1);
 }
 
-/** 養殖場的豬欄：每格關 2 隻，拴著鐵鏈，在原地不安地動來動去 */
-function drawStalls(stalls, camX, camY, now) {
-  G.humans.slice(0, stalls.length * 2).forEach((ind, i) => {
-    const st = stalls[Math.floor(i / 2)];
-    const slot = i % 2;
-    const shake = Math.sin(now / 240 + i * 1.7);
-    const hx = (st.x + slot) * TILE - camX + 2 + shake * 2;
-    const hy = (st.y + 0.55) * TILE - camY;
-    // 鐵鏈：從後牆的鐵環拉到人類的脖子
-    const ringX = (st.x + slot) * TILE - camX + 16, ringY = st.y * TILE - camY + 4;
-    ctx.fillStyle = '#9aa0a8';
-    ctx.fillRect(ringX - 3, ringY - 2, 6, 6);
-    const nx = hx + 14, ny = hy + 12;
-    for (let k = 0; k <= 6; k++) {
-      const t = k / 6;
-      const sag = Math.sin(t * Math.PI) * 6;
-      ctx.fillStyle = k % 2 ? '#6a7078' : '#b4bac2';
-      ctx.fillRect(ringX + (nx - ringX) * t - 2, ringY + (ny - ringY) * t + sag - 2, 4, 4);
-    }
-    sprite(ind.species, hx, hy, 1);
+// 每間豬欄關人的位置：後面中間、前面左、前面右（dx 離豬欄中心多遠，feet 腳底的高度），鐵鏈釘在後牆的鐵環上
+const PEN = { spots: [{ dx: 0, feet: 86 }, { dx: -18, feet: 105 }, { dx: 18, feet: 105 }], ringDx: 17, ringY: 50, scale: 1.2 };
+
+/** 養殖場的豬欄：收服的人類拴著鐵鏈，在原地不安地動來動去。先一間關一隻，再輪流補滿 */
+function drawStalls(stalls, ox, oy, now) {
+  const size = SIZE * PEN.scale;
+  G.humans.slice(0, stalls.length * PEN.spots.length).forEach((ind, i) => {
+    const pen = ox + stalls[i % stalls.length];
+    const spot = PEN.spots[Math.floor(i / stalls.length)];
+    const cx = pen + spot.dx + Math.sin(now / 240 + i * 1.7) * 2, feet = oy + spot.feet;
+    // 鐵鏈：從後牆的鐵環垂到人類的脖子
+    chain(pen + (spot.dx > 0 ? PEN.ringDx : -PEN.ringDx), oy + PEN.ringY, cx, feet - size * 0.6);
+    ctx.fillStyle = 'rgba(50,28,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(cx, feet - 1, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
+    sprite(ind.species, cx - size / 2, feet - size, PEN.scale);
   });
 }
 

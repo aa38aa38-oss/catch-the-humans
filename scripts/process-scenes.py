@@ -2,10 +2,12 @@
 """把 Gemini 畫的場景原圖轉成遊戲用的圖。
 用法：python3 scripts/process-scenes.py
 - art/source/bg/地圖代號.png → art/bg/地圖代號.png（戰鬥背景 384×192）
+- art/source/rooms/地圖代號.png（16:9，一格 84 像素）→ art/rooms/地圖代號.png（整張地圖一張圖，一格 32 像素）
+  有 代號_FRONT.png（同一張圖多畫了前景，例如鐵欄杆）的話，比對兩張圖，把前景單獨取出來蓋在人物前面
 - art/source/tiles/taipei.png（4×4 白邊分隔的圖塊表）→ art/tiles/atlas.png（一排 32×32 圖塊，順序見 src/scenes.js）
 """
 import glob, os
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 T = 32
@@ -91,8 +93,56 @@ def region_tiles(path):
     out.quantize(128, method=Image.MEDIANCUT).save(os.path.join(ROOT, 'art/tiles/regions.png'), optimize=True)
     print('regions.png：16 個圖塊')
 
-for d in ('art/bg', 'art/tiles'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
+FRONT_BAND = {'RANCH': (238, 322)}   # 前景（柵欄）在原圖的上下範圍，範圍外的差異不要
+FRONT_KEEP = {'RANCH': [(220 + 231 * i, 276, 240 + 231 * i, 296) for i in range(4)]}   # 不是灰色、但也要留的前景：黃銅鎖頭
+CLOSEUP = {'RANCH': ('RANCH_PEN', (526, 0, 1190, 332))}   # 從同一張原圖裁一塊放大，當選單背景（384×192）
+
+def front_mask(im, fg, band, keep_boxes=()):
+    """比對「沒有前景」和「有前景」兩張圖，找出前景在哪裡。前景是灰色的鐵，黃色的稻草不要"""
+    w, h = im.size
+    r, g, b = ImageChops.difference(im, fg).split()
+    mask = ImageChops.lighter(ImageChops.lighter(r, g), b).point(lambda v: 255 if v > 26 else 0)
+    fr, _, fb = fg.split()
+    iron = ImageChops.subtract(fr, fb).point(lambda v: 255 if v < 34 else 0)       # 紅減藍很小 = 灰色
+    dark = fg.convert('L').point(lambda v: 255 if v < 62 else 0)                   # 黑色描邊
+    iron = ImageChops.lighter(iron, dark)
+    for box in keep_boxes: iron.paste(255, box)
+    mask = mask.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))   # 補滿欄杆裡的小洞
+    mask = ImageChops.darker(mask, iron)
+    mask = mask.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(3))   # 去掉零星雜點
+    keep = Image.new('L', im.size, 0)
+    keep.paste(mask.crop((0, band[0], w, band[1])), (0, band[0]))
+    return keep
+
+def cut_front(fg, mask, box, size):
+    """前景縮小成透明圖。先乘上透明度再縮小，邊緣才不會混到後面的顏色"""
+    rgb = Image.composite(fg, Image.new('RGB', fg.size), mask).crop(box).resize(size, Image.BOX).load()
+    a = mask.crop(box).resize(size, Image.BOX).load()
+    out = Image.new('RGBA', size); po = out.load()
+    for y in range(size[1]):
+        for x in range(size[0]):
+            k = a[x, y]
+            if k > 40: po[x, y] = tuple(min(255, round(c * 255 / k)) for c in rgb[x, y]) + (k,)
+    return out
+
+def room(path):
+    """整間房間畫成一張圖的地圖；前景（鐵柵欄）另外存成透明圖，蓋在人物前面"""
+    im = Image.open(path).convert('RGB'); w, h = im.size
+    name = os.path.basename(path)[:-4]
+    views = [(name, (0, 0, w, h), (512, round(h * 512 / w / T) * T))]
+    if name in CLOSEUP: views.append((*CLOSEUP[name], (384, 192)))
+    front = path[:-4] + '_FRONT.png'
+    fg = Image.open(front).convert('RGB') if os.path.exists(front) else None
+    mask = fg and front_mask(im, fg, FRONT_BAND.get(name, (0, h)), FRONT_KEEP.get(name, ()))
+    for out, box, size in views:
+        im.crop(box).resize(size, Image.LANCZOS).save(os.path.join(ROOT, f'art/rooms/{out}.png'), optimize=True)
+        if fg: cut_front(fg, mask, box, size).save(os.path.join(ROOT, f'art/rooms/{out}_FRONT.png'), optimize=True)
+        print(out, '→ 房間', size)
+
+for d in ('art/bg', 'art/tiles', 'art/rooms'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
 for f in sorted(glob.glob(os.path.join(ROOT, 'art/source/bg/*.png'))): background(f)
 tiles(os.path.join(ROOT, 'art/source/tiles/taipei.png'))
 if os.path.exists(os.path.join(ROOT, 'art/source/tiles/regions.png')):
     region_tiles(os.path.join(ROOT, 'art/source/tiles/regions.png'))
+for f in sorted(glob.glob(os.path.join(ROOT, 'art/source/rooms/*.png'))):
+    if not f.endswith('_FRONT.png'): room(f)

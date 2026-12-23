@@ -13,6 +13,7 @@ NPC = {'BOSS_BEAR': '天王・黑熊夜市老闆', 'BOSS_PENGUIN': '天王・企
 BG = {'GORGE': '太魯閣峽谷', 'HARBOR': '高雄港', 'NIGHT_MARKET': '士林夜市', 'RANCH': '牧場', 'TOWER101': '台北101樓頂',
       'TPE_HALL': '台北車站大廳', 'TPE_PLATFORM': '台北車站月台', 'TPE_PLAZA': '台北車站廣場', 'TRAIN_GYM': '列車道館',
       **{f'INTRO{i}': f'開場{i}_{n}' for i, n in enumerate(('牧場生活', '半夜偷聽', '台北車站跳車', '四大天王', '出發'), 1)}}
+ROOM = {'RANCH': '人類養殖場', 'RANCH_FRONT': '人類養殖場_加柵欄'}
 TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊'}
 
 want = {}
@@ -24,6 +25,7 @@ for k, n in ANIMAL.items():
     for t, z in (('UP', '走路_往上'), ('SIDE1', '走路_側面第一步'), ('SIDE2', '走路_側面第二步')): want[f'02_主角動物/{n}_{z}.png'] = f'art/source/{k}_{t}.png'
 for k, n in NPC.items(): want[f'03_天王與路人/{n}.png'] = f'art/source/{k}.png'
 for k, n in BG.items(): want[f'04_戰鬥背景/{n}.png'] = f'art/source/bg/{k}.png'
+for k, n in ROOM.items(): want[f'05_地圖圖塊/整張房間_{n}.png'] = f'art/source/rooms/{k}.png'
 for k, n in TILE.items(): want[f'05_地圖圖塊/{n}.png'] = f'art/source/tiles/{k}.png'
 
 miss = [v for v in want.values() if not os.path.exists(os.path.join(ROOT, v))]

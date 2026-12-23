@@ -31,13 +31,23 @@ for (const id of art) {
   assert(HUMANS[id] || ANIMALS[id.replace(/_(BACK|UP|SIDE1|SIDE2)$/, '')] || /^(NPC|BOSS)_/.test(id) || ['RAT', 'PIGEON', 'STAFF', 'CAT_STAFF', 'SALES'].includes(id), `ART 裡的 ${id} 不是人類或家畜代號`);
   assert(fs.existsSync(new URL(`../art/humans/${id}.png`, import.meta.url)), `少了 art/humans/${id}.png`);
 }
-const { BATTLE_BG, STORY_ART } = await import('./scenes.js');
+const { BATTLE_BG, STORY_ART, ROOMS, CLOSEUPS } = await import('./scenes.js');
 const { MAPS } = await import('./data/maps/index.js');
 for (const id of BATTLE_BG) {
   assert(MAPS[id], `BATTLE_BG 裡的 ${id} 不是地圖代號`);
   assert(fs.existsSync(new URL(`../art/bg/${id}.png`, import.meta.url)), `少了 art/bg/${id}.png`);
 }
 for (const id of STORY_ART) assert(fs.existsSync(new URL(`../art/bg/${id}.png`, import.meta.url)), `少了 art/bg/${id}.png`);
+// 整張圖的房間：圖的大小要剛好等於地圖格子數 × 32
+for (const [id, front] of Object.entries(ROOMS)) {
+  assert(MAPS[id], `ROOMS 裡的 ${id} 不是地圖代號`);
+  for (const f of front ? [id, `${id}_FRONT`] : [id]) {
+    const png = fs.readFileSync(new URL(`../art/rooms/${f}.png`, import.meta.url));
+    const size = [png.readUInt32BE(16), png.readUInt32BE(20)], want = [MAPS[id].rows[0].length * 32, MAPS[id].rows.length * 32];
+    assert(size.join() === want.join(), `art/rooms/${f}.png 是 ${size.join('×')}，應該是 ${want.join('×')}`);
+  }
+}
+for (const id of Object.keys(CLOSEUPS)) for (const f of [id, `${id}_FRONT`]) assert(fs.existsSync(new URL(`../art/rooms/${f}.png`, import.meta.url)), `少了 art/rooms/${f}.png`);
 console.log(`美術檔案檢查通過（${art.length} 張）✔`);
 
 // 隊伍順序：家畜可以換到任何位置，存檔後順序不變
