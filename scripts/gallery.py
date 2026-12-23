@@ -20,6 +20,7 @@ for i, no, name, el in re.findall(r"h\('(\w+)', (\d+), '([^']+)', '(\w+)'", s):
     want[f'01_人類角色/{EL[el]}/{int(no):02d}_{name}.png'] = f'art/source/{i}.png'
 for k, n in ANIMAL.items():
     want[f'02_主角動物/{n}_正面.png'] = f'art/source/{k}.png'; want[f'02_主角動物/{n}_背面.png'] = f'art/source/{k}_BACK.png'
+    for t, z in (('UP', '走路_往上'), ('SIDE1', '走路_側面第一步'), ('SIDE2', '走路_側面第二步')): want[f'02_主角動物/{n}_{z}.png'] = f'art/source/{k}_{t}.png'
 for k, n in NPC.items(): want[f'03_天王與路人/{n}.png'] = f'art/source/{k}.png'
 for k, n in BG.items(): want[f'04_戰鬥背景/{n}.png'] = f'art/source/bg/{k}.png'
 for k, n in TILE.items(): want[f'05_地圖圖塊/{n}.png'] = f'art/source/tiles/{k}.png'

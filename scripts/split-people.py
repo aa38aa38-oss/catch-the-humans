@@ -23,6 +23,9 @@ SHEETS = {
     'new15': ['ZHUGE', 'BULL_KING', 'HANZO'],
     'new16': ['COW', 'PIG', 'DOG', 'SHEEP', 'CHICKEN'],
     'new17': ['COW_BACK', 'PIG_BACK', 'DOG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK'],
+    'new18': ['COW_SIDE1', 'PIG_SIDE1', 'DOG_SIDE1', 'SHEEP_SIDE1', 'CHICKEN_SIDE1'],
+    'new19': ['COW_SIDE2', 'PIG_SIDE2', 'DOG_SIDE2', 'SHEEP_SIDE2', 'CHICKEN_SIDE2'],
+    'new20': ['COW_UP', 'PIG_UP', 'DOG_UP', 'SHEEP_UP', 'CHICKEN_UP'],
 }
 
 def blobs(w, h, ok, diag):

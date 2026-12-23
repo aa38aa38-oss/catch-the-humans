@@ -534,18 +534,35 @@ const DRAW = {
   RAT: rat, PIGEON: pigeon, STAFF: staff, CAT_STAFF: catStaff, SALES: sales, COW: cow, PIG: pig, SHEEP: sheep, CHICKEN: chicken, DOG: dog, ACE: ace, THING: thing, IRON_FAN: ironFan, FIREFIGHTER: firefighter };
 const cache = {};
 
+function liftFoot(src, left) {
+  const w = src.width, h = src.height, half = w / 2, top = Math.round(h * 0.78), up = Math.round(h * 0.1);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  const g = cv.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(src, 0, 0, w, top, 0, 0, w, top);
+  for (const x of [0, half]) g.drawImage(src, x, top, half, h - top, x, top, half, h - top - ((x === 0) === left ? up : 0));
+  return cv;
+}
+
 /** 回傳角色圖（canvas）：暫時版 28×28，正式美術 112×112 */
 export function getSprite(id) {
+  // 代號@L、代號@R：抬起左腳／右腳的走路圖，用原圖把一邊的腳縮短做出來
+  const step = !cache[id] && /^(.+)@([LR])$/.exec(id);
+  if (step) cache[id] = liftFoot(getSprite(step[1]), step[2] === 'L');
   if (!cache[id]) cache[id] = (DRAW[id] ?? DRAW.STAFF)().toCanvas();
   return cache[id];
 }
 
 // ───────── 正式美術（Gemini 原圖 → scripts/process-art.py → art/humans/代號.png，112×112）─────────
 // 有圖的人類用圖，沒有的繼續用上面的暫時版。新增圖時把代號加進 ART。
-// 代號_BACK = 家畜在我方時的背面圖
+// 代號_BACK = 家畜在我方時的背面圖；代號_SIDE1、_SIDE2 = 地圖上往右走的兩步；代號_UP = 往上走的正背面
 export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE',
   'COW', 'PIG', 'SHEEP', 'CHICKEN', 'DOG',
   'COW_BACK', 'PIG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK', 'DOG_BACK',
+  'COW_SIDE1', 'PIG_SIDE1', 'DOG_SIDE1', 'SHEEP_SIDE1', 'CHICKEN_SIDE1',
+  'COW_SIDE2', 'PIG_SIDE2', 'DOG_SIDE2', 'SHEEP_SIDE2', 'CHICKEN_SIDE2',
+  'COW_UP', 'PIG_UP', 'DOG_UP', 'SHEEP_UP', 'CHICKEN_UP',
   'ANGLER', 'FIREFIGHTER', 'CHEF', 'TANG_KI', 'LIFEGUARD',
   'IRON_FAN', 'MASON', 'WEATHERMAN', 'ZHUGE', 'BULL_KING', 'HANZO',
   'ACE', 'ASH', 'MOUNTAIN_MONKEY', 'BATMAN', 'GAARA', 'AOKIJI',

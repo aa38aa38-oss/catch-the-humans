@@ -28,7 +28,7 @@ const { HUMANS, ANIMALS } = await import('./data/index.js');
 const src = fs.readFileSync(new URL('./sprites.js', import.meta.url), 'utf8');
 const art = JSON.parse(src.match(/export const ART = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
 for (const id of art) {
-  assert(HUMANS[id] || ANIMALS[id.replace(/_BACK$/, '')] || /^(NPC|BOSS)_/.test(id) || ['RAT', 'PIGEON', 'STAFF', 'CAT_STAFF', 'SALES'].includes(id), `ART 裡的 ${id} 不是人類或家畜代號`);
+  assert(HUMANS[id] || ANIMALS[id.replace(/_(BACK|UP|SIDE1|SIDE2)$/, '')] || /^(NPC|BOSS)_/.test(id) || ['RAT', 'PIGEON', 'STAFF', 'CAT_STAFF', 'SALES'].includes(id), `ART 裡的 ${id} 不是人類或家畜代號`);
   assert(fs.existsSync(new URL(`../art/humans/${id}.png`, import.meta.url)), `少了 art/humans/${id}.png`);
 }
 const { BATTLE_BG } = await import('./scenes.js');

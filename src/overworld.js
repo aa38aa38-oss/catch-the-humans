@@ -5,6 +5,7 @@ import { TILES } from './data/tiles.js';
 import { drawAtlasTile, drawRegionTile } from './scenes.js';
 import { G, save } from './save.js';
 import { W, H, ctx, C, FONT, text, box, sprite, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
+import { hasArt } from './sprites.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
 const STEP_MS = 170;
@@ -186,19 +187,13 @@ export function drawWorld(now) {
   }
   if (m.stalls) drawStalls(m.stalls, camX, camY, now);
   // 主角
-  const bob = OW.walking ? Math.abs(Math.sin(now / 60)) * -2 : 0;
-  const dir = G.pos.dir;
+  if (OW.walking) OW.lastWalk = now;
+  const moving = now - (OW.lastWalk ?? -999) < 60; // 連續走路時，格子之間不要停頓
+  const beat = Math.floor(now / 120) % 4;
+  const bob = moving && beat % 2 ? -1 : 0;
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(OW.px - camX + 16, OW.py - camY + 29, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
-  sprite(G.animal.species, OW.px - camX + 2, OW.py - camY + 2 + bob, 1, { flip: dir === 'LEFT' });
-  if (dir === 'UP' || dir === 'DOWN') {
-    // 只有側面圖，用小箭頭表示面向
-    ctx.fillStyle = C.ball;
-    const ax = OW.px - camX + 14, ay = OW.py - camY + (dir === 'UP' ? -2 : 30);
-    ctx.beginPath();
-    ctx.moveTo(ax, ay); ctx.lineTo(ax + 4, ay + (dir === 'UP' ? -5 : 5)); ctx.lineTo(ax + 8, ay);
-    ctx.fill();
-  }
+  drawWalker(G.animal.species, OW.px - camX, OW.py - camY + bob, G.pos.dir, moving, beat);
   // 遇敵區提示
   if (OW.banner && now < OW.banner.until) {
     box(8, 6, W - 16, 52);
@@ -209,6 +204,19 @@ export function drawWorld(now) {
     ctx.fillStyle = `rgba(0,0,0,${OW.fade})`;
     ctx.fillRect(0, 0, W, H);
   }
+}
+
+/** 主角：上＝背面、下＝正面、左右＝側面，走路時換腳 */
+function drawWalker(id, x, y, dir, moving, beat) {
+  const side = dir === 'LEFT' || dir === 'RIGHT';
+  const base = side ? `${id}_SIDE2` : dir === 'UP' ? `${id}_UP` : id;
+  if (!hasArt(base)) return sprite(id, x + 2, y + 2, 1, { flip: dir === 'LEFT' }); // 圖沒載到時用原本的
+  if (side) {
+    const k = id === 'CHICKEN' ? 1.02 : 1.2, w = 28 * k; // 側面比較長，放大一點看起來才一樣大；腳底對齊
+    return sprite(moving && beat % 2 === 0 ? `${id}_SIDE1` : base, x + 16 - w / 2, y + 30 - w, k, { flip: dir === 'LEFT' });
+  }
+  const step = moving && beat % 2 === 0; // 抬腳時身體跟著左右搖一下
+  sprite(step ? `${base}@${beat ? 'R' : 'L'}` : base, x + 2 + (step ? (beat ? -1 : 1) : 0), y + 2, 1);
 }
 
 /** 養殖場的豬欄：每格關 2 隻，拴著鐵鏈，在原地不安地動來動去 */
