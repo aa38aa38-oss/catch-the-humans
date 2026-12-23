@@ -18,6 +18,11 @@ SHEETS = {
     'new10': ['GLADIATOR', 'SPARTAN', 'HUO_YUANJIA', 'BEGGAR_CHIEF'],
     'new11': ['AMAZON', 'OLD_MAGE', 'RETAKE_WITCH'],
     'new12': ['WINDOW_FLYER', 'ASTRONAUT', 'MINER'],
+    'new13': ['ANGLER', 'FIREFIGHTER', 'CHEF', 'TANG_KI'],
+    'new14': ['LIFEGUARD', 'IRON_FAN', 'MASON', 'WEATHERMAN'],
+    'new15': ['ZHUGE', 'BULL_KING', 'HANZO'],
+    'new16': ['COW', 'PIG', 'DOG', 'SHEEP', 'CHICKEN'],
+    'new17': ['COW_BACK', 'PIG_BACK', 'DOG_BACK', 'SHEEP_BACK', 'CHICKEN_BACK'],
 }
 
 def blobs(w, h, ok, diag):
