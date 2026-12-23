@@ -358,6 +358,8 @@
 
 **2026-12-22 全面原創化：** 動漫、電影、品牌角色全部換成原創角色，代號、數值、招式效果不變，舊存檔不受影響：鞭炮小子（ACE）、土窯阿嬤（AKAINU）、炭烤香腸伯（RENGOKU）、瓦斯行小弟（ASH）、麻辣鍋店長（MUSTANG）、剉冰大叔（AOKIJI）、水族館館長（AQUAMAN）、魚市場阿姨（KISAME）、苔岩巨漢（THING）、鹽酥雞女王（COLONEL）、搬家大力士（HULK）、回收阿伯（RYOTSU）、貓砂巫師（GAARA）、雨傘怪客（BATMAN）、外送飆風客（MOUNTAIN_MONKEY）、電扇飛天老爸（SUPERMAN）、龍捲髮型師（STORM）。2026-12-23 真人角色也全部換掉：熬夜肥宅（TONGSHEN）、火爆打鐵匠（CHEN_PINGWEI）、通水管大姐（RAFTING）、芋頭農夫（BIAO_GE）、風箏姑娘（DANCING_UNCLE）；開頭動畫每 0.7 秒換一隻。本文件其他段落若還有舊名字，以 `src/data/humans.js` 為準。
 
+**2026-12-23 新增 14 隻（共 53 隻）：** 雷神索爾（THOR）、羅馬角鬥士（GLADIATOR）、退休老法師（OLD_MAGE）、過勞聖誕老人（SANTA）、丐幫幫主（BEGGAR_CHIEF）、亞馬遜女戰神（AMAZON）、埃及法老王（PHARAOH）、斯巴達壯士（SPARTAN）、迷路太空人（ASTRONAUT）、挖礦工人（MINER）、嫦娥（CHANGE）、霍元甲（HUO_YUANJIA）、補考魔法生（RETAKE_WITCH）、洗窗飛人（WINDOW_FLYER）。使用者點名的蜘蛛人、哈利波特改成原創的洗窗飛人、補考魔法生；老巫師做成退休老法師。數值以 `humans.js` 為準，出現地點在 `areas.js`，另加 3 個合成配方。
+
 **待辦（依優先順序）：**
 1. 土屬性補 1 隻（杰哥不收錄），湊滿 40 隻。
 2. 美術：其餘 18 隻人類陸續換正式美術。

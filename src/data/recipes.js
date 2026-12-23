@@ -14,4 +14,7 @@ export const RECIPES = [
   r('R_WIND', 'WEATHERMAN', 'TANG_KI', 'ZHUGE', '會看天氣，又會作法。'),
   r('R_HERO', 'BATMAN', 'DANCING_UNCLE', 'SUPERMAN', '雨傘加風箏，就差一台電扇。'),
   r('R_FIST', 'ANGLER', 'IRON_FAN', 'BRUCE_LEE', '耐心加上勁風。'),
+  r('R_THUNDER', 'GLADIATOR', 'WEATHERMAN', 'THOR', '上古戰士站在氣象圖前面，天色變了。'),
+  r('R_KUNGFU', 'BRUCE_LEE', 'BEGGAR_CHIEF', 'HUO_YUANJIA', '兩位高手過招，影子多了一個。'),
+  r('R_SPARTA', 'GLADIATOR', 'MASON', 'SPARTAN', '競技場的漢子學會了砌牆。'),
 ];

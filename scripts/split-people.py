@@ -14,6 +14,10 @@ SHEETS = {
     'new6': ['CHEN_PINGWEI', None, 'BIAO_GE', 'DANCING_UNCLE'],   # None＝這一個不用
     'new7': ['TONGSHEN'],
     'new8': ['RAFTING'],
+    'new9': ['SANTA', 'CHANGE', 'THOR', 'PHARAOH'],
+    'new10': ['GLADIATOR', 'SPARTAN', 'HUO_YUANJIA', 'BEGGAR_CHIEF'],
+    'new11': ['AMAZON', 'OLD_MAGE', 'RETAKE_WITCH'],
+    'new12': ['WINDOW_FLYER', 'ASTRONAUT', 'MINER'],
 }
 
 def blobs(w, h, ok, diag):
