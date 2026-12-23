@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把一張好幾個人的大圖切成一人一張：找出最大的幾塊連在一起的圖案（左到右），道具伸到隔壁也不會切壞。
 順便列出「被人物包住的白色區塊」，要變透明的就把座標加進 process-art.py 的 HOLES。"""
-import os
+import os, sys
 from PIL import Image
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
@@ -11,6 +11,9 @@ SHEETS = {
     'new3': ['HULK', 'RYOTSU', 'GAARA', 'BATMAN'],
     'new4': ['MOUNTAIN_MONKEY', 'SUPERMAN', 'STORM'],
     'new5': ['ASH'],
+    'new6': ['CHEN_PINGWEI', None, 'BIAO_GE', 'DANCING_UNCLE'],   # None＝這一個不用
+    'new7': ['TONGSHEN'],
+    'new8': ['RAFTING'],
 }
 
 def blobs(w, h, ok, diag):
@@ -28,9 +31,11 @@ def blobs(w, h, ok, diag):
     return out
 
 for sheet, names in SHEETS.items():
+    if sys.argv[1:] and sheet not in sys.argv[1:]: continue   # 可只切指定的大圖：split-people.py new6
     im = Image.open(os.path.join(ROOT, 'art/source/sheets', sheet + '.png')).convert('RGB'); px = im.load()
     big = sorted(blobs(*im.size, lambda x, y: min(px[x, y]) < 235, True), key=len, reverse=True)[:len(names)]
     for name, comp in zip(names, sorted(big, key=lambda c: min(x for x, _ in c) + max(x for x, _ in c))):
+        if not name: continue
         x0, x1 = min(x for x, _ in comp) - 12, max(x for x, _ in comp) + 13
         y0, y1 = min(y for _, y in comp) - 12, max(y for _, y in comp) + 13
         mine = set(comp); w, h = x1 - x0, y1 - y0

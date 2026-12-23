@@ -356,7 +356,7 @@
 
 **2026-12 再追加：** 赤犬、煉獄、馬斯坦古、水行俠、超人、暴風女有正式美術；干柿鬼鮫、兩津勘吉、綠巨人浩克因 Gemini 版權拒絕，用「原創替身」造型（藍灰皮膚武士、大下巴警察、綠皮摔角手），之後若要改，把新原圖放 `art/source/代號.png` 再跑 `process-art.py`。石頭人、肯德雞爺爺用替身造型。艾莎整隻改成原創角色「冰雪女魔頭」（白眼、黑冰角、冰刺骨甲；程式代號仍是 `ELSA`，舊存檔不受影響）。最後 6 隻也改成原創角色（程式代號不變，舊存檔不受影響）：爆炎總舖師（RAMSAY）、流水老拳師（BRUCE_LEE）、花崗岩教練（THE_ROCK）、熬夜電競魔人（TONGSHEN）、防水膠大師（CHEN_CAIYOU）、午夜氣球小丑（RONALD）。39 隻人類全部有正式美術。
 
-**2026-12-22 全面原創化：** 動漫、電影、品牌角色全部換成原創角色，代號、數值、招式效果不變，舊存檔不受影響：鞭炮小子（ACE）、土窯阿嬤（AKAINU）、炭烤香腸伯（RENGOKU）、瓦斯行小弟（ASH）、麻辣鍋店長（MUSTANG）、剉冰大叔（AOKIJI）、水族館館長（AQUAMAN）、魚市場阿姨（KISAME）、苔岩巨漢（THING）、鹽酥雞女王（COLONEL）、搬家大力士（HULK）、回收阿伯（RYOTSU）、貓砂巫師（GAARA）、雨傘怪客（BATMAN）、外送飆風客（MOUNTAIN_MONKEY）、電扇飛天老爸（SUPERMAN）、龍捲髮型師（STORM）。本文件其他段落若還有舊名字，以 `src/data/humans.js` 為準。
+**2026-12-22 全面原創化：** 動漫、電影、品牌角色全部換成原創角色，代號、數值、招式效果不變，舊存檔不受影響：鞭炮小子（ACE）、土窯阿嬤（AKAINU）、炭烤香腸伯（RENGOKU）、瓦斯行小弟（ASH）、麻辣鍋店長（MUSTANG）、剉冰大叔（AOKIJI）、水族館館長（AQUAMAN）、魚市場阿姨（KISAME）、苔岩巨漢（THING）、鹽酥雞女王（COLONEL）、搬家大力士（HULK）、回收阿伯（RYOTSU）、貓砂巫師（GAARA）、雨傘怪客（BATMAN）、外送飆風客（MOUNTAIN_MONKEY）、電扇飛天老爸（SUPERMAN）、龍捲髮型師（STORM）。2026-12-23 真人角色也全部換掉：熬夜肥宅（TONGSHEN）、火爆打鐵匠（CHEN_PINGWEI）、通水管大姐（RAFTING）、芋頭農夫（BIAO_GE）、風箏姑娘（DANCING_UNCLE）；開頭動畫每 0.7 秒換一隻。本文件其他段落若還有舊名字，以 `src/data/humans.js` 為準。
 
 **待辦（依優先順序）：**
 1. 土屬性補 1 隻（杰哥不收錄），湊滿 40 隻。

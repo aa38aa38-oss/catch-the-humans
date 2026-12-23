@@ -227,7 +227,7 @@ function drawTitle(now) {
   ctx.fillStyle = C.grassDk;
   for (let x = 6; x < W; x += 22) ctx.fillRect(x, 206 + ((x * 7) % 11), 6, 2);
   const ids = Object.keys(HUMANS);
-  const id = ids[Math.floor(now / 2200) % ids.length];
+  const id = ids[Math.floor(now / 700) % ids.length];
   const bob = Math.sin(now / 300) * 3;
   sprite(id, W / 2 - 42, 72 + bob, 3);
   ball(W / 2, 114 + bob, 50, { alpha: 0.4, squash: Math.sin(now / 160) * 0.04 });

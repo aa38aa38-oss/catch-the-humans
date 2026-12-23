@@ -228,11 +228,11 @@ export const MOVES = {
     effect: { heal: 0.35 },
     text: '{user}坐下來等魚上鉤，順便休息一下。',
   },
-  TYPHOON_RAFTING: { name: '颱風天就是要泛舟', kind: 'attack', element: 'WATER', pp: 10, power: 75, accuracy: 85, recoil: 0.1 },
+  TYPHOON_RAFTING: { name: '水管大爆裂', kind: 'attack', element: 'WATER', pp: 10, power: 75, accuracy: 85, recoil: 0.1 },
   SHOUT_OUT: {
-    name: '大聲說出來', kind: 'status', element: 'WATER', pp: 15, accuracy: 100,
+    name: '馬桶吸盤', kind: 'status', element: 'WATER', pp: 15, accuracy: 100,
     effect: { stat: 'atk', stages: -1, target: 'foe' },
-    text: '{user}對著鏡頭大吼：「颱風天就是要泛舟啊！」{foe}被嚇到了。',
+    text: '啵！{user}把吸盤貼在{foe}臉上再拔起來。{foe}完全不想靠近了。',
   },
   TRIDENT: { name: '撈魚網突刺', kind: 'attack', element: 'WATER', pp: 15, power: 65, accuracy: 95 },
   FISH_SWARM: { name: '召喚魚群', kind: 'attack', element: 'WATER', pp: 15, power: 20, accuracy: 95, hits: [2, 4] },
@@ -301,11 +301,11 @@ export const MOVES = {
   // ── 第三批野生人類 ──
   // 火
   SEAT_REMOVAL: {
-    name: '拆坐墊', kind: 'attack', element: 'FIRE', pp: 15, power: 40, accuracy: 100,
+    name: '火鉗夾擊', kind: 'attack', element: 'FIRE', pp: 15, power: 40, accuracy: 100,
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
-    text: '{user}二話不說，把{foe}的坐墊拆了下來。',
+    text: '{user}用火鉗夾住{foe}，順便敲掉一塊護甲。',
   },
-  WHY_SO_LOUD: { name: '你在大聲什麼啦', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
+  WHY_SO_LOUD: { name: '燒紅大鐵鎚', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90 },
   SNAP_SPARK: {
     name: '辣油飛濺', kind: 'status', element: 'FIRE', pp: 10, accuracy: 85,
     effect: { status: 'burn', target: 'foe' },
@@ -355,10 +355,10 @@ export const MOVES = {
   },
   // 土
   BREAKWATER: {
-    name: '海岸線防波堤', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
+    name: '田埂護體', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
   },
-  TETRAPOD: { name: '消波塊鎮壓', kind: 'attack', element: 'EARTH', pp: 10, power: 75, accuracy: 90 },
+  TETRAPOD: { name: '巨大芋頭鎮壓', kind: 'attack', element: 'EARTH', pp: 10, power: 75, accuracy: 90 },
   EYEBROW_RAISE: {
     name: '石化繃緊', kind: 'status', element: 'EARTH', pp: 10, accuracy: 100,
     effect: { stat: 'def', stages: 1, target: 'self' },
@@ -375,8 +375,8 @@ export const MOVES = {
     effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.5 },
   },
   HEAT_VISION_DIVE: { name: '啤酒肚俯衝', kind: 'attack', element: 'WIND', pp: 10, power: 80, accuracy: 90 },
-  SHAKE_SHAKE: { name: '搖咧搖咧', kind: 'attack', element: 'WIND', pp: 20, power: 40, accuracy: 100, priority: 1 },
-  AFRO_SPIN: { name: '爆炸頭旋轉', kind: 'attack', element: 'WIND', pp: 15, power: 20, accuracy: 95, hits: [2, 5] },
+  SHAKE_SHAKE: { name: '順風滑翔', kind: 'attack', element: 'WIND', pp: 20, power: 40, accuracy: 100, priority: 1 },
+  AFRO_SPIN: { name: '風箏連擊', kind: 'attack', element: 'WIND', pp: 15, power: 20, accuracy: 95, hits: [2, 5] },
   SUMMON_TORNADO: {
     name: '吹風機龍捲', kind: 'attack', element: 'WIND', pp: 15, power: 45, accuracy: 100,
     effect: { stat: 'acc', stages: -1, target: 'foe', chance: 0.5, limit: 2 },
