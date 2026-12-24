@@ -223,6 +223,7 @@ export function panel({ title, note = '', value = '', readonly = false, noKeyboa
   return new Promise((resolve) => {
     const el = document.createElement('div');
     el.className = 'panel';
+    el.dataset.native = ''; // 這裡要能捲動、選字（給 mobile-guard.js 看的）
     el.innerHTML = `<div class="panel-box" role="dialog" aria-modal="true"><h2></h2><p></p><textarea spellcheck="false" autocomplete="off"></textarea><div class="panel-msg" aria-live="polite"></div><div class="panel-btns"></div></div>`;
     el.querySelector('h2').textContent = title;
     el.querySelector('p').textContent = note;

@@ -252,7 +252,8 @@ if (typeof window !== 'undefined') {
     if (ac.state === 'suspended') ac.resume().then(sync);
     else sync();
   };
-  window.addEventListener('pointerdown', wake);
+  // iPhone 要等手指放開才算「按過」，所以按下和放開都要掛
+  for (const n of ['pointerdown', 'pointerup', 'touchend']) window.addEventListener(n, wake);
   window.addEventListener('keydown', wake);
   document.addEventListener('visibilitychange', () => {
     if (!ac) return;

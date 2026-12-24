@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <!-- ARTIFACT-START -->
 <title>人類捕捉計畫</title>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -19,6 +19,7 @@
     --btn: #d2456e;
     --btn-dk: #9c2c4e;
     --label: #a9b4c8;
+    --side: 140px; /* 橫向時左右按鍵區的最小寬度（十字鍵 138px） */
     --font: "DotGothic16", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
     color-scheme: dark;
   }
@@ -39,13 +40,15 @@
     box-sizing: border-box;
     height: 100%;
     display: grid;
-    grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr);
+    grid-template-columns: minmax(var(--side), 1fr) auto minmax(var(--side), 1fr);
     grid-template-areas: "left screen right";
     align-items: center;
     gap: 12px;
+    overflow: hidden; /* A/B 轉了角度，看不見的邊角會把頁面撐寬幾 px */
     padding-block: 10px;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    /* --safe-l／--safe-r 由 mobile-guard.js 量好（要讓開瀏海的寬度） */
+    padding-left: max(16px, var(--safe-l, env(safe-area-inset-left, 0px)));
+    padding-right: max(16px, var(--safe-r, env(safe-area-inset-right, 0px)));
   }
   .bezel {
     grid-area: screen;
@@ -121,21 +124,22 @@
       grid-template-rows: auto 1fr;
       grid-template-areas: "screen screen" "left right";
       align-content: start;
-      padding-block: 10px;
-      padding-left: max(8px, env(safe-area-inset-left, 0px));
-      padding-right: max(8px, env(safe-area-inset-right, 0px));
+      padding-top: max(10px, var(--safe-t, env(safe-area-inset-top, 0px)));
+      padding-bottom: max(10px, var(--safe-b, env(safe-area-inset-bottom, 0px)));
+      padding-left: max(8px, var(--safe-l, env(safe-area-inset-left, 0px)));
+      padding-right: max(8px, var(--safe-r, env(safe-area-inset-right, 0px)));
     }
     .bezel { padding: 6px 6px 8px; }
     .rotate { display: block !important; }
   }
   .rotate { display: none; grid-column: 1 / -1; text-align: center; font-size: 12px; color: #77839a; }
   /* 匯出／匯入存檔的面板（蓋在整個畫面上，可以打字和長按貼上） */
-  .panel { position: fixed; inset: 0; z-index: 10; background: rgba(10, 12, 18, 0.82); display: flex; align-items: flex-start; justify-content: center; padding: 16px; touch-action: auto; user-select: text; -webkit-user-select: text; }
+  .panel { position: fixed; inset: 0; z-index: 10; background: rgba(10, 12, 18, 0.82); display: flex; align-items: flex-start; justify-content: center; padding: 16px; touch-action: pan-x pan-y; user-select: text; -webkit-user-select: text; }
   .panel-box { box-sizing: border-box; width: min(520px, 100%); max-height: 100%; overflow: auto; background: #f6f4ea; color: #1e1e24; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
   .panel h2 { margin: 0; font-size: 18px; font-weight: normal; }
   .panel p { margin: 0; font-size: 14px; line-height: 1.5; }
   /* 字一定要 16px 以上：iPhone 遇到比較小的輸入框會自動放大整頁，而且不會縮回來 */
-  .panel textarea { background: #fff; color: #1e1e24; box-sizing: border-box; width: 100%; height: 96px; font: 16px/1.4 monospace; padding: 8px; border: 2px solid #1e1e24; border-radius: 6px; resize: none; word-break: break-all; -webkit-user-select: text; user-select: text; touch-action: auto; }
+  .panel textarea { background: #fff; color: #1e1e24; box-sizing: border-box; width: 100%; height: 96px; font: 16px/1.4 monospace; padding: 8px; border: 2px solid #1e1e24; border-radius: 6px; resize: none; word-break: break-all; -webkit-user-select: text; user-select: text; touch-action: pan-x pan-y; }
   .panel-msg { min-height: 1.4em; font-size: 14px; color: #a83030; }
   .panel-btns { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
   .panel-btns button { font: 16px var(--font); padding: 8px 16px; border: 0; border-radius: 8px; background: var(--btn); color: #fff; touch-action: manipulation; }
@@ -144,7 +148,9 @@
 </style>
 </head>
 <body>
-<div class="console">
+<!-- 防止手機把畫面放大（檔案開頭有說明）。data-hold = 按住型的區域，不讓瀏覽器自己處理觸控 -->
+<script src="src/mobile-guard.js"></script>
+<div class="console" data-hold>
   <div class="bezel">
     <canvas id="screen" width="384" height="288" aria-label="遊戲畫面"></canvas>
     <div class="brand">人類捕捉計畫</div>
@@ -163,8 +169,8 @@
 
   <div class="right">
     <div class="ab">
-      <div class="col"><button data-key="B" aria-label="B 鍵">B</button><span>取消</span></div>
-      <div class="col"><button data-key="A" aria-label="A 鍵">A</button><span>決定</span></div>
+      <div class="col"><button data-key="B" data-hold aria-label="B 鍵">B</button><span>取消</span></div>
+      <div class="col"><button data-key="A" data-hold aria-label="A 鍵">A</button><span>決定</span></div>
     </div>
     <button class="sound" id="sound" type="button" aria-pressed="true">聲音 開</button>
     <div class="keys">鍵盤：方向鍵移動<br>Z / 空白鍵 = A　X = B</div>
@@ -173,21 +179,28 @@
 </div>
 
 <script>
-  // 把畫面放到最大，同時保持 4:3 比例
+  // 把畫面放到最大，同時保持 4:3 比例。能用多少空間一律用量的：瀏海、間距、外框的寬度每台手機都不一樣
   (function () {
+    const root = document.documentElement;
+    const box = document.querySelector('.console');
+    const bezel = document.querySelector('.bezel');
     const cv = document.getElementById('screen');
+    const sum = (el, ...names) => { const s = getComputedStyle(el); return names.reduce((n, k) => n + (parseFloat(s[k]) || 0), 0); };
     function fit() {
-      const portrait = innerHeight > innerWidth;
-      // 橫向：高度扣掉外框（約 20px）；寬度扣掉左右兩排按鍵（各 150px）、間距與外框
-      const maxH = portrait ? innerHeight * 0.5 : innerHeight - 20;
-      // 直向：寬度幾乎撐滿（扣掉兩側 8px 與外框 6px）
-      const maxW = portrait ? innerWidth - 30 : innerWidth - 2 * 150 - 60;
-      let h = Math.min(maxH, (maxW * 3) / 4);
-      h = Math.max(144, Math.floor(h));
+      // 不用 innerWidth：iPhone 被放大時它會跟著變小，算出來的畫面就錯了
+      const vw = root.clientWidth;
+      const vh = root.clientHeight;
+      const portrait = matchMedia('(orientation: portrait)').matches;
+      const side = parseFloat(getComputedStyle(root).getPropertyValue('--side'));
+      const keys = portrait ? 0 : 2 * (side + sum(box, 'columnGap')); // 橫向時左右兩排按鍵
+      const maxW = vw - keys - sum(box, 'paddingLeft', 'paddingRight') - sum(bezel, 'paddingLeft', 'paddingRight');
+      const maxH = portrait ? vh * 0.5 : vh - sum(box, 'paddingTop', 'paddingBottom') - sum(bezel, 'paddingTop', 'paddingBottom');
+      const h = Math.max(144, Math.floor(Math.min(maxH, (maxW * 3) / 4)));
       cv.style.height = h + 'px';
       cv.style.width = Math.floor((h * 4) / 3) + 'px';
     }
     addEventListener('resize', fit);
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(box);
     fit();
   })();
 </script>
