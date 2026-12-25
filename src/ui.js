@@ -50,13 +50,37 @@ const SFX = {
   boing: [[220, 0.06], [440, 0.06], [330, 0.12]], squeeze: [[560, 0.03]], pop: [[300, 0.04], [80, 0.25]],
   caught: [[660, 0.1], [880, 0.1], [1320, 0.25]], faint: [[400, 0.1], [300, 0.1], [200, 0.3]], heal: [[520, 0.08], [780, 0.12]],
   rock: [[180, 0.06]], ping: [[990, 0.06], [1480, 0.1]],
+  zap: [[1760, 0.02], [440, 0.03], [1980, 0.02], [330, 0.04], [1560, 0.05]], fall: [[1200, 0.07], [1000, 0.07], [800, 0.08], [600, 0.09]], power: [[220, 0.07], [330, 0.07], [440, 0.07], [660, 0.2]],
+  lull: [[660, 0.16], [784, 0.16], [660, 0.2]], yell: [[300, 0.05], [420, 0.05], [300, 0.05], [420, 0.05], [280, 0.14]], magic: [[880, 0.05], [1175, 0.05], [740, 0.05], [1480, 0.1]],
+  grow: [[260, 0.1], [310, 0.1], [370, 0.1], [440, 0.1], [520, 0.14]], clank: [[1320, 0.03], [990, 0.05], [1320, 0.12]], freeze: [[1960, 0.04], [2340, 0.04], [2790, 0.12]],
   drop: [[190, 0.05], [80, 0.12]], motor: [[62, 0.07], [78, 0.07], [62, 0.07]], bubble: [[420, 0.03], [640, 0.04]],
 };
+/** 沙沙聲做的音效（風、水、火、爆炸）：[濾波, 開始頻率, 結束頻率, 秒數, 音量] */
+const HISS = {
+  swish: ['bandpass', 700, 2600, 0.2, 0.2], rush: ['lowpass', 300, 1100, 0.45, 0.22], gust: ['bandpass', 420, 1300, 0.8, 0.22], gale: ['bandpass', 1500, 500, 0.35, 0.28],
+  boom: ['lowpass', 1400, 70, 0.5, 0.4], thud: ['lowpass', 500, 60, 0.32, 0.5], rumble: ['lowpass', 160, 260, 0.6, 0.4], puff: ['bandpass', 900, 300, 0.25, 0.25],
+  spray: ['highpass', 1800, 2600, 0.6, 0.1], splash: ['bandpass', 2400, 500, 0.4, 0.3], blaze: ['bandpass', 600, 1100, 0.65, 0.26],
+};
+let hiss = null;
+function noise([type, from, to, dur, vol]) {
+  if (!hiss) {
+    hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = hiss.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
+  src.buffer = hiss; src.loop = true;
+  f.type = type; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f).connect(g).connect(ac.destination);
+  src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.02);
+}
 /** 播音效：名字，或直接給 [[頻率, 秒數], …] */
 export function sfx(name) {
   if (!soundOn) return;
   try {
     ac ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (HISS[name]) return noise(HISS[name]);
     let t = ac.currentTime;
     for (const [f, d] of SFX[name] ?? name) {
       const o = ac.createOscillator(), g = ac.createGain();
@@ -126,6 +150,7 @@ const DIRS = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
 const held = [];
 let tapped = null; // 很快按一下就放開的方向，也要算走一步
 let aHeld = false; // 按住 A：文字快轉
+export const aDown = () => aHeld;
 const hold = (k) => {
   if (k === 'A') aHeld = true;
   if (DIRS.includes(k)) { tapped = k; if (!held.includes(k)) held.push(k); }

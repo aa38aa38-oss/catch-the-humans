@@ -12,6 +12,7 @@ import { MOVES, speciesOf, gradeOf } from './data/index.js';
 import { TEXT } from './data/text.js';
 import { nextRandom } from './rng.js';
 import { boostMult, boostedName } from './ranch.js';
+import { wildLevel } from './levels.js';
 
 export const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 export const pick = (arr, rnd = Math.random) => arr[Math.floor(rnd() * arr.length)];
@@ -171,7 +172,7 @@ function applyEffect(e, user, target, events, r, moveText, vars) {
 function useMove(state, user, target, moveIndex, events) {
   const r = rnd(state);
   const struggle = moveIndex === STRUGGLE || !(user.pp[moveIndex] > 0);
-  const move = MOVES[struggle ? 'STRUGGLE' : user.moves[moveIndex]];
+  const id = struggle ? 'STRUGGLE' : user.moves[moveIndex], move = MOVES[id];
   const vars = { user: tag(user), foe: tag(target) };
 
   if (user.status === 'sleep') {
@@ -188,12 +189,14 @@ function useMove(state, user, target, moveIndex, events) {
   if (struggle) events.push({ t: 'text', text: fill(move.text, vars) });
   else user.pp[moveIndex]--;
   events.push({ t: 'text', text: fill(TEXT.useMove, { ...vars, move: move.name }) });
-  events.push({ t: 'lunge', side: user.side });
+  const swing = { t: 'lunge', side: user.side, move: id, miss: false };
+  events.push(swing);
 
   const selfOnly = move.kind === 'status' && move.effect?.target !== 'foe';
   if (!selfOnly && move.accuracy !== null) {
     const hitChance = (move.accuracy / 100) * accMult(user.stages.acc);
     if (r() >= hitChance) {
+      swing.miss = true;
       events.push({ t: 'text', text: TEXT.miss });
       return;
     }
@@ -215,7 +218,7 @@ function useMove(state, user, target, moveIndex, events) {
     dealt += Math.min(target.hp, d.dmg);
     target.hp = Math.max(0, target.hp - d.dmg);
     landed++;
-    events.push({ t: 'hit', side: target.side, hp: target.hp, mult });
+    events.push({ t: 'hit', side: target.side, hp: target.hp, mult, n: i });
   }
   if (mult > 1) events.push({ t: 'text', text: TEXT.superEffective });
   if (mult < 1) events.push({ t: 'text', text: TEXT.notEffective });
@@ -227,7 +230,7 @@ function useMove(state, user, target, moveIndex, events) {
   }
   if (move.recoil && landed) {
     user.hp = Math.max(0, user.hp - Math.max(1, Math.floor(user.stats.hp * move.recoil)));
-    events.push({ t: 'hit', side: user.side, hp: user.hp, mult: 1 });
+    events.push({ t: 'hit', side: user.side, hp: user.hp, mult: 1, recoil: true });
     events.push({ t: 'text', text: fill(TEXT.recoil, vars) });
   }
 
@@ -338,7 +341,8 @@ export function replace(state, choices) {
 }
 
 // ── 經驗值（只有野生戰鬥用）──
-export const expToNext = (level) => level * 8;
+// 野生人類的等級會跟著隊伍變高，所以越後面升一級要越多經驗值，才不會走到一半就滿級
+export const expToNext = (level) => Math.round(level * (8 + level * 0.5));
 export const expReward = (fighter) => fighter.level * 6;
 
 export const LEVEL_CAP = 50;
@@ -358,7 +362,7 @@ export function gainExp(ind, amount) {
 }
 
 /** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random） */
-export function rollWild(area, rand = Math.random, grades, teamLevel = null) {
+export function rollWild(area, rand = Math.random, grades, power = 5) {
   const total = area.encounters.reduce((sum, e) => sum + e.weight, 0);
   let x = rand() * total;
   let enc = area.encounters[0];
@@ -366,11 +370,8 @@ export function rollWild(area, rand = Math.random, grades, teamLevel = null) {
     if (x < e.weight) { enc = e; break; }
     x -= e.weight;
   }
-  const [lo, hi] = enc.levels;
-  // 有 band 的地區：野生人類的等級跟著隊伍走（比隊伍低 0～3 級），但限制在這一區的範圍內
-  const level = area.band && teamLevel
-    ? Math.max(lo, Math.min(hi, Math.round(teamLevel) - Math.floor(rand() * 4)))
-    : lo + Math.floor(rand() * (hi - lo + 1));
+  // 等級跟著隊伍強度走；levels 只有測試用的假地區才有
+  const level = enc.levels ? enc.levels[0] + Math.floor(rand() * (enc.levels[1] - enc.levels[0] + 1)) : wildLevel(power, area.special, rand);
   let g = rand();
   let gradeId = grades[0].id;
   for (const gr of grades) {

@@ -16,7 +16,7 @@ export const QUESTS = [
   q('CREW', '抓滿 3 種人類', '水邊遇到水屬性，火邊遇到火屬性。每種地形都去走一走。', ['TPE_HALL', 3, 9], () => kinds() >= 3, { BALL: 5 }, () => `${Math.min(3, kinds())}/3`),
   q('RANCH', '參觀人類養殖場', '在車站外廣場的右邊。三個人類可以合成一個更強的。', ['RANCH', 4, 4], () => !!G.flags.RANCHED, { money: 200 }),
   q('CUT', '砍掉一棵小樹', '廣場右上角有棵樹擋著寶箱。面對它按 A，叫人類去砍。', ['TPE_PLAZA', 18, 4], () => Object.keys(G.flags).some((k) => k.startsWith('CUT:')), { ESSENCE: 2 }),
-  q('TRAIN', '打贏鴿子列車長', '大廳右邊通往月台，自強號就是道館。隊伍先練到 Lv.10。', ['TRAIN_GYM', 20, 2], badge('列車徽章'), { GLUE_BALL: 2 }),
+  q('TRAIN', '打贏鴿子列車長', '大廳右邊通往月台，自強號就是道館。先把隊伍湊滿再上車。', ['TRAIN_GYM', 20, 2], badge('列車徽章'), { GLUE_BALL: 2 }),
   q('BEAR', '打倒夜市天王黑熊', '從自強號車尾下車就是夜市。他用火，帶水屬性去澆熄他。', ['NIGHT_MARKET', 9, 3], badge('火焰徽章'), { ESSENCE_BIG: 1 }),
   q('PENGUIN', '打倒港口天王企鵝', '夜市的下一站是高雄港。他用水，帶風屬性去吹翻他。', ['HARBOR', 9, 3], badge('海潮徽章'), { REVIVE: 1 }),
   q('BOAR', '打倒峽谷天王山豬', '港口的下一站是太魯閣。他用土，帶火屬性去烤他。', ['GORGE', 9, 3], badge('磐石徽章'), { GOLD_BALL: 1 }),

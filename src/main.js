@@ -20,6 +20,7 @@ import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS } from './save.js';
 import { explore, drawWorld, placeAt, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
+import { teamPower, trainerPower, trainerLevels } from './levels.js';
 import { hasSkill, learnSkills, markVisited, removeObject, resetRocks } from './field.js';
 import { SKILLS, LANTERN_WISH } from './data/skills.js';
 import { STAGES, LANDING, nodeOf } from './data/stages.js';
@@ -34,12 +35,13 @@ import { jukebox, drawJukebox } from './jukebox.js';
 import { itemCount, addItem } from './save.js';
 import { solid, SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg, roomArt, drawObject } from './scenes.js';
+import { loadFx, cast, impact, endCast, drawFx, fxShake } from './battle-fx.js';
 import { drawFloor } from './habitat.js';
 import { playSynth, drawSynth } from './synth-scene.js';
 import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
-  waitUntil, say, show, clearText, menu, box, text, chip, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
+  waitUntil, aDown, say, show, clearText, menu, box, text, chip, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
   panel, copyText, wrap, textWidth, chain,
 } from './ui.js';
 
@@ -64,6 +66,10 @@ const POS = {
   bottom: { x: 16, y: 80, clip: 192 },
 };
 const posOf = (s) => (s === B.me ? 'bottom' : 'top');
+const STILL = { x: 0, y: 0, sx: 1, sy: 1, a: 1, w: 0 };
+/** 招式動畫要知道的：雙方身體中心、往哪邊打、兩邊的顯示狀態 */
+const mid = (s) => ({ x: POS[posOf(s)].x + 56, y: POS[posOf(s)].y + 56 });
+const standOf = (s) => ({ A: mid(s), D: mid(1 - s), dir: posOf(s) === 'bottom' ? 1 : -1, user: B.view[s], foe: B.view[1 - s] });
 /** 畫面上站著的那一隻。規則會先算完整個回合，所以換人的事件播到之前，要先畫原本那隻 */
 const shown = (s) => B.view[s].f ?? active(B.st, s);
 
@@ -77,17 +83,24 @@ function drawFighter(s, now) {
   const f = shown(s);
   if (!v.vis) return;
   const p = POS[posOf(s)];
+  const m = v.fx ?? STILL; // 招式動畫讓身體跳起來、壓扁、隱身
   const wobble = s !== B.me && B.cap && !B.cap.result ? Math.sin(now / 35) * 3 * B.cap.wave * (0.4 + B.cap.struggle) : 0;
   ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, W, p.clip);
-  ctx.clip();
+  if (v.drop) { // 倒下時身體沉到地面底下
+    ctx.beginPath();
+    ctx.rect(0, 0, W, p.clip);
+    ctx.clip();
+  }
+  ctx.globalAlpha = m.a;
+  ctx.translate(p.x + 56 + m.x, p.y + 106 + m.y); // 以腳底為準變形
+  ctx.scale(m.sx, m.sy);
+  ctx.translate(-(p.x + 56), -(p.y + 106));
   // scale：以身體中心縮小（被寶貝球裹住）；grow：從腳底長出來（剛從寶貝球出來）；white：還是一團白影
   const grow = v.grow ?? 1, sc = (v.scale ?? 1) * grow;
   const sz = SIZE * 4 * sc;
   const cx = p.x + 56 + v.x + wobble, y = grow < 1 ? p.y + 112 - sz : p.y + 56 - sz / 2;
   const flip = posOf(s) === 'top' && f.kind === 'animal';
-  if (!v.blink || Math.floor(now / 70) % 2) sprite(fighterArt(s, f), cx - sz / 2, y + v.drop * 112, 4 * sc, { flip, white: v.white ?? 0 });
+  if (!v.blink || Math.floor(now / 70) % 2) sprite(fighterArt(s, f), cx - sz / 2, y + v.drop * 112, 4 * sc, { flip, white: Math.max(v.white ?? 0, m.w) });
   ctx.restore();
 }
 
@@ -201,8 +214,10 @@ function drawBattle(now) {
   }
 
   ctx.save();
-  ctx.translate(B.shake ? Math.round(Math.sin(now / 20) * B.shake) : 0, 0);
+  const quake = Math.max(B.shake, fxShake());
+  ctx.translate(quake ? Math.round(Math.sin(now / 20) * quake) : 0, 0);
   const foe = 1 - B.me;
+  drawFx('back');
   drawFighter(foe, now);
   drawThrower(foe);
   drawThrower(B.me);
@@ -245,6 +260,8 @@ function drawBattle(now) {
       if (B.view[s].info) ctx.fillRect(x, y, 8, 8);
     });
   }
+
+  drawFx('front'); // 蓋過血條，道具飛過去才不會被擋住
 
   if (B.news) drawNews(B.news);
   box(0, 192, W, 96);
@@ -858,12 +875,13 @@ async function secretRoom() {
     scene = 'secret';
     SECRET = null;
     show('測試室：在這裡做的事都不會存檔。', 220);
-    const items = ['地圖參觀', '人類一覽', '隊伍', '換家畜', '全員回滿', '離開'];
-    const i = await menu(items, { x: 224, y: 0, w: 160, h: 192, rowH: 29 });
+    const items = ['地圖參觀', '人類一覽', '招式特效', '隊伍', '換家畜', '全員回滿', '離開'];
+    const i = await menu(items, { x: 224, y: 0, w: 160, h: 192, rowH: 25 });
     clearText();
     if (i < 0 || items[i] === '離開') return;
     if (items[i] === '地圖參觀') await secretTour();
     if (items[i] === '人類一覽') await secretHumans();
+    if (items[i] === '招式特效') await secretFx();
     if (items[i] === '換家畜') await secretAnimal();
     if (items[i] === '隊伍') await teamScreen();
     if (items[i] === '全員回滿') { healAll(); await say('隊伍的體力和招式次數全部回滿了！'); }
@@ -889,8 +907,8 @@ const pickGrade = async () => {
 
 // 地圖參觀：[地圖代號, 建議等級, 到這張圖時應該有的徽章數]
 const TOUR = [
-  ['TPE_PLAZA', 5, 0], ['TPE_HALL', 8, 0], ['TPE_PLATFORM', 11, 0], ['RANCH', 10, 0], ['TRAIN_GYM', 12, 0],
-  ['NIGHT_MARKET', 18, 1], ['HARBOR', 25, 2], ['GORGE', 32, 3], ['TOWER101', 40, 4],
+  ['TPE_PLAZA', 5, 0], ['TPE_HALL', 8, 0], ['TPE_PLATFORM', 12, 0], ['RANCH', 12, 0], ['TRAIN_GYM', 14, 0],
+  ['NIGHT_MARKET', 18, 1], ['HARBOR', 24, 2], ['GORGE', 30, 3], ['TOWER101', 35, 4],
 ];
 const BADGES = ['列車徽章', '火焰徽章', '海潮徽章', '磐石徽章'];
 
@@ -995,6 +1013,38 @@ async function secretHumans() {
       G.team = [h.uid, ...G.team].slice(0, TEAM_HUMANS);
       await say(`${HUMANS[id].name}（${gradeOf(gradeId).name} Lv.${level}）加入隊伍了！`);
     }
+  }
+}
+
+/** 招式特效一覽：挑一招，由會這招的人先對敵人放一次，再換對方放一次 */
+async function secretFx() {
+  const ids = Object.keys(MOVES), all = [...Object.entries(HUMANS).map((e) => ['human', ...e]), ...Object.entries(ANIMALS).map((e) => ['animal', ...e])];
+  const knows = (sp, id) => [...sp.moves, ...(sp.learnset ?? []).map((e) => e.move), ...(sp.evolveMoves ?? []), ...(sp.tms ?? [])].includes(id);
+  const owner = (id) => {
+    const [kind, species] = all.find(([, , sp]) => knows(sp, id)) ?? all[0]; // 找一個本來就會這招的來示範
+    return createIndividual(kind, species, 30);
+  };
+  let start = 0;
+  for (;;) {
+    scene = 'secret';
+    SECRET = null;
+    const i = await menu(ids.map((id) => MOVES[id].name), { x: 0, y: 0, w: 200, h: H, rowH: 32, rows: 8 }, { start });
+    if (i < 0) return;
+    start = i;
+    const id = ids[i], m = MOVES[id], user = owner(id), foe = createIndividual('human', user.species === 'THING' ? 'ACE' : 'THING', 30);
+    for (const s of [0, 1]) {
+      const st = createBattle({ mode: 'wild', seed: 1, teams: s ? [[foe], [user]] : [[user], [foe]] });
+      startBattleView(st, 0);
+      for (const v of B.view) Object.assign(v, { x: 0, info: true });
+      const max = active(st, 1 - s).stats.hp, hits = m.kind === 'status' ? 0 : m.hits ? 3 : 1;
+      await play([
+        { t: 'text', text: `${user.species === foe.species ? '' : nameOf(user)}使出了${m.name}！` }, { t: 'lunge', side: s, move: id, miss: false },
+        ...Array.from({ length: hits }, (_, n) => ({ t: 'hit', side: 1 - s, hp: Math.round(max * (1 - 0.2 * (n + 1))), mult: 1, n })),
+      ]);
+      await sleep(350);
+    }
+    endCast();
+    clearText();
   }
 }
 
@@ -1450,24 +1500,28 @@ async function slide(s, out) {
 /** 播放戰鬥事件 */
 async function play(events) {
   for (const e of events) if (e.t === 'switch') B.view[e.side].f ??= B.st.sides[e.side].team[e.from];
-  for (const e of events) {
+  for (const [i, e] of events.entries()) {
     const s = e.side;
     const v = B.view[s];
-    if (e.t === 'text') await say(L(e.text));
-    else if (e.t === 'lunge') {
-      const dir = posOf(s) === 'bottom' ? 1 : -1;
-      await tween(180, (k) => (v.x = Math.sin(k * Math.PI) * 14 * dir));
-    } else if (e.t === 'hit' || e.t === 'hp') {
+    if (e.t === 'text') {
+      // 「使出了○○！」打完字就直接播動畫，不用再按一次 A
+      const cue = events[i + 1]?.t === 'lunge';
+      await say(L(e.text), { wait: !cue });
+      if (cue) await sleep(aDown() ? 40 : 220);
+    } else if (e.t === 'lunge') await cast(e, standOf(s));
+    else if (e.t === 'hit' || e.t === 'hp') {
+      const from = v.hp;
+      const bar = () => tween(Math.min(700, 120 + Math.abs(from - e.hp) * 6), (k) => (v.hp = from + (e.hp - from) * k));
       if (e.t === 'hit') {
-        sfx('hit');
-        if (e.mult > 1) B.shake = 4;
-        v.blink = true;
-        await sleep(360);
+        // 招式打中（多段攻擊會再出一次手）；反作用力的傷害只有閃爍
+        const boom = e.recoil ? (endCast(), sfx('hit')) : impact(e, () => { B.shake = e.mult > 1 ? 6 : 3; v.blink = true; });
+        if (e.recoil) { B.shake = 2; v.blink = true; }
+        await boom;
+        if (e.recoil) await sleep(260);
         v.blink = false;
         B.shake = 0;
       } else sfx('heal');
-      const from = v.hp;
-      await tween(Math.min(700, 120 + Math.abs(from - e.hp) * 6), (k) => (v.hp = from + (e.hp - from) * k));
+      await bar();
     } else if (e.t === 'faint') {
       sfx('faint');
       await tween(400, (k) => (v.drop = k));
@@ -1829,14 +1883,11 @@ async function textSpeedSetting() {
 const ACTIONS = ['技能', '換人', '背包', '逃跑'];
 const ACTION_BOX = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 };
 
-/** 隊伍實力：最強的三隻的平均等級 */
-const teamLevel = () => {
-  const lv = teamInds().map((x) => x.level).sort((a, b) => b - a).slice(0, 3);
-  return lv.reduce((s, x) => s + x, 0) / lv.length;
-};
+/** 目前的隊伍強度：野生人類和訓練家的等級都看它（規則在 levels.js） */
+const power = () => teamPower(teamInds().map((x) => x.level));
 
 async function wildBattle(areaId, force = null) {
-  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, teamLevel());
+  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, power());
   const wild = createIndividual('human', w.species, w.level, w.gradeId);
   const st = createBattle({ mode: 'wild', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), [wild]] });
   startBattleView(st, 0);
@@ -1955,7 +2006,11 @@ async function trainerTalk(tr) {
 }
 
 async function trainerBattle(tr) {
-  const foes = tr.team.map((t) => createIndividual('human', t.species, t.level, t.gradeId));
+  // 等級看隊伍決定。第一次挑戰時記下來：打輸回去練功再來，對手不會馬上跟著變強
+  const key = `LV:${tr.id}`, base = trainerPower(power(), G.flags[key] ?? null);
+  G.flags[key] ??= base;
+  const levels = trainerLevels(tr.team, base);
+  const foes = tr.team.map((t, i) => createIndividual('human', t.species, levels[i], t.gradeId));
   const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes] });
   startBattleView(st, 0, tr.sprite);
   const joined = new Set([active(st, 0).uid]);
@@ -2360,6 +2415,7 @@ async function pvpBattle(conn, mine, getOpp) {
 // ───────── 啟動 ─────────
 async function boot() {
   await Promise.all([loadFont(), loadArt(), loadScenes()]);
+  loadFx(); // 特效圖在背景載入，不拖慢標題畫面
   requestAnimationFrame(render);
   // 檢查美術用：網址加 ?test-battle=代號，直接跟那隻人類打
   const t = new URLSearchParams(location.search).get('test-battle');

@@ -1,6 +1,7 @@
 // 執行：node src/battle.test.mjs
 import assert from 'node:assert/strict';
-import { createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, rollWild } from './battle.js';
+import { createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expToNext, rollWild } from './battle.js';
+import { teamPower, wildRange, wildLevel, trainerPower, trainerLevels, AHEAD } from './levels.js';
 import { createCapture, press, update, quickChance, BEAT, HIT_AT } from './capture.js';
 import { describeMove, moveStats } from './move-text.js';
 import { habitatsOf, isLocal } from './data/areas.js';
@@ -290,10 +291,33 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   assert.equal(fromWire({ ...w, b: 99 }, 50).boost, 0, '不合理的強化次數當作 0');
 }
 
+// ── 等級跟著隊伍走 ──
+{
+  assert.equal(teamPower([5]), 5);
+  assert.equal(teamPower([20, 20, 20]), 20);
+  for (let i = 0; i < 500; i++) {
+    const lv = Array.from({ length: 1 + (i % 5) }, () => 3 + Math.floor(Math.random() * 48)), top = Math.max(...lv), p = teamPower(lv);
+    assert.ok(p <= top && p >= top - 5, '以最高等級為準，最多往下調 5 級');
+    for (const special of [false, true]) {
+      const [lo, hi] = wildRange(p, special), w = wildLevel(p, special);
+      assert.ok(w >= lo && w <= hi && w >= 3 && w <= 50 && Math.abs(w - top) <= 8, '野生人類不會差太多');
+    }
+  }
+  assert.equal(trainerPower(20), 20, '第一次挑戰：跟隊伍一樣強');
+  assert.equal(trainerPower(12, 10), 10, '練過再來：對手不會跟著變強');
+  assert.equal(trainerPower(20, 10), 20 - AHEAD, '但也不會落後太多');
+  assert.equal(trainerPower(8, 10), 8, '換了比較弱的隊伍，對手也跟著降');
+  for (const m of Object.values(MAPS)) for (const n of m.npcs ?? []) if (n.trainer) {
+    assert.ok(n.trainer.team.every((t) => Number.isInteger(t.plus) && Math.abs(t.plus) <= 3), `${n.trainer.name}的隊伍要寫比玩家高幾級`);
+    for (const p of [5, 25, 50]) assert.ok(trainerLevels(n.trainer.team, p).every((l) => l >= 3 && l <= 50));
+  }
+}
+
 // ── 升級、等級上限 ──
 {
   const cow = animal('COW');
-  assert.deepEqual(gainExp(cow, 40), [6]);
+  assert.deepEqual(gainExp(cow, expToNext(5) - 1), []);
+  assert.deepEqual(gainExp(cow, 1), [6]);
   const old = animal('COW', 49);
   assert.deepEqual(gainExp(old, 100000), [50], '最高 Lv.50');
   assert.deepEqual(gainExp(old, 100000), []);

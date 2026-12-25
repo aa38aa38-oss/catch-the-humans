@@ -4,7 +4,8 @@
 import { NODES, STAGES, nextNode, nodeOf } from './data/stages.js';
 import { MAPS } from './data/maps/index.js';
 import { AREAS } from './data/areas.js';
-import { G } from './save.js';
+import { G, teamInds } from './save.js';
+import { teamPower, wildRange } from './levels.js';
 import { objects, isSeen, hasSkill, worker, npcPos } from './field.js';
 import { battleBg, drawObject } from './scenes.js';
 import { mapImage, drawFlight, TILE } from './overworld.js';
@@ -18,7 +19,8 @@ function wild(id) {
   const areas = Object.values(MAPS[id].encounters ?? {}).map((a) => AREAS[a]);
   if (!areas.length) return null;
   const all = new Set(areas.flatMap((a) => a.encounters.map((e) => e.species)));
-  return { band: areas[0].band, all: all.size, got: [...all].filter((s) => G.best[s]).length };
+  const power = teamPower(teamInds().map((x) => x.level)); // 等級跟著隊伍走，這裡算現在會遇到的範圍
+  return { band: [wildRange(power)[0], wildRange(power, areas.some((a) => a.special))[1]], all: all.size, got: [...all].filter((s) => G.best[s]).length };
 }
 const wildLine = (id) => {
   const w = wild(id);

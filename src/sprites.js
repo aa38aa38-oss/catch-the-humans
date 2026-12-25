@@ -593,13 +593,7 @@ export const hasArt = (id) => !!cache[id];
 export function loadArt() {
   return Promise.all(ART.map((id) => new Promise((done) => {
     const img = new Image();
-    img.onload = () => {
-      const cv = document.createElement('canvas');
-      cv.width = img.width; cv.height = img.height;
-      cv.getContext('2d').drawImage(img, 0, 0);
-      cache[id] = cv;
-      done();
-    };
+    img.onload = () => { cache[id] = img; done(); }; // 直接留著圖片：抄到畫布上的話，手機記憶體不夠時會被清空，人物就不見了
     img.onerror = () => done();
     img.src = `art/humans/${id}.png`;
   })));
