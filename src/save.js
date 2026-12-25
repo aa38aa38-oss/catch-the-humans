@@ -30,13 +30,14 @@ export const G = {
   pvp: { w: 0, l: 0, d: 0 },
   animalSlot: ALWAYS_LAST, // 家畜在隊伍裡排第幾個（0 = 第一個上場）
   recipes: [], // 已經發現的合成配方
+  radar: null, // 雷達正在找哪一種人類（沒開就是 null）
 };
 
 export function newGame(animalId) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
-    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [],
+    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null,
   });
   save();
 }
@@ -177,6 +178,7 @@ export function load() {
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
     animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : ALWAYS_LAST,
     recipes: d.recipes ?? [],
+    radar: HUMANS[d.radar] ? d.radar : null,
   });
   G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);
   // 舊存檔第一次進來：家畜換到最後面。之後玩家自己調整的順序會保留

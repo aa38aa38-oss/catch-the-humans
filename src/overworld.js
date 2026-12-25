@@ -7,6 +7,8 @@ import { ELEMENT_NAMES, fears } from './elements.js';
 import { isHabitat, drawHabitat, drawFeet } from './habitat.js';
 import { drawAtlasTile, drawRegionTile, drawObject, roomArt } from './scenes.js';
 import { G, save } from './save.js';
+import { radarNow, nearby, RADAR_RATE } from './radar.js';
+import { HUMANS } from './data/humans.js';
 import { objects, objectAt, removeObject, npcPos, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
 import { SKILLS } from './data/skills.js';
 import { W, H, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
@@ -293,6 +295,7 @@ export function drawWorld(now) {
     ctx.fillRect(lx - w / 2, ly - 2, w, 20);
     text(l.text, lx, ly, '#f6f4ea', FONT, 'center');
   }
+  drawTrail(camX, camY, now);
   // 人和東西照前後順序畫：越下面的越後畫，樹才會擋住站在後面的人
   const layers = objects().map((o) => [o.y * TILE, () => drawThing(o, camX, camY, now)]);
   for (const n of m.npcs ?? []) {
@@ -324,9 +327,10 @@ export function drawWorld(now) {
     const { spot, element, special } = AREAS[OW.banner.area];
     box(8, 6, W - 16, 52);
     text(special ? `★ ${spot}` : spot, 22, 14, special ? C.win : C.ink);
-    if (special) text('有別的地方抓不到的人類！', 22, 34, C.ink);
+    if (!special) chip(ELEMENT_NAMES[element], W - 54, 14, ELEMENT_COL[element]);
+    if (nearby(OW.banner.area)) text(`${G.seen.includes(G.radar) ? HUMANS[G.radar].name : '你要找的人類'}就在這附近，多走幾步！`, 22, 34, C.radar);
+    else if (special) text('有別的地方抓不到的人類！', 22, 34, C.ink);
     else {
-      chip(ELEMENT_NAMES[element], W - 54, 14, ELEMENT_COL[element]);
       text(`會遇到${ELEMENT_NAMES[element]}屬性人類，派${ELEMENT_NAMES[fears(element)]}屬性最有利`, 22, 34, C.soft);
     }
   }
@@ -334,6 +338,42 @@ export function drawWorld(now) {
     ctx.fillStyle = `rgba(0,0,0,${OW.fade})`;
     ctx.fillRect(0, 0, W, H);
   }
+}
+
+/** 一個赤腳印，朝上。先畫好四個方向存起來，每一格直接貼 */
+const PRINTS = {};
+function footprint(dx, dy) {
+  return (PRINTS[`${dx},${dy}`] ??= (() => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 48; // 畫大一點再縮小貼上去，才不會有鋸齒
+    const g = cv.getContext('2d');
+    g.translate(24, 24); g.scale(3, 3); g.rotate(Math.atan2(dy, dx) + Math.PI / 2);
+    for (const [col, fat] of [['#ffffff', 1], [C.radar, 0]]) { // 白邊讓它在什麼地板上都看得清楚
+      g.fillStyle = col;
+      for (const [x, y, rx, ry] of [[0, 0, 2.6, 3.2], [0.3, 4.2, 1.9, 2.2], [-2.1, -4.6, 1.1, 1.2], [0, -5.3, 1, 1.1], [1.9, -4.8, 0.9, 1]]) {
+        g.beginPath(); g.ellipse(x, y, rx + fat, ry + fat, 0, 0, Math.PI * 2); g.fill();
+      }
+    }
+    return cv;
+  })());
+}
+
+/** 雷達的腳印：從主角腳邊一路印到要找的人類那裡，一步一步往前亮 */
+function drawTrail(camX, camY, now) {
+  const path = radarNow()?.path ?? [];
+  let [px, py] = [G.pos.x, G.pos.y];
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  path.slice(0, 14).forEach(([x, y], i) => {
+    const dx = x - px, dy = y - py, cx = x * TILE - camX + 16, cy = y * TILE - camY + 18, img = footprint(dx, dy);
+    [px, py] = [x, y];
+    [[-5, -8], [5, 8]].forEach(([side, ahead], k) => { // 左腳、右腳
+      const wave = Math.max(0, 1 - Math.abs(((now / 110) % 34) - (i * 2 + k)) / 3);
+      ctx.globalAlpha = 0.5 + 0.5 * wave;
+      ctx.drawImage(img, cx + dx * ahead - dy * side - 10, cy + dy * ahead + dx * side - 10, 20, 20);
+    });
+  });
+  ctx.restore();
 }
 
 /** 主角：上＝背面、下＝正面、左右＝側面，走路時換腳 */
@@ -574,7 +614,7 @@ export async function explore() {
       }
       const area = zoneArea(m, nx, ny);
       if (area && area !== wasZone) showZoneBanner(area);
-      if (area && G.repel === 0 && !globalThis.__cthNoEncounter && Math.random() < (AREAS[area].special ? SPECIAL_RATE : ENCOUNTER_RATE)) { // __cthNoEncounter：自動測試用
+      if (area && G.repel === 0 && !globalThis.__cthNoEncounter && Math.random() < (nearby(area) ? RADAR_RATE : AREAS[area].special ? SPECIAL_RATE : ENCOUNTER_RATE)) { // __cthNoEncounter：自動測試用
         OW.banner = null;
         return { type: 'encounter', area };
       }

@@ -361,14 +361,19 @@ export function gainExp(ind, amount) {
   return ups;
 }
 
-/** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random） */
-export function rollWild(area, rand = Math.random, grades, power = 5) {
-  const total = area.encounters.reduce((sum, e) => sum + e.weight, 0);
-  let x = rand() * total;
-  let enc = area.encounters[0];
-  for (const e of area.encounters) {
-    if (x < e.weight) { enc = e; break; }
-    x -= e.weight;
+/** 雷達正在找的人類就住在這一區時，直接遇到牠的機率 */
+const RADAR_LUCK = 0.5;
+
+/** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random）。want：雷達正在找誰 */
+export function rollWild(area, rand = Math.random, grades, power = 5, want = null) {
+  let enc = area.encounters.find((e) => e.species === want);
+  if (!enc || rand() >= RADAR_LUCK) {
+    let x = rand() * area.encounters.reduce((sum, e) => sum + e.weight, 0);
+    enc = area.encounters[0];
+    for (const e of area.encounters) {
+      if (x < e.weight) { enc = e; break; }
+      x -= e.weight;
+    }
   }
   // 等級跟著隊伍強度走；levels 只有測試用的假地區才有
   const level = enc.levels ? enc.levels[0] + Math.floor(rand() * (enc.levels[1] - enc.levels[0] + 1)) : wildLevel(power, area.special, rand);

@@ -22,19 +22,20 @@ import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll,
 import { explore, drawWorld, placeAt, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
 import { teamPower, trainerPower, trainerLevels } from './levels.js';
-import { hasSkill, learnSkills, markVisited, removeObject, resetRocks } from './field.js';
+import { hasSkill, isSeen, learnSkills, markVisited, removeObject, resetRocks } from './field.js';
 import { SKILLS, LANTERN_WISH } from './data/skills.js';
 import { STAGES, LANDING, nodeOf } from './data/stages.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
-import { synthesize, synthPlan, synthBlock, recipeFor, feedEffect, shipPrice, MAX_MATERIALS } from './ranch.js';
-import { RECIPES } from './data/recipes.js';
+import { locate, radarNow } from './radar.js';
+import { radarScreen, drawRadar, recipeScreen, drawRecipes, drawEvolve, resetEvolve, callName } from './radar-screen.js';
+import { synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS } from './ranch.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
 import { MAPS } from './data/maps/index.js';
 import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { jukebox, drawJukebox } from './jukebox.js';
 import { itemCount, addItem } from './save.js';
-import { solid, SIZE, loadArt, ART, hasArt } from './sprites.js';
+import { SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg, roomArt, drawObject } from './scenes.js';
 import { loadFx, cast, impact, endCast, drawFx, fxShake } from './battle-fx.js';
 import { drawFloor } from './habitat.js';
@@ -43,7 +44,7 @@ import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, aDown, say, show, clearText, menu, box, text, chip, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
-  panel, copyText, wrap, textWidth, chain,
+  panel, copyText, wrap, textWidth, chain, shadow, arrow,
 } from './ui.js';
 
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -58,7 +59,8 @@ let CARD = null; // 圖鑑卡
 let LOBBY = null; // 連線大廳
 let STORY = null; // 劇情的畫面 { img, prev, t0, title, cast }：cast 是站出來的角色
 let NOTICE = null; // 學到新能力時，地圖上方的標題
-let TOAST = null; // 剛接到的任務提示 { quest, until }
+const TOASTS = []; // 地圖上面跳出來的提示，一個接一個 { title, lines, col, until }，不用按鍵
+let QUEST = null; // 已經提示過的任務
 const fx = { flash: 0, stripes: 0, stars: [] };
 
 // 戰鬥畫面：自己這方在下面，對方在上面
@@ -440,6 +442,7 @@ function drawCard() {
   if (c.no) text(`耳標 ${pad3(c.no)}`, W - 18, 16, C.ink, FONT, 'right');
   box(0, 192, W, 96);
   drawText();
+  drawMenu();
 }
 
 function drawLobby(now) {
@@ -472,43 +475,42 @@ function drawLobby(now) {
   drawMenu();
 }
 
-/** 任務列、剛接到任務時的提示、指路箭頭 */
-function drawQuest(now) {
-  const q = currentQuest();
-  if (!q) return;
-  const at = questPoint(q);
-  const up = (x) => x && now < x.until, toast = TOAST?.quest === q && up(TOAST);
+/** 地圖上面跳出一個提示，幾秒後自己消失 */
+function toast(title, line, col = C.radar) {
+  TOASTS.push({ title, lines: wrap(line, W - 44).slice(0, 2), col });
+}
+
+/** 任務或雷達：上面一行字，加上指路的箭頭。雷達開著的時候先讓給雷達，畫面上才不會有兩個箭頭 */
+function drawGuide(now) {
+  const q = currentQuest(), r = radarNow();
+  const up = (x) => x && now < x.until;
+  const covered = [OW.banner, OW.title, OW.bubble].some(up); // 上面有別的東西時先讓開
+  if (TOASTS[0]?.until < now) TOASTS.shift();
+  const tip = TOASTS[0];
+  if (tip && !covered) tip.until ??= now + 6000; // 真的看得到才開始算時間
   // 上面那排東西的底邊，箭頭要讓到它下面才不會疊在一起
-  const lid = up(OW.banner) ? 58 : up(OW.title) ? 46 : toast && !up(OW.bubble) ? 80 : 26;
+  const lid = up(OW.banner) ? 58 : up(OW.title) ? 46 : tip && !up(OW.bubble) ? 80 : 26;
   // 站在遇敵區裡就不用再指路去遇敵區
-  const arrived = (q.id === 'CATCH' || q.id === 'CREW') && zoneArea(currentMap(), G.pos.x, G.pos.y);
+  const arrived = r ? r.here : (q?.id === 'CATCH' || q?.id === 'CREW') && zoneArea(currentMap(), G.pos.x, G.pos.y);
+  const [gx, gy] = r?.path.at(-1) ?? [], at = r ? { x: gx, y: gy } : questPoint(q);
   if (at && !arrived) {
     const cam = camera();
     const sx = at.x * TILE - cam.x + TILE / 2;
     const sy = at.y * TILE - cam.y - 4;
     const x = Math.min(W - 16, Math.max(16, sx)), y = Math.min(H - 16, Math.max(lid + 20, sy));
     const off = Math.abs(x - sx) > 1 || Math.abs(y - sy) > 1; // 在畫面外：貼在邊邊，指向那個方向
-    const bob = Math.sin(now / 160) * 3;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(off ? Math.atan2(sy - y, sx - x) - Math.PI / 2 : 0);
-    ctx.translate(0, bob - 3);
-    ctx.beginPath();
-    for (const [ax, ay] of [[-3, -14], [3, -14], [3, -5], [9, -5], [0, 6], [-9, -5], [-3, -5]]) ctx.lineTo(ax, ay);
-    ctx.closePath();
-    ctx.fillStyle = C.ball; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
-    ctx.fill(); ctx.stroke();
-    ctx.restore();
+    arrow(x, y, off ? Math.atan2(sy - y, sx - x) - Math.PI / 2 : 0, r ? C.radar : C.ball, now);
   }
-  if ([OW.banner, OW.title, OW.bubble].some(up)) return; // 上面有別的東西時先讓開
-  if (toast) {
+  if (covered) return;
+  if (tip) {
     box(8, 6, W - 16, 74);
-    text('新任務：' + questLabel(q), 22, 15, C.hpR);
-    TOAST.lines.forEach((l, i) => text(l, 22, 34 + i * 19, C.ink));
+    text(tip.title, 22, 15, tip.col);
+    tip.lines.forEach((l, i) => text(l, 22, 34 + i * 19, C.ink));
     return;
   }
-  const label = '任務 ' + questLabel(q);
-  ctx.fillStyle = 'rgba(32,32,40,0.8)';
+  const label = r ? `雷達 ${callName(G.radar)}・${!r.here ? (r.hops ? r.place : r.spot) : G.repel ? '噴霧還在，牠不敢出來' : '就在這附近！'}` : q && `任務 ${questLabel(q)}`;
+  if (!label) return;
+  ctx.fillStyle = r ? 'rgba(20,62,120,0.9)' : 'rgba(32,32,40,0.8)';
   ctx.beginPath(); ctx.roundRect(6, 6, textWidth(label) + 16, 24, 5); ctx.fill();
   text(label, 14, 9, '#f6f4ea');
 }
@@ -516,8 +518,9 @@ function drawQuest(now) {
 /** 接到新任務：上面跳出提示幾秒，不會擋住操作 */
 function newQuestToast() {
   const quest = currentQuest();
-  if (!quest || TOAST?.quest === quest) return;
-  TOAST = { quest, lines: wrap(quest.tip, W - 44).slice(0, 2), until: performance.now() + 6500 };
+  if (!quest || QUEST === quest) return;
+  QUEST = quest;
+  toast(`新任務：${questLabel(quest)}`, quest.tip, C.hpR);
   sfx('ping');
 }
 
@@ -534,7 +537,7 @@ async function checkQuest() {
 
 function drawWorldScene(now) {
   drawWorld(now);
-  if (!UI.text && !UI.menu && OW.fade === 0 && !OW.lift && !OW.helper) drawQuest(now);
+  if (!UI.text && !UI.menu && OW.fade === 0 && !OW.lift && !OW.helper) drawGuide(now);
   if (NOTICE) {
     box(8, 6, W - 16, 42);
     text(NOTICE, W / 2, 18, C.win, FONT, 'center');
@@ -548,7 +551,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -599,7 +602,8 @@ async function selectAnimal() {
     sfx('move');
   }
   newGame(ANIMAL_ORDER[SEL]);
-  TOAST = null;
+  QUEST = null;
+  TOASTS.length = 0;
   await intro();
   return world();
 }
@@ -785,26 +789,30 @@ async function pickNumber(label, len) {
 // ───────── 能力畫面：身體素質、經驗值、招式 ─────────
 let STATS = null;
 
-/** A 切換「能力」和「招式說明」兩頁，B 返回 */
+/** A 換頁：能力 → 招式說明 → 進化（家畜沒有這一頁），B 返回 */
 async function statsScreen(ind) {
-  STATS = { ind, moves: false };
+  const pages = ind.kind === 'human' ? 3 : 2;
+  STATS = { ind, page: 0, next: '招式說明' };
   scene = 'stats';
   clearText();
+  resetEvolve();
   while ((await waitKey(['A', 'B'])) === 'A') {
-    STATS.moves = !STATS.moves;
+    const page = (STATS.page + 1) % pages;
+    STATS = { ind, page, next: ['招式說明', '能不能進化', '看能力'][page + 1 < pages ? page : 2] };
     sfx('blip');
   }
   STATS = null;
 }
 
 function drawStats() {
-  const { ind, moves } = STATS;
+  const { ind, page, next } = STATS, moves = page === 1;
   const f = makeFighter(ind, 0, 0);
   const [hp, max] = hpOf(ind);
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   box(0, 0, W, H);
-  text(moves ? 'A 看能力　B 返回' : 'A 招式說明　B 返回', W - 18, 262, C.soft, FONT, 'right');
+  text(`A ${next}　B 返回`, W - 18, 262, C.soft, FONT, 'right');
+  if (page === 2) return drawEvolve(ind);
   if (moves && ind.stock?.length) text(`另外存了 ${ind.stock.length} 招`, 18, 262, C.soft);
   if (moves) {
     f.moves.forEach((m, i) => {
@@ -1148,58 +1156,59 @@ async function ranchMenu() {
       await say('養殖場裡還沒有人類。先去抓一些回來吧。');
       continue;
     }
-    if (i === 0) await synthMenu();
+    if (i === 0 && (await synthMenu())) return; // 用雷達去找材料：直接回到地圖
     if (i === 1) await shipMenu();
     if (i === 2) await herdScreen();
     if (i === 3) await teamScreen();
   }
 }
 
+/** 回傳 true 表示要去找材料了，關掉選單 */
 async function synthMenu() {
   for (;;) {
     scene = 'ranch';
     show('合成：讓主體吃掉材料，變得更強。');
     const i = await menu(['開始合成', '配方筆記', '怎麼合成？', '返回'], { x: 160, y: 56, w: 160, h: 130, rowH: 26 });
     clearText();
-    if (i < 0 || i === 3) return;
+    if (i < 0 || i === 3) return false;
     if (i === 0) await doSynth();
-    if (i === 1) await recipeBook();
+    if (i === 1) {
+      scene = 'recipes';
+      const r = await recipeScreen({ factory: true });
+      if (r?.synth) await doSynth(r.synth);
+      if (r?.find && (await hunt(r.find))) return true;
+    }
     if (i === 2) {
       await say('選 1 隻主體，再選 1～2 隻材料。材料會消失。');
       await say('同一種的材料強化 +2，同屬性 +1。兩隻材料肉質都不輸主體，肉質再升一級。');
       await say('材料的等級會變成主體的經驗值，還可以傳承一招給主體。');
-      await say('某些組合會進化成另一種人類，去「配方筆記」看提示。');
+      await say('某些組合會進化成另一種人類。缺誰、去哪裡抓，「配方筆記」都寫好了。');
     }
   }
 }
 
-async function recipeBook() {
-  scene = 'ranch';
-  const known = (r) => G.recipes.includes(r.id);
-  show(`已發現 ${G.recipes.length}／${RECIPES.length} 個配方。`);
-  let start = 0;
-  for (;;) {
-    const items = RECIPES.map((r) => (known(r) ? `${HUMANS[r.a].name}＋${HUMANS[r.b].name}＝${HUMANS[r.to].name}`
-      : `${HUMANS[r.a].name}＋？？？＝？？？`));
-    const i = await menu(items, LIST_BOX, { start });
-    if (i < 0) return clearText();
-    start = i;
-    await say(known(RECIPES[i]) ? `${HUMANS[RECIPES[i].to].name}的合成方法，已經記下來了。` : `提示：${RECIPES[i].hint}`);
-    show(`已發現 ${G.recipes.length}／${RECIPES.length} 個配方。`);
-  }
+/** 選主體時的說明：這隻能不能進化、還缺誰 */
+function evolveNote(h) {
+  const list = recipesOf(h.species), ready = list.find((x) => owned(x.partner));
+  if (ready) return [`★ 餵牠${HUMANS[ready.partner].name}就會進化！`, C.win];
+  if (!list.length) return ['餵同屬性的材料強化 +1，同一種 +2', C.soft];
+  const id = list[0].partner;
+  return [`還缺${callName(id)}，就能進化`, C.radar];
 }
 
-async function doSynth() {
+/** recipe：從配方筆記直接過來合成，主體和材料只列出這個配方用得到的 */
+async function doSynth(recipe = null) {
   scene = 'ranch';
   if (G.humans.length < 2) return say('養殖場裡至少要有 2 隻人類才能合成。');
-  const main = await pickHuman('主體：要強化哪一隻？（耳標會留下來）', G.humans, { note: () => ['餵同屬性的材料強化 +1，同一種 +2', C.soft] });
+  const star = (on, h) => `${on ? '★ ' : ''}${shortLabel(h)}`;
+  const main = await pickHuman(recipe ? '主體：哪一隻要進化？（耳標、等級留著）' : '主體：要強化哪一隻？（★ 可以進化）', recipe ? G.humans.filter((h) => recipesOf(h.species).some((x) => x.recipe === recipe)) : G.humans,
+    { label: (h) => star(recipesOf(h.species).some((x) => owned(x.partner)), h), note: evolveNote });
   if (!main) return;
   const mats = [];
   while (mats.length < MAX_MATERIALS) {
-    const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h));
+    const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h) && (!recipe || mats.length || recipeFor(main, [h]) === recipe));
     if (!pool.length) break;
-    // 能觸發配方的材料標星號
-    const label = (h) => `${recipeFor(main, [h]) ? '★ ' : ''}${shortLabel(h)}`;
+    const label = (h) => star(recipeFor(main, [h]), h); // 能觸發配方的材料標星號
     const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給牠？（★ 會進化）', pool, { label, main, note: (h) => feedNote(main, mats, h) });
     if (!m) break;
     mats.push(m);
@@ -1273,14 +1282,38 @@ async function shipMenu() {
   await say(`得到了 ${price} 元！謝謝惠顧。`);
 }
 
+/**
+ * 用雷達找一種人類。去得了就打開雷達（會飛天的話可以直接飛過去），回傳 true 表示關掉選單回到地圖；
+ * 還去不了就說明原因，回傳 false
+ */
+async function hunt(id) {
+  const spot = locate(id), name = callName(id);
+  if (spot.locked) { await say(`${name}在${spot.name}。\n${spot.locked}`); return false; }
+  let go = 1;
+  if (spot.hops && hasSkill('FLY') && isSeen(spot.map)) {
+    scene = 'world';
+    show(`${name}在${spot.name}。\n要怎麼去？`);
+    go = await menu(['飛過去', '走過去'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 });
+    clearText();
+    if (go < 0) return false;
+  }
+  G.radar = id;
+  save();
+  sfx('ping');
+  if (go === 0) await flyTo(spot.map);
+  TOASTS.length = 0; // 前面的提示先收掉，馬上看到這一個
+  toast(`雷達：${name}`, `在${spot.name}。跟著地上的腳印走。`);
+  return true;
+}
+
 async function worldMenu() {
   for (;;) {
     scene = 'world';
     clearText();
     const badges = Object.keys(G.flags).filter((k) => k.startsWith('BADGE:')).length;
     show(`錢包：${G.money} 元\n徽章：${badges} 個`, 150);
-    const items = ['任務', '地圖', '隊伍', '背包', '人類圖鑑', '屬性相剋', '連線對戰', '設定', '存檔', '回標題'];
-    const i = await menu(items, { x: 176, y: 0, w: 144, h: 284, rowH: 26 });
+    const items = ['任務', '地圖', '雷達', '隊伍', '背包', '人類圖鑑', '配方筆記', '屬性相剋', '連線對戰', '設定', '存檔', '回標題'];
+    const i = await menu(items, { x: 176, y: 0, w: 144, h: 288, rowH: 22 });
     clearText();
     if (i < 0) return null;
     const pickd = items[i];
@@ -1292,7 +1325,12 @@ async function worldMenu() {
     if (pickd === '地圖' && (await openMap())) return null;
     if (pickd === '隊伍') await teamScreen();
     if (pickd === '背包') await fieldBag();
-    if (pickd === '人類圖鑑') await speciesDex();
+    if (pickd === '雷達' || pickd === '配方筆記') {
+      scene = pickd === '雷達' ? 'radar' : 'recipes';
+      const id = pickd === '雷達' ? await radarScreen() : (await recipeScreen())?.find;
+      if (id && (await hunt(id))) return null;
+    }
+    if (pickd === '人類圖鑑' && (await speciesDex())) return null;
     if (pickd === '屬性相剋') { scene = 'help'; await elementHelp(); }
     if (pickd === '連線對戰') await pvpLobby();
     if (pickd === '設定' && (await settings()) === 'imported') { placeAt(G.pos); return null; }
@@ -1808,19 +1846,15 @@ function markCaught(ind) {
   if (GRADE_ORDER.indexOf(ind.gradeId) > GRADE_ORDER.indexOf(G.best[ind.species] ?? '')) G.best[ind.species] = ind.gradeId;
 }
 
-/** 還沒遇過的人類：只畫黑影 */
-function drawShadow(id, x, y, size) {
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(solid(id, '#4a4858'), x, y, size, size);
-}
+
 
 /** 圖鑑右半邊：人物大圖、屬性、最高肉質、哪裡抓得到 */
 function drawDexSide(id) {
   const h = HUMANS[id], seen = G.seen.includes(id), X = 200;
   ctx.fillStyle = seen ? C.grass : C.line;
   ctx.beginPath(); ctx.roundRect(X, 14, 170, 122, 6); ctx.fill();
-  if (seen) sprite(id, X + 29, 19, 4); else drawShadow(id, X + 29, 19, 112);
-  const w = seen ? chip(ELEMENT_NAMES[h.element], X, 142, ELEMENT_COL[h.element]) + 6 : 0;
+  if (seen) sprite(id, X + 29, 19, 4); else shadow(id, X + 29, 19, 112);
+  const w = chip(ELEMENT_NAMES[h.element], X, 142, ELEMENT_COL[h.element]) + 6;
   if (G.best[id]) {
     text(gradeOf(G.best[id]).name, X + w, 143, GRADE_COL[G.best[id]]);
     text(`×${G.humans.filter((k) => k.species === id).length}`, W - 16, 143, C.ink, FONT, 'right');
@@ -1828,27 +1862,30 @@ function drawDexSide(id) {
   const where = habitatsOf(id);
   if (isLocal(id)) text(`★限定 ${where[0].spot}`, X, 164, C.win);
   else text(`${where[0].place}${where.length > 1 ? `等${where.length}處` : ''}`, X, 164, C.soft);
+  text(seen ? 'A 看介紹　B 返回' : 'A 用雷達找　B 返回', TEXT_X, 242);
 }
 
+/** 回傳 true 表示打開了雷達，要回到地圖 */
 async function speciesDex() {
   const list = Object.entries(HUMANS).sort((a, b) => a[1].no - b[1].no);
   const caught = Object.keys(G.best).length;
   let start = 0;
   for (;;) {
     scene = 'world';
-    show(`遇過 ${G.seen.length} 種，抓過 ${caught} 種（共 ${list.length} 種）。\nA：看介紹　B：返回`);
+    show(`遇過 ${G.seen.length} 種，抓過 ${caught} 種（共 ${list.length} 種）。`);
     const items = list.map(([id, h]) => `No.${pad3(h.no)} ${G.seen.includes(id) ? h.name : '？？？'}`);
     const i = await menu(items, { ...LIST_BOX, extra: (idx) => drawDexSide(list[idx][0]) }, { start });
-    if (i < 0) return;
+    if (i < 0) return false;
     start = i;
     const [id] = list[i];
     if (!G.seen.includes(id)) {
-      await say('還沒遇過這種人類。去更多地方找找看吧。');
+      if (await hunt(id)) return true;
       continue;
     }
     CARD = { species: id, gradeId: G.best[id] ?? null, dex: true, owned: G.humans.filter((h) => h.species === id).length };
     scene = 'card';
-    await say(G.best[id] ? HUMANS[id].dex : '只有遠遠看過。抓到之後才知道牠的肉質。');
+    await say(G.best[id] ? HUMANS[id].dex : '只有遠遠看過。抓到之後才知道牠的肉質。', { wait: false });
+    if ((await menu(['返回', '用雷達找'], { x: 180, y: 0, w: 140, h: 86, rowH: 30 })) === 1 && (await hunt(id))) return true;
   }
 }
 
@@ -1930,7 +1967,7 @@ const ACTION_BOX = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 
 const power = () => teamPower(teamInds().map((x) => x.level));
 
 async function wildBattle(areaId, force = null) {
-  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, power());
+  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, power(), G.radar);
   const wild = createIndividual('human', w.species, w.level, w.gradeId);
   const st = createBattle({ mode: 'wild', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), [wild]] });
   startBattleView(st, 0);
@@ -1943,7 +1980,7 @@ async function wildBattle(areaId, force = null) {
   const e = active(st, 1);
   markSeen(e.species);
   const v = { animal: nameOf(G.animal), human: e.name };
-  B.news = HUMANS[e.species].news ?? null;
+  B.news = e.species === G.radar && !force ? ['★ 雷達要找的就是牠！'] : HUMANS[e.species].news ?? null;
   await say(fill(pick(HUMANS[e.species].lines.appear), v));
   const rivalLine = HUMANS[e.species].rival?.[G.animal.species];
   if (rivalLine) await say(rivalLine);
@@ -1988,6 +2025,7 @@ async function wildBattle(areaId, force = null) {
         const res = await capture(e, ITEMS[r.ball], { quick });
         if (res === 'caught') {
           const ind = createIndividual('human', e.species, e.level, e.gradeId, { no: G.nextNo++ });
+          const [ready] = completedBy(e.species); // 只差牠一個的配方
           G.humans.push(ind);
           markCaught(ind);
           music(null);
@@ -2000,6 +2038,10 @@ async function wildBattle(areaId, force = null) {
             // 抓到第一個人類：家畜自動退到隊伍最後面
             if (G.humans.length === 1 && teamInds().at(-1) === G.animal) await say(`${nameOf(G.animal)}退到隊伍最後面。\n從現在起，打架是人類的工作。`);
           } else await say(`隊伍滿了。${e.name}被拴進了養殖場。`);
+          // 回到地圖時的提示：雷達關掉了、可以去合成了
+          if (ready) toast('★ 合成的材料齊了！', `${HUMANS[ready.a].name}＋${HUMANS[ready.b].name}\n去合成工廠看看會變成誰。`, C.win);
+          else if (G.radar === e.species) toast(`抓到${e.name}了！`, '雷達先關掉。想找下一隻，再打開選單的「雷達」。');
+          if (G.radar === e.species) G.radar = null;
           scene = 'battle';
           return afterBattle(joined, expReward(e));
         }

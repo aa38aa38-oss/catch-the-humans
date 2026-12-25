@@ -54,12 +54,12 @@ const PLACES = {
 
 const SPOT_ELEMENT = { W: 'WATER', F: 'FIRE', E: 'EARTH', V: 'WIND', X: null, '~': 'WATER' };
 
-/** 地區代號（地圖_格子）→ { name, place, spot, tile, element, special, encounters } */
+/** 地區代號（地圖_格子）→ { map, name, place, spot, tile, element, special, encounters } */
 export const AREAS = {};
 for (const [id, { name, ...tiles }] of Object.entries(PLACES)) {
   for (const [tile, [spot, list]] of Object.entries(tiles)) {
     AREAS[`${id}_${tile}`] = {
-      name: `${name}・${spot}`, place: name, spot, tile, element: SPOT_ELEMENT[tile], special: tile === 'X',
+      map: id, name: `${name}・${spot}`, place: name, spot, tile, element: SPOT_ELEMENT[tile], special: tile === 'X',
       encounters: Object.entries(list).map(([species, weight]) => ({ species, weight })),
     };
   }

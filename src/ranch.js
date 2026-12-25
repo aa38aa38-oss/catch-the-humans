@@ -10,6 +10,7 @@ import { GRADES, HUMANS } from './data/index.js';
 import { RECIPES } from './data/recipes.js';
 import { learnedMoves, knownMoves, refillPp } from './individual.js';
 import { gainExp } from './battle.js';
+import { G } from './save.js';
 
 export const MAX_MATERIALS = 2;
 export const MAX_BOOST = 10;
@@ -32,6 +33,20 @@ export function recipeFor(main, materials) {
   return RECIPES.find((r) => materials.some((m) =>
     (main.species === r.a && m.species === r.b) || (main.species === r.b && m.species === r.a))) ?? null;
 }
+
+/** 養殖場裡有幾隻這種人類（隊伍裡的也算） */
+export const owned = (species) => G.humans.filter((h) => h.species === species).length;
+/** 配方湊得怎樣了：missing 還缺哪幾種、ready 材料齊了、found 已經合成過 */
+export function recipeState(recipe) {
+  const missing = [recipe.a, recipe.b].filter((id) => !owned(id));
+  return { recipe, missing, ready: !missing.length, found: G.recipes.includes(recipe.id) };
+}
+/** 這種人類用得到的配方：[{ recipe, partner 另一半是誰 }] */
+export const recipesOf = (species) => RECIPES.filter((r) => r.a === species || r.b === species)
+  .map((recipe) => ({ recipe, partner: recipe.a === species ? recipe.b : recipe.a }));
+/** 還沒合成過、現在只差這種人類的配方：抓到牠就能合成 */
+export const completedBy = (species) => recipesOf(species).map((x) => x.recipe)
+  .filter((r) => { const s = recipeState(r); return !s.found && s.missing.join() === species; });
 
 const gradeIndex = (id) => Math.max(0, GRADES.findIndex((g) => g.id === id));
 

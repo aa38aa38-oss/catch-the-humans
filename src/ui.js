@@ -17,7 +17,7 @@ export const C = {
   bg: '#f6f4ea', ink: '#2c2c3c', soft: '#8a8c98', box: '#fdfcf6', line: '#d8d4c4',
   grass: '#cfdca8', grassDk: '#a9bf82', ball: '#f0648c', ballHi: '#ffd2df',
   hpG: '#46b45c', hpY: '#e6b632', hpR: '#e04848', exp: '#4c88e0', night: '#22202c',
-  tight: '#f0648c', struggle: '#f08a2c', win: '#d09a10',
+  tight: '#f0648c', struggle: '#f08a2c', win: '#d09a10', good: '#3c7a3c', radar: '#2f7fdc',
 };
 export const ELEMENT_COL = { FIRE: '#e45a32', EARTH: '#a8743a', WIND: '#4ea468', WATER: '#4686d8' };
 export const GRADE_COL = { CHOICE: '#7a6a58', PRIME: '#3c70c8', A5: '#d09a10' };
@@ -454,6 +454,24 @@ export function sprite(id, x, y, scale = 4, { flip = false, smooth = false, whit
   if (flip) { ctx.translate(x + s, y); ctx.scale(-1, 1); x = 0; y = 0; }
   if (white < 1) ctx.drawImage(img, x, y, s, s);
   if (white > 0) { ctx.globalAlpha *= white; ctx.drawImage(solid(id, '#ffffff'), x, y, s, s); }
+  ctx.restore();
+}
+/** 還沒遇過的人類：只畫剪影 */
+export function shadow(id, x, y, size) {
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(solid(id, '#4a4858'), x, y, size, size);
+}
+/** 指路箭頭：尖端在 (x, y) 上方，angle 是轉多少（0 是朝下） */
+export function arrow(x, y, angle, col, now) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.translate(0, Math.sin(now / 160) * 3 - 3);
+  ctx.beginPath();
+  for (const [ax, ay] of [[-3, -14], [3, -14], [3, -5], [9, -5], [0, 6], [-9, -5], [-3, -5]]) ctx.lineTo(ax, ay);
+  ctx.closePath();
+  ctx.fillStyle = col; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+  ctx.fill(); ctx.stroke();
   ctx.restore();
 }
 /** 鐵鏈：從 (x0, y0) 垂到 (x1, y1)，正面的圓環和側面的鏈環一個接一個。s 是大小 */
