@@ -9,7 +9,7 @@ import { ANIMALS, HUMANS, MOVES, GRADES, AREAS, DATA_VERSION } from './data/inde
 import { ANIMAL_ORDER } from './data/animals.js';
 import { createIndividual, toWire, fromWire, defaultMoves, movesLearnedAt, learnableMoves } from './individual.js';
 import { MAPS, START, FIRST_RESPAWN } from './data/maps/index.js';
-import { synthesize, synthPlan, synthBlock, shipPrice, MAX_BOOST } from './ranch.js';
+import { synthesize, synthPlan, synthBlock, feedEffect, shipPrice, MAX_BOOST } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
 import { ITEMS, SHOP, STARTING_BAG } from './data/items.js';
 import { makeFighter } from './battle.js';
@@ -268,6 +268,11 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   // 同屬性 +1，不同屬性 +0
   assert.equal(synthPlan(human('ACE'), [human('CHEF')]).boost, 1);
   assert.equal(synthPlan(human('ACE'), [human('THING')]).boost, 0);
+  // 選材料時的說明要跟真的合成結果一樣
+  for (const [mats, m, kind, boost] of [[[], 'ACE', 'same', 2], [[], 'CHEF', 'element', 1], [[], 'THING', 'other', 0], [[], 'ASH', 'recipe', 1], [['CHEF'], 'ACE', 'same', 2]]) {
+    const e = feedEffect(human('ACE'), mats.map((x) => human(x)), human(m, 9));
+    assert.deepEqual([e.kind, e.boost, e.exp, e.block], [kind, boost, 36, null], `材料說明 ${m}`);
+  }
   // 配方：誰當主體都可以，招式換成新物種的
   for (const [a, b] of [['CHEF', 'ANGLER'], ['ANGLER', 'CHEF']]) {
     const m = human(a, 12);

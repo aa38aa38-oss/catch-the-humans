@@ -55,6 +55,14 @@ export function synthPlan(main, materials) {
   return { recipe, species, boost, gradeId: GRADES[grade].id, exp, fee, moves, inherit };
 }
 
+/** 選材料時的說明：這隻跟主體是什麼關係（recipe 會進化、same 同一種、element 同屬性、other 不同屬性），多餵牠強化多幾點、經驗多少 */
+export function feedEffect(main, mats, m) {
+  const before = mats.length ? synthPlan(main, mats).boost : main.boost ?? 0;
+  const kind = recipeFor(main, [m]) ? 'recipe' : m.species === main.species ? 'same'
+    : HUMANS[m.species].element === HUMANS[main.species].element ? 'element' : 'other';
+  return { kind, boost: synthPlan(main, [...mats, m]).boost - before, exp: m.level * 4, block: synthBlock(main, [...mats, m]) };
+}
+
 /** 真的合成：直接改 main。招式傳承另外由呼叫的人處理。回傳 plan 加上升到的等級 */
 export function synthesize(main, materials) {
   const why = synthBlock(main, materials);

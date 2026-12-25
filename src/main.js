@@ -25,7 +25,7 @@ import { hasSkill, learnSkills, markVisited, removeObject, resetRocks } from './
 import { SKILLS, LANTERN_WISH } from './data/skills.js';
 import { STAGES, LANDING, nodeOf } from './data/stages.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
-import { synthesize, synthPlan, synthBlock, recipeFor, shipPrice, MAX_MATERIALS } from './ranch.js';
+import { synthesize, synthPlan, synthBlock, recipeFor, feedEffect, shipPrice, MAX_MATERIALS } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
@@ -1086,12 +1086,42 @@ function drawSecret(now) {
 const LIST_BOX = { x: 0, y: 0, w: W, h: 192, rowH: 32, rows: 5 };
 const shortLabel = (h) => `${nameOf(h)} ${gradeOf(h.gradeId).name} Lv${h.level}`;
 
-/** 從養殖場的人類裡選一隻；沒有符合的就回傳 null */
-async function pickHuman(prompt, list, label = shortLabel) {
+const elementOf = (h) => HUMANS[h.species].element;
+
+/**
+ * 從養殖場的人類裡選一隻；沒有符合的就回傳 null。
+ * 每一列右邊標屬性，下面的文字框說明游標指到的那隻：屬性、剋誰、怕誰。
+ * main：正在合成的主體，右邊會標出牠的屬性；note(h)：再多一行說明 [文字, 顏色]
+ */
+async function pickHuman(prompt, list, { label = shortLabel, main, note } = {}) {
   if (!list.length) return null;
   show(prompt);
-  const i = await menu(list.map(label), LIST_BOX);
+  const i = await menu(list.map(label), {
+    ...LIST_BOX,
+    extra: (idx) => {
+      const { top, rows, rowH } = UI.menu, el = elementOf(list[idx]), y = 233;
+      list.slice(top, top + rows).forEach((h, k) => chip(ELEMENT_NAMES[elementOf(h)], 332, 14 + k * rowH, ELEMENT_COL[elementOf(h)]));
+      let x = TEXT_X + chip(`${ELEMENT_NAMES[el]}屬性`, TEXT_X, y, ELEMENT_COL[el]) + 10;
+      for (const [word, e] of [['剋', beats(el)], ['怕', fears(el)]]) {
+        text(word, x, y + 1);
+        x += 20 + chip(ELEMENT_NAMES[e], x + 20, y, ELEMENT_COL[e]) + 10;
+      }
+      if (main) {
+        text('主體', 296, y + 1, C.soft);
+        chip(ELEMENT_NAMES[elementOf(main)], 332, y, ELEMENT_COL[elementOf(main)]);
+      }
+      if (note) { const [s, col] = note(list[idx]); text(s, TEXT_X, 257, col); }
+    },
+  });
   return i < 0 ? null : list[i];
+}
+
+/** 材料的說明：餵牠會怎樣 */
+function feedNote(main, mats, h) {
+  const { kind, boost, exp, block } = feedEffect(main, mats, h);
+  if (block) return [block, C.hpR];
+  const who = { recipe: '★ 餵牠會進化', same: '跟主體同一種', element: '跟主體同屬性', other: '跟主體不同屬性' }[kind];
+  return [`${who}：${boost ? `強化 +${boost}　` : '只加'}經驗 +${exp}`, kind === 'recipe' ? C.win : boost ? '#3c7a3c' : C.soft];
 }
 
 function removeHumans(uids) {
@@ -1156,7 +1186,7 @@ async function recipeBook() {
 async function doSynth() {
   scene = 'ranch';
   if (G.humans.length < 2) return say('養殖場裡至少要有 2 隻人類才能合成。');
-  const main = await pickHuman('主體：要強化哪一隻？（耳標會留下來）', G.humans);
+  const main = await pickHuman('主體：要強化哪一隻？（耳標會留下來）', G.humans, { note: () => ['餵同屬性的材料強化 +1，同一種 +2', C.soft] });
   if (!main) return;
   const mats = [];
   while (mats.length < MAX_MATERIALS) {
@@ -1164,7 +1194,7 @@ async function doSynth() {
     if (!pool.length) break;
     // 能觸發配方的材料標星號
     const label = (h) => `${recipeFor(main, [h]) ? '★ ' : ''}${shortLabel(h)}`;
-    const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給牠？（★ 會進化）', pool, label);
+    const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給牠？（★ 會進化）', pool, { label, main, note: (h) => feedNote(main, mats, h) });
     if (!m) break;
     mats.push(m);
   }
@@ -1222,7 +1252,7 @@ async function doSynth() {
 }
 
 async function shipMenu() {
-  const h = await pickHuman('要出貨哪一隻？', G.humans, (x) => `${shortLabel(x)} ${shipPrice(x)}元`);
+  const h = await pickHuman('要出貨哪一隻？', G.humans, { label: (x) => `${shortLabel(x)} ${shipPrice(x)}元` });
   if (!h) return;
   const price = shipPrice(h);
   show(`${nameOf(h)}可以賣 ${price} 元。出貨之後就回不來了。`);
@@ -1401,11 +1431,9 @@ async function herdScreen() {
   }
   for (;;) {
     scene = 'ranch';
-    show('要看哪一隻？');
-    const items = G.humans.map((h) => `${pad3(h.no)} ${nameOf(h)}　${gradeOf(h.gradeId).name}`);
-    const j = await menu(items, { x: 0, y: 0, w: W, h: 192, rowH: 32, rows: 5 });
-    if (j < 0) return;
-    await showCard(G.humans[j]);
+    const h = await pickHuman('要看哪一隻？', G.humans, { label: (x) => `${pad3(x.no)} ${nameOf(x)}　${gradeOf(x.gradeId).name}` });
+    if (!h) return;
+    await showCard(h);
   }
 }
 
