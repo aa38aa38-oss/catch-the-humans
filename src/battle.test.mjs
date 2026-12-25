@@ -1,7 +1,9 @@
 // 執行：node src/battle.test.mjs
 import assert from 'node:assert/strict';
 import { createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, rollWild } from './battle.js';
-import { createCapture, press, update, quickChance } from './capture.js';
+import { createCapture, press, update, quickChance, BEAT, HIT_AT } from './capture.js';
+import { describeMove, moveStats } from './move-text.js';
+import { habitatsOf, isLocal } from './data/areas.js';
 import { ANIMALS, HUMANS, MOVES, GRADES, AREAS, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { createIndividual, toWire, fromWire, defaultMoves, movesLearnedAt, learnableMoves } from './individual.js';
@@ -34,6 +36,19 @@ for (const sp of [...Object.values(ANIMALS), ...Object.values(HUMANS)]) {
 }
 for (const a of Object.values(ANIMALS)) for (const m of a.moves) assert.ok(MOVES[m], `${a.name} 的技能 ${m} 不存在`);
 for (const [id, area] of Object.entries(AREAS)) for (const e of area.encounters) assert.ok(HUMANS[e.species], `地區 ${id} 的 ${e.species} 不存在`);
+// ── 地形遇敵：水邊只有水屬性…；每張有遇敵區的地圖都有特殊地點和限定人類 ──
+for (const [id, a] of Object.entries(AREAS)) for (const e of a.encounters) assert.ok(!a.element || HUMANS[e.species].element === a.element, `${id} 的 ${e.species} 屬性不對`);
+for (const id of Object.keys(HUMANS)) assert.ok(habitatsOf(id).length, `${id} 哪裡都抓不到`);
+for (const [id, m] of Object.entries(MAPS)) {
+  if (!m.encounters) continue;
+  assert.ok(AREAS[m.encounters.X].encounters.filter((e) => isLocal(e.species)).length >= 2, `地圖 ${id} 沒有地區限定的人類`);
+  for (const t of 'WFEVX5') assert.ok(m.rows.some((r) => r.includes(t)) && m.look[t], `地圖 ${id} 缺少地形 ${t}`);
+}
+// ── 招式說明：每一招都講得出來，而且兩行放得下 ──
+for (const id of Object.keys(MOVES)) {
+  const d = describeMove(id);
+  assert.ok(d.length > 3 && d.length <= 24 && !/undefined|NaN/.test(d + moveStats(id)), `招式 ${id} 的說明有問題：${d}`);
+}
 // ── 地圖完整性 ──
 // 訓練家打贏就會讓開，所以不算擋路；一般 NPC 會擋路
 const walkable = (m, x, y) => TILES[m.rows[y]?.[x]] && !TILES[m.rows[y][x]].solid && !m.npcs?.some((n) => !n.trainer && n.x === x && n.y === y);
@@ -299,18 +314,19 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   ace.learnset = saved;
 }
 
-// ── 收服：每秒按 7 下 A，看不同血量的成功率 ──
+// ── 收服：看準圈圈按 A（時間差 0.1 秒左右），看不同血量的成功率和要按幾下 ──
+const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+let taps = 0, wins = 0;
 const rateAt = (hpRatio, asleep = false) => {
   let ok = 0;
   for (let i = 0; i < 500; i++) {
     const c = createCapture({ hpRatio, asleep, strength: 1, gradeStruggle: 1 });
-    let t = 0;
+    let beat = 0, n = 0, aim = HIT_AT + gauss() * 0.1;
     while (!c.result) {
       update(c, 1 / 60);
-      t += 1 / 60;
-      if (Math.floor(t * 7) !== Math.floor((t - 1 / 60) * 7)) press(c);
+      if (c.t >= aim) { if (press(c)) n++; beat++; aim = beat * BEAT + HIT_AT + gauss() * 0.1; }
     }
-    if (c.result === 'caught') ok++;
+    if (c.result === 'caught') { ok++; taps += n; wins++; }
   }
   return ok / 500;
 };
@@ -318,7 +334,14 @@ const table = [1, 0.6, 0.4, 0.25, 0.1].map((r) => [r, rateAt(r), rateAt(r, true)
 for (const [r, a, s] of table) console.log(`血量 ${r * 100}%：收服率 ${(a * 100).toFixed(0)}%（睡著 ${(s * 100).toFixed(0)}%）`);
 assert.ok(table[0][1] < 0.05, '滿血幾乎抓不到');
 assert.ok(table[4][1] > 0.9, '剩 10% 血幾乎一定抓到');
-// 快速收服的機率要跟手動連打差不多
+assert.ok(taps / wins < 5, `抓一隻平均要按 ${(taps / wins).toFixed(1)} 下，太多了`);
+console.log(`抓一隻平均按 ${(taps / wins).toFixed(1)} 下`);
+{ // 一拍只算第一下：亂按不會比較快
+  const c = createCapture({ hpRatio: 0.1 });
+  assert.ok(press(c)); assert.equal(press(c), null, '同一拍按兩次只能算一次');
+}
+// 快速收服的機率要跟自己按差不多
+for (const [r, a] of table) assert.ok(Math.abs(quickChance({ hpRatio: r }) - a) < 0.2, `快速收服在血量 ${r * 100}% 的機率跟自己按差太多`);
 assert.equal(quickChance({ hpRatio: 1 }), 0, '快速收服：滿血抓不到');
 assert.equal(quickChance({ hpRatio: 0.1 }), 1, '快速收服：剩 10% 一定抓到');
 assert.ok(quickChance({ hpRatio: 0.3, ball: 0.7 }) > quickChance({ hpRatio: 0.3 }), '黏膠球比較好抓');

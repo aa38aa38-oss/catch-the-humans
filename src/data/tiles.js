@@ -38,4 +38,10 @@ export const TILES = {
   i: { name: '碎石地' }, I: { name: '長草叢' }, t: { name: '岩壁', solid: true }, R: { name: '大岩石', solid: true },
   u: { name: '樓頂地磚' }, U: { name: '雲霧' }, l: { name: '玻璃帷幕', solid: true }, L: { name: '冷氣主機', solid: true },
   s: { name: '座椅', solid: true },
+  // 遇敵區（跟寶可夢一樣，走在哪種地形上就遇到哪種屬性）。每張地圖的樣子由地圖資料的 look 決定
+  W: { name: '水邊' }, F: { name: '火邊' }, E: { name: '土堆' }, V: { name: '風口' }, X: { name: '特殊地點' },
+  // 遇敵區旁邊的擺設
+  O: { name: '噴水池', solid: true }, P: { name: '破水管', solid: true }, Q: { name: '火桶', solid: true }, d: { name: '爐灶', solid: true },
+  N: { name: '石頭堆', solid: true }, m: { name: '水泥袋', solid: true }, C: { name: '大風扇', solid: true }, 4: { name: '風車', solid: true },
+  5: { name: '特殊地點的地標（2×2 格）', solid: true },
 };

@@ -2,14 +2,18 @@
 // 只負責「走」，遇到事情（遇敵、對話、開選單）就回傳一個事件給 main.js 處理。
 import { MAPS } from './data/maps/index.js';
 import { TILES } from './data/tiles.js';
+import { AREAS } from './data/areas.js';
+import { ELEMENT_NAMES, fears } from './elements.js';
+import { isHabitat, drawHabitat, drawFeet } from './habitat.js';
 import { drawAtlasTile, drawRegionTile, roomArt } from './scenes.js';
 import { G, save } from './save.js';
-import { W, H, ctx, C, FONT, text, box, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
+import { W, H, ctx, C, ELEMENT_COL, FONT, text, box, chip, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
 import { hasArt, SIZE } from './sprites.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
 const STEP_MS = 170;
 export const ENCOUNTER_RATE = 0.08; // 在遇敵區每走一步遇到人類的機率
+const SPECIAL_RATE = 0.12; // 特殊地點比較小，機率高一點
 const DIR = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] };
 
 /** 畫面狀態：px/py 是走路動畫中的像素位置 */
@@ -181,7 +185,10 @@ export function drawWorld(now) {
         const t = m.rows[ty]?.[tx];
         if (!t) continue;
         const sx = tx * TILE - camX, sy = ty * TILE - camY;
-        if (!drawArtTile(t, sx, sy, tx, ty)) drawTile(t, sx, sy, now, tx, ty);
+        const zone = isHabitat(t);
+        const g = zone ? m.base?.[t] ?? m.base?.[''] ?? '.' : t; // 遇敵區的圓角下面會露出地板
+        if (!drawArtTile(g, sx, sy, tx, ty)) drawTile(g, sx, sy, now, tx, ty);
+        if (zone) drawHabitat(ctx, m, t, sx, sy, tx, ty, now);
       }
   }
   if (m.stalls) drawStalls(m.stalls, -Math.round(camX), -Math.round(camY), now);
@@ -206,11 +213,17 @@ export function drawWorld(now) {
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(OW.px - camX + 16, OW.py - camY + 29, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
   drawWalker(G.animal.species, OW.px - camX, OW.py - camY + bob, G.pos.dir, moving, beat);
-  // 遇敵區提示
+  drawFeet(ctx, m, tileAt(m, Math.round(OW.px / TILE), Math.round(OW.py / TILE)), OW.px - camX, OW.py - camY, now, moving);
+  // 走進遇敵區的提示：這裡有哪種屬性、派誰去打最有利
   if (OW.banner && now < OW.banner.until) {
+    const { spot, element, special } = AREAS[OW.banner.area];
     box(8, 6, W - 16, 52);
-    text('⚠ ' + OW.banner.title, 22, 16, C.hpR);
-    text(OW.banner.text, 22, 34, C.ink);
+    text(special ? `★ ${spot}` : spot, 22, 14, special ? C.win : C.ink);
+    if (special) text('有別的地方抓不到的人類！', 22, 34, C.ink);
+    else {
+      chip(ELEMENT_NAMES[element], W - 54, 14, ELEMENT_COL[element]);
+      text(`會遇到${ELEMENT_NAMES[element]}屬性人類，派${ELEMENT_NAMES[fears(element)]}屬性最有利`, 22, 34, C.soft);
+    }
   }
   if (OW.fade > 0) {
     ctx.fillStyle = `rgba(0,0,0,${OW.fade})`;
@@ -249,9 +262,21 @@ function drawStalls(stalls, ox, oy, now) {
   });
 }
 
-function showZoneBanner(m) {
-  OW.banner = { title: m.zoneName ?? '遇敵區', text: '這一區會遇到野生人類！', until: performance.now() + 2600 };
+function showZoneBanner(area) {
+  OW.banner = { area, until: performance.now() + 2600 };
   sfx('ping');
+}
+
+/** 地圖改版後，舊存檔可能站在現在是牆壁的地方：移到最近能站的格子 */
+function unstuck() {
+  const m = currentMap(), { x, y } = G.pos;
+  if (passable(m, x, y)) return;
+  let best = null;
+  m.rows.forEach((row, ty) => [...row].forEach((_, tx) => {
+    const d = Math.abs(tx - x) + Math.abs(ty - y);
+    if (passable(m, tx, ty) && (!best || d < best.d)) best = { d, x: tx, y: ty };
+  }));
+  if (best) { G.pos.x = best.x; G.pos.y = best.y; }
 }
 
 async function warpTo(w) {
@@ -290,6 +315,7 @@ function facing(m) {
  *   { type: 'notice', text }      提示訊息（例如驅人噴霧用完）
  */
 export async function explore() {
+  unstuck();
   syncPixels();
   clearTap(); // 選單裡按的方向鍵不要變成走路
   const keys = [];
@@ -336,8 +362,8 @@ export async function explore() {
         if (G.repel === 0) return { type: 'notice', text: '驅人噴霧的效果消失了。人類的味道又回來了。' };
       }
       const area = zoneArea(m, nx, ny);
-      if (area && !wasZone) showZoneBanner(m);
-      if (area && G.repel === 0 && !globalThis.__cthNoEncounter && Math.random() < ENCOUNTER_RATE) { // __cthNoEncounter：自動測試用
+      if (area && area !== wasZone) showZoneBanner(area);
+      if (area && G.repel === 0 && !globalThis.__cthNoEncounter && Math.random() < (AREAS[area].special ? SPECIAL_RATE : ENCOUNTER_RATE)) { // __cthNoEncounter：自動測試用
         OW.banner = null;
         return { type: 'encounter', area };
       }

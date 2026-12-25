@@ -70,7 +70,7 @@
   }, opt);
 
   document.addEventListener('touchend', function (e) {
-    var t = e.changedTouches[0], now = Date.now();
+    var t = e.changedTouches[0], now = e.timeStamp || Date.now(); // 用手指真正按的時間；網頁卡住時 Date.now() 會慢半拍，第二下就漏擋
     var again = last && now - last.at < 500 && Math.hypot(t.clientX - last.x, t.clientY - last.y) < 60;
     last = { at: now, x: t.clientX, y: t.clientY };
     if (isHold(e.target)) return stop(e);

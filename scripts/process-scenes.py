@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """把 Gemini 畫的場景原圖轉成遊戲用的圖。
-用法：python3 scripts/process-scenes.py
+用法：python3 scripts/process-scenes.py [bg tiles rooms habitats full]（不寫就全部重做）
 - art/source/bg/地圖代號.png → art/bg/地圖代號.png（戰鬥背景 384×192）
 - art/source/rooms/地圖代號.png（16:9，一格 84 像素）→ art/rooms/地圖代號.png（整張地圖一張圖，一格 32 像素）
   有 代號_FRONT.png（同一張圖多畫了前景，例如鐵欄杆）的話，比對兩張圖，把前景單獨取出來蓋在人物前面
+- art/source/tiles/habitats.png、specials.png（各 4×4）→ art/tiles/habitats.png：遇敵區的地面和擺設，一塊 64×64，順序見 src/scenes.js 的 HABITAT
+- art/source/full/代號.png（4:3）→ art/bg/代號.png（整個畫面 384×288，例如合成機）
 - art/source/tiles/taipei.png（4×4 白邊分隔的圖塊表）→ art/tiles/atlas.png（一排 32×32 圖塊，順序見 src/scenes.js）
 """
-import glob, os
+import glob, os, sys
 from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(__file__), '..')
@@ -93,6 +95,29 @@ def region_tiles(path):
     out.quantize(128, method=Image.MEDIANCUT).save(os.path.join(ROOT, 'art/tiles/regions.png'), optimize=True)
     print('regions.png：16 個圖塊')
 
+GROUND = [(0, 0), (0, 1), (1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (3, 1)]          # habitats：每排前兩格是地面
+GROUND_SP = [(0, 0), (0, 2), (1, 0), (1, 2), (2, 0), (2, 2), (3, 0), (3, 2), (3, 3)]  # specials：每排第 1、3 格是地面，最後多一格溪流
+
+def habitats(paths, S=64):
+    """遇敵區的圖塊：兩張 4×4 併成一張 8×4。地面一塊給 2×2 格用，所以留大一點"""
+    out = Image.new('RGB', (S * 8, S * 4))
+    for k, (path, ground) in enumerate(zip(paths, (GROUND, GROUND_SP))):
+        im = Image.open(path).convert('RGB'); xs, ys = segments(im, 0), segments(im, 1)
+        for r, (y0, y1) in enumerate(ys):
+            for c, (x0, x1) in enumerate(xs):
+                t = im.crop((x0 + 5, y0 + 5, x1 - 5, y1 - 5)).resize((S, S), Image.LANCZOS)
+                if (r, c) in ground:                             # 地面：對比低一點、亮一點，角色站上去才清楚
+                    t = ImageEnhance.Contrast(t).enhance(0.82); lum = sum(t.convert('L').getdata()) / S / S
+                    t = ImageEnhance.Brightness(t).enhance(1.05 if lum > 95 else min(1.5, 100 / lum))
+                out.paste(t, ((k * 4 + c) * S, r * S))
+    out.quantize(200, method=Image.MEDIANCUT).save(os.path.join(ROOT, 'art/tiles/habitats.png'), optimize=True)
+    print('habitats.png：32 個圖塊')
+
+def full(path):
+    """整個畫面大小的場景（4:3）"""
+    im = Image.open(path).convert('RGB').resize((384, 288), Image.LANCZOS).quantize(160, method=Image.MEDIANCUT)
+    im.save(os.path.join(ROOT, 'art/bg', os.path.basename(path)), optimize=True); print(os.path.basename(path), '→ 384×288')
+
 FRONT_BAND = {'RANCH': (238, 322)}   # 前景（柵欄）在原圖的上下範圍，範圍外的差異不要
 FRONT_KEEP = {'RANCH': [(220 + 231 * i, 276, 240 + 231 * i, 296) for i in range(4)]}   # 不是灰色、但也要留的前景：黃銅鎖頭
 CLOSEUP = {'RANCH': ('RANCH_PEN', (526, 0, 1190, 332))}   # 從同一張原圖裁一塊放大，當選單背景（384×192）
@@ -140,9 +165,16 @@ def room(path):
         print(out, '→ 房間', size)
 
 for d in ('art/bg', 'art/tiles', 'art/rooms'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
-for f in sorted(glob.glob(os.path.join(ROOT, 'art/source/bg/*.png'))): background(f)
-tiles(os.path.join(ROOT, 'art/source/tiles/taipei.png'))
-if os.path.exists(os.path.join(ROOT, 'art/source/tiles/regions.png')):
-    region_tiles(os.path.join(ROOT, 'art/source/tiles/regions.png'))
-for f in sorted(glob.glob(os.path.join(ROOT, 'art/source/rooms/*.png'))):
-    if not f.endswith('_FRONT.png'): room(f)
+SRC = os.path.join(ROOT, 'art/source')
+want = sys.argv[1:] or ['bg', 'tiles', 'rooms', 'habitats', 'full']
+if 'bg' in want:
+    for f in sorted(glob.glob(os.path.join(SRC, 'bg/*.png'))): background(f)
+if 'tiles' in want:
+    tiles(os.path.join(SRC, 'tiles/taipei.png'))
+    region_tiles(os.path.join(SRC, 'tiles/regions.png'))
+if 'habitats' in want: habitats([os.path.join(SRC, 'tiles', n + '.png') for n in ('habitats', 'specials')])
+if 'full' in want:
+    for f in sorted(glob.glob(os.path.join(SRC, 'full/*.png'))): full(f)
+if 'rooms' in want:
+    for f in sorted(glob.glob(os.path.join(SRC, 'rooms/*.png'))):
+        if not f.endswith('_FRONT.png'): room(f)

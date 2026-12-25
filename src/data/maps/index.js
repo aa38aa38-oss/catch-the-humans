@@ -1,8 +1,8 @@
 // 地圖資料。一張地圖一個物件，之後新地圖放在同一個資料夾，再加到下面的 MAPS。
 //
 // rows：地圖格子，每個字元是一格（意思見 src/tiles.js 的 TILES）
-// encounters：哪一種格子會遇敵，以及對應的地區（src/data/areas.js）
-// zoneName：走進遇敵區時跳出的提示
+// encounters：哪一種格子會遇敵（W 水邊、F 火邊、E 土堆、V 風口、X 特殊地點），對應的地區在 src/data/areas.js
+// look：這五種格子在這張地圖上用哪一張圖（圖的名字見 src/scenes.js 的 HABITAT）；base：遇敵區邊緣露出來的地面
 // warps：踩到 (x, y) 就傳送到另一張地圖的 (tx, ty)
 // npcs：站在地圖上的人，A 鍵對話。{animal} 會換成主角的名字；有 trainer 的是訓練家（見 train.js）
 // shop: true 的看板是商店

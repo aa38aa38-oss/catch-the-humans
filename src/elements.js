@@ -25,6 +25,10 @@ export const SUPER_EFFECTIVE = 2.0;
 export const NOT_EFFECTIVE = 0.5;
 export const NEUTRAL = 1.0;
 
+/** 這個屬性剋誰、怕誰（無屬性回傳 null） */
+export const beats = (el) => BEATS[el] ?? null;
+export const fears = (el) => Object.keys(BEATS).find((k) => BEATS[k] === el) ?? null;
+
 /** 攻擊屬性打防守屬性時的傷害倍率 */
 export function getMultiplier(attack, defense) {
   // 無屬性（null，例如家畜）打人或被打都是 1.0x

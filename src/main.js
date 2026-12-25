@@ -4,12 +4,13 @@ import {
   createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expReward, expToNext, calcStats, LEVEL_CAP,
   fill, pick, tag, rollWild, hasPp, STRUGGLE, makeFighter,
 } from './battle.js';
-import { createCapture, press, update, quickChance, QUICK_AFTER } from './capture.js';
+import { createCapture, press, update, ring, quickChance, QUICK_AFTER } from './capture.js';
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
 import { TEXT, INTRO } from './data/text.js';
-import { ELEMENT_NAMES } from './elements.js';
+import { ELEMENT_NAMES, beats, fears, getMultiplier } from './elements.js';
+import { drawMoveInfo, drawMark, elementHelp, drawHelp } from './help.js';
 import { createIndividual, nameOf, movesLearnedAt, MOVE_SLOTS } from './individual.js';
 import { canConnect, openRoom } from './net.js';
 import { myPresence, checkOpponent, setupBattle, encodeAct, mustChoose, stepActions } from './pvp.js';
@@ -26,8 +27,10 @@ import { openShop, drawShop } from './shop.js';
 import { MAPS } from './data/maps/index.js';
 import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { itemCount, addItem } from './save.js';
-import { SIZE, loadArt, ART, hasArt } from './sprites.js';
+import { getSprite, SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg, roomArt } from './scenes.js';
+import { drawFloor } from './habitat.js';
+import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, say, show, clearText, menu, box, text, chip, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
@@ -35,6 +38,8 @@ import {
 } from './ui.js';
 
 const pad3 = (n) => String(n).padStart(3, '0');
+/** 「剋土 怕水」 */
+const matchup = (el) => `剋${ELEMENT_NAMES[beats(el)]} 怕${ELEMENT_NAMES[fears(el)]}`;
 
 // ───────── 場景狀態 ─────────
 let scene = 'boot';
@@ -100,6 +105,14 @@ function drawInfo(s, now) {
     }
     statusChip(150, 42);
     hpBar(22, 66, 148, v.hp, f.stats.hp);
+    if (f.element) {
+      // 弱點：掛在資訊框右邊
+      ctx.fillStyle = 'rgba(32,32,40,0.85)';
+      ctx.beginPath(); ctx.roundRect(188, 56, 72, 25, 5); ctx.fill();
+      text('弱點', 194, 61, '#f6f4ea');
+      const weak = fears(f.element);
+      chip(ELEMENT_NAMES[weak], 230, 60, ELEMENT_COL[weak]);
+    }
   } else {
     box(210, 108, 168, 82);
     text(f.name, 224, 120);
@@ -119,6 +132,29 @@ function drawInfo(s, now) {
   }
 }
 
+const JUDGE = { perfect: ['完美！', '#ffe14a'], good: ['不錯！', '#b8f08a'], early: ['太早了', '#ffffff'], late: ['太晚了', '#ffffff'] };
+
+/** 收服的節奏圈：從外面縮到球上，碰到球的時候按 A */
+function drawRing(cap, k) {
+  const { gap, near, used } = ring(cap);
+  if (!used && gap > -0.32) {
+    ctx.beginPath(); ctx.arc(k.x, k.y, Math.max(4, k.r + 2 + gap * 52), 0, Math.PI * 2);
+    ctx.globalAlpha = Math.min(1, (1 - gap) * 4, (gap + 0.32) * 5);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = near ? 11 : 8; ctx.stroke();
+    ctx.strokeStyle = near ? '#ffe14a' : '#ffffff'; ctx.lineWidth = near ? 7 : 4; ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  const age = cap.judge ? cap.t - cap.judge.t : 9;
+  if (age < 0.6) {
+    const [label, col] = JUDGE[cap.judge.kind];
+    const y = 20 - Math.min(1, age * 8) * 8;
+    ctx.font = FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = C.ink; ctx.strokeText(label, k.x - 78, y + 26);
+    ctx.textAlign = 'left';
+    text(label, k.x - 78, y + 26, col, FONT, 'center');
+  }
+}
+
 function drawBattle(now) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
@@ -126,8 +162,9 @@ function drawBattle(now) {
   const bg = battleBg(G.pos.map);
   if (bg) {
     ctx.drawImage(bg, 0, 0);
-    // 兩邊腳下的站台：陰影加亮邊，讓角色站得住
+    // 兩邊腳下的站台：野外是剛剛踩的那種地面；其他時候是陰影加亮邊，讓角色站得住
     for (const [x, y, rx] of [[316, 110, 62], [72, 186, 70]]) {
+      if (B.ground) { drawFloor(ctx, B.ground, x, y, rx, 14); continue; }
       ctx.fillStyle = 'rgba(24,20,32,0.28)';
       ctx.beginPath(); ctx.ellipse(x, y, rx, 12, 0, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.stroke();
@@ -161,6 +198,7 @@ function drawBattle(now) {
       const wobble = capping ? Math.sin(now / 35) * 3 * B.cap.wave * (0.4 + B.cap.struggle) : 0;
       const squash = capping ? 0.07 * Math.sin(now / 45) * B.cap.wave + 0.06 * (B.squeeze ?? 0) : k.squash ?? 0;
       ball(k.x + (k.mode === 'wrap' ? wobble : 0), k.y, k.r, { alpha: k.mode === 'wrap' ? 0.42 : 1, squash });
+      if (capping) drawRing(B.cap, k);
     }
   }
   for (const s of fx.stars) {
@@ -187,7 +225,7 @@ function drawBattle(now) {
   if (B.news) drawNews(B.news);
   box(0, 192, W, 96);
   if (B.cap) {
-    text('連打 A！把球收緊！', TEXT_X, 206);
+    text('圈圈縮到球上的時候，按一下 A！', TEXT_X, 206);
     const bar = (label, y, v, col) => {
       text(label, TEXT_X, y);
       ctx.fillStyle = C.ink;
@@ -351,8 +389,8 @@ function drawLobby(now) {
   ctx.fillStyle = C.night;
   ctx.fillRect(0, 0, W, H);
   text('連線對戰', 18, 12, '#f6f4ea');
-  if (L0) text(L0.mode === 'fair' ? 'Lv.50 公平賽' : 'Lv.50 無差別賽', W - 18, 12, C.soft, FONT, 'right');
   const L0 = LOBBY;
+  if (L0) text(L0.mode === 'fair' ? 'Lv.50 公平賽' : 'Lv.50 無差別賽', W - 18, 12, C.soft, FONT, 'right');
   if (L0) {
     text('房號', W / 2, 40, C.soft, FONT, 'center');
     L0.digits.forEach((d, i) => {
@@ -445,7 +483,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
+  const draw = { help: drawHelp, stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -592,27 +630,44 @@ async function pickNumber(label, len) {
 // ───────── 能力畫面：身體素質、經驗值、招式 ─────────
 let STATS = null;
 
+/** A 切換「能力」和「招式說明」兩頁，B 返回 */
 async function statsScreen(ind) {
-  STATS = ind;
+  STATS = { ind, moves: false };
   scene = 'stats';
   clearText();
-  await waitKey(['A', 'B']);
+  while ((await waitKey(['A', 'B'])) === 'A') {
+    STATS.moves = !STATS.moves;
+    sfx('blip');
+  }
   STATS = null;
 }
 
 function drawStats() {
-  const ind = STATS;
+  const { ind, moves } = STATS;
   const f = makeFighter(ind, 0, 0);
   const [hp, max] = hpOf(ind);
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   box(0, 0, W, H);
+  text(moves ? 'A 看能力　B 返回' : 'A 招式說明　B 返回', W - 18, 262, C.soft, FONT, 'right');
+  if (moves) {
+    f.moves.forEach((m, i) => {
+      const y = 14 + i * 61;
+      text(MOVES[m].name, 18, y + 1);
+      drawMoveInfo(m, 136, y, W - 154, { pp: f.pp[i] });
+      if (i) { ctx.fillStyle = C.line; ctx.fillRect(18, y - 6, W - 36, 1); }
+    });
+    return;
+  }
   ctx.fillStyle = C.grass;
   ctx.beginPath(); ctx.roundRect(14, 14, 120, 120, 6); ctx.fill();
   sprite(ind.species, 18, 18, 4);
   text(f.name, 14, 142);
   text(`Lv.${ind.level}`, 14, 166);
-  if (f.element) chip(ELEMENT_NAMES[f.element], 76, 167, ELEMENT_COL[f.element]);
+  if (f.element) {
+    chip(ELEMENT_NAMES[f.element], 76, 167, ELEMENT_COL[f.element]);
+    text(matchup(f.element), 64, 190, C.soft);
+  }
   if (ind.kind === 'human') { const g = gradeOf(ind.gradeId); text(g.name, 14, 190, GRADE_COL[g.id]); }
   // 經驗值
   const need = expToNext(ind.level);
@@ -636,7 +691,6 @@ function drawStats() {
     text(mv.name, 150, 162 + i * 24);
     text(`PP ${f.pp[i]}/${mv.pp}`, W - 18, 162 + i * 24, C.soft, FONT, 'right');
   });
-  text('A / B 返回', W - 18, 262, C.soft, FONT, 'right');
 }
 
 // ───────── 暗門・測試室（看美術、隨意組隊伍、跟任何人類對戰）─────────
@@ -961,7 +1015,16 @@ async function doSynth() {
   const inherit = res.inherit.filter((id) => !main.moves.includes(id));
   if (inherit.length) {
     show('要傳承材料的哪一招？（B：不用）');
-    const i = await menu(inherit.map((id) => MOVES[id].name), LIST_BOX);
+    const i = await menu(inherit.map((id) => MOVES[id].name), {
+      ...LIST_BOX,
+      extra: (idx) => {
+        const X = 160, w = W - X - 24;
+        text(MOVES[inherit[idx]].name, X, 16, '#3c7a3c');
+        drawMoveInfo(inherit[idx], X, 38, w);
+        text(`${nameOf(main)}現在會的招式：`, X, 112, C.soft);
+        main.moves.forEach((m, k) => text(MOVES[m].name, X + (k % 2) * 102, 132 + Math.floor(k / 2) * 20, C.soft));
+      },
+    });
     clearText();
     if (i >= 0) await learnMove(main, nameOf(main), inherit[i]);
   }
@@ -989,8 +1052,8 @@ async function worldMenu() {
     clearText();
     const badges = Object.keys(G.flags).filter((k) => k.startsWith('BADGE:')).length;
     show(`錢包：${G.money} 元\n徽章：${badges} 個`, 150);
-    const items = ['任務', '隊伍', '背包', '人類圖鑑', '連線對戰', '設定', '存檔', '回標題'];
-    const i = await menu(items, { x: 176, y: 0, w: 144, h: 264, rowH: 30 });
+    const items = ['任務', '隊伍', '背包', '人類圖鑑', '屬性相剋', '連線對戰', '設定', '存檔', '回標題'];
+    const i = await menu(items, { x: 176, y: 0, w: 144, h: 272, rowH: 28 });
     clearText();
     if (i < 0) return null;
     const pickd = items[i];
@@ -1002,6 +1065,7 @@ async function worldMenu() {
     if (pickd === '隊伍') await teamScreen();
     if (pickd === '背包') await fieldBag();
     if (pickd === '人類圖鑑') await speciesDex();
+    if (pickd === '屬性相剋') { scene = 'help'; await elementHelp(); }
     if (pickd === '連線對戰') await pvpLobby();
     if (pickd === '設定' && (await settings()) === 'imported') { placeAt(G.pos); return null; }
     if (pickd === '存檔') {
@@ -1176,17 +1240,16 @@ async function chooseMove() {
     return { type: 'move', index: STRUGGLE };
   }
   let start = 0;
+  const foe = active(B.st, 1 - B.me);
   for (;;) {
     clearText();
-    // 招式 2×2 排在文字框；上方小框顯示目前游標那招的屬性、威力、PP
+    // 招式 2×2 排在文字框；上方小框說明游標那一招有什麼用、打眼前的對手有沒有效
     const i = await menu(f.moves.map((m) => MOVES[m].name), {
-      x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 150,
+      x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 170,
       extra: (idx) => {
-        const m = MOVES[f.moves[idx]];
-        const el = m.element ? `${ELEMENT_NAMES[m.element]}屬性` : '無屬性';
-        box(210, 108, 168, 82); // 剛好蓋住自己的資訊框
-        text(m.kind === 'attack' ? `${el}　威力${m.power}` : `${el}　變化技`, 224, 124, C.soft);
-        text(`PP ${f.pp[idx]}/${m.pp}`, 224, 152, f.pp[idx] > 0 ? C.ink : C.hpR);
+        box(132, 88, W - 132, 104);
+        drawMoveInfo(f.moves[idx], 146, 100, W - 160, { pp: f.pp[idx], foe: foe.element });
+        f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * 34));
       },
     }, { start });
     if (i < 0) return null;
@@ -1201,10 +1264,20 @@ async function chooseMember({ forced = false } = {}) {
   const side = B.st.sides[B.me];
   for (;;) {
     const items = side.team.map((f, i) =>
-      `${f.name} Lv${f.level}　${f.hp > 0 ? `${f.hp}/${f.stats.hp}` : '倒下'}${i === side.active ? '　出場中' : ''}`);
-    show(forced ? '要派誰上場？' : '要換誰上場？');
+      `${f.name} Lv${f.level} ${f.hp > 0 ? `${f.hp}/${f.stats.hp}` : '倒下'}${i === side.active ? ' 出場中' : ''}`);
+    const foe = active(B.st, 1 - B.me);
+    const tip = foe.element ? `\n對方是${ELEMENT_NAMES[foe.element]}屬性，派${ELEMENT_NAMES[fears(foe.element)]}屬性最有利。` : '';
+    show(`要${forced ? '派' : '換'}誰上場？${tip}`);
     const start = Math.max(0, side.team.findIndex((f, j) => f.hp > 0 && j !== side.active));
-    const i = await menu(items, { x: 0, y: 0, w: W, h: 192, rowH: 34 }, { cancel: !forced, start });
+    const i = await menu(items, {
+      x: 0, y: 0, w: W, h: 192, rowH: 34,
+      extra: () => side.team.forEach((f, k) => {
+        if (!f.element) return;
+        const k2 = getMultiplier(f.element, foe.element), y = 14 + k * 34;
+        chip(ELEMENT_NAMES[f.element], 332, y, ELEMENT_COL[f.element]);
+        if (k2 !== 1) text(k2 > 1 ? '▲' : '▼', 314, y, k2 > 1 ? C.hpG : C.hpR);
+      }),
+    }, { cancel: !forced, start });
     if (i < 0) return null;
     if (side.team[i].hp <= 0) await say(`${side.team[i].name}已經沒有力氣戰鬥了。`);
     else if (i === side.active) await say(`${side.team[i].name}已經在場上了。`);
@@ -1365,18 +1438,48 @@ function markCaught(ind) {
   if (GRADE_ORDER.indexOf(ind.gradeId) > GRADE_ORDER.indexOf(G.best[ind.species] ?? '')) G.best[ind.species] = ind.gradeId;
 }
 
+/** 還沒遇過的人類：只畫黑影 */
+const shadows = {};
+function drawShadow(id, x, y, size) {
+  if (!shadows[id]) {
+    const img = getSprite(id), c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = '#4a4858'; g.fillRect(0, 0, c.width, c.height);
+    shadows[id] = c;
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(shadows[id], x, y, size, size);
+}
+
+/** 圖鑑右半邊：人物大圖、屬性、最高肉質、哪裡抓得到 */
+function drawDexSide(id) {
+  const h = HUMANS[id], seen = G.seen.includes(id), X = 200;
+  ctx.fillStyle = seen ? C.grass : C.line;
+  ctx.beginPath(); ctx.roundRect(X, 14, 170, 122, 6); ctx.fill();
+  if (seen) sprite(id, X + 29, 19, 4); else drawShadow(id, X + 29, 19, 112);
+  const w = seen ? chip(ELEMENT_NAMES[h.element], X, 142, ELEMENT_COL[h.element]) + 6 : 0;
+  if (G.best[id]) {
+    text(gradeOf(G.best[id]).name, X + w, 143, GRADE_COL[G.best[id]]);
+    text(`×${G.humans.filter((k) => k.species === id).length}`, W - 16, 143, C.ink, FONT, 'right');
+  } else text(seen ? '還沒抓到' : '還沒遇過', X + w, 143, C.soft);
+  const where = habitatsOf(id);
+  if (isLocal(id)) text(`★限定 ${where[0].spot}`, X, 164, C.win);
+  else text(`${where[0].place}${where.length > 1 ? `等${where.length}處` : ''}`, X, 164, C.soft);
+}
+
 async function speciesDex() {
   const list = Object.entries(HUMANS).sort((a, b) => a[1].no - b[1].no);
   const caught = Object.keys(G.best).length;
+  let start = 0;
   for (;;) {
     scene = 'world';
-    show(`遇過 ${G.seen.length} 種，抓過 ${caught} 種。`);
-    const items = list.map(([id, h]) => {
-      if (!G.seen.includes(id)) return `No.${pad3(h.no)} ？？？`;
-      return `No.${pad3(h.no)} ${h.name}${G.best[id] ? '　' + gradeOf(G.best[id]).name : ''}`;
-    });
-    const i = await menu(items, LIST_BOX);
+    show(`遇過 ${G.seen.length} 種，抓過 ${caught} 種（共 ${list.length} 種）。\nA：看介紹　B：返回`);
+    const items = list.map(([id, h]) => `No.${pad3(h.no)} ${G.seen.includes(id) ? h.name : '？？？'}`);
+    const i = await menu(items, { ...LIST_BOX, extra: (idx) => drawDexSide(list[idx][0]) }, { start });
     if (i < 0) return;
+    start = i;
     const [id] = list[i];
     if (!G.seen.includes(id)) {
       await say('還沒遇過這種人類。去更多地方找找看吧。');
@@ -1465,6 +1568,7 @@ async function wildBattle(areaId, force = null) {
   const wild = createIndividual('human', w.species, w.level, w.gradeId);
   const st = createBattle({ mode: 'wild', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), [wild]] });
   startBattleView(st, 0);
+  B.ground = currentMap().look?.[AREAS[areaId]?.tile];
   music('battle');
   const joined = new Set([active(st, 0).uid]);
   B.onSwitch = (s, f) => s === 0 && joined.add(f.uid);
@@ -1483,6 +1587,10 @@ async function wildBattle(areaId, force = null) {
     sfx('caught');
     for (let k = 0; k < 3; k++) await tween(140, (t) => (fx.flash = 0.9 * (1 - t)));
     await say('★ 閃閃發亮！這是稀有的「A5和牛」！ ★');
+  }
+  if (isLocal(e.species) && !G.best[e.species]) {
+    sfx('ping');
+    await say(`★ 地區限定！\n${e.name}只有「${habitatsOf(e.species)[0].spot}」才抓得到。`);
   }
   B.view[0].info = true;
 
@@ -1711,8 +1819,21 @@ async function learnMove(ind, name, moveId) {
   for (;;) {
     await say(`${name}想學${mv}，但是已經會 4 招了。`);
     show(`要忘掉哪一招，換成${mv}？`);
-    const items = [...ind.moves.map((m) => MOVES[m].name), `不學${mv}`];
-    const i = await menu(items, { x: 0, y: 0, w: W, h: 192, rowH: 32 }, { cancel: false });
+    const items = [...ind.moves.map((m) => MOVES[m].name), '不學新招'];
+    // 右邊上下對照：上面是新招，下面是游標指到、會被忘掉的那一招
+    const i = await menu(items, {
+      x: 0, y: 0, w: W, h: 192, rowH: 34,
+      extra: (idx) => {
+        const X = 160, w = W - X - 16;
+        ctx.fillStyle = '#e8f0d4'; ctx.fillRect(X - 6, 12, w + 10, 82);
+        ctx.fillStyle = '#f4e0dc'; ctx.fillRect(X - 6, 98, w + 10, 82);
+        text(`新招：${mv}`, X, 15, '#3c7a3c');
+        drawMoveInfo(moveId, X, 33, w);
+        const old = ind.moves[idx];
+        text(old ? `忘掉：${MOVES[old].name}` : '四招都留著', X, 101, C.hpR);
+        if (old) drawMoveInfo(old, X, 119, w, { pp: ind.pp?.[idx] ?? MOVES[old].pp });
+      },
+    }, { cancel: false });
     if (i === MOVE_SLOTS) {
       show(`真的不學${mv}嗎？`);
       if ((await menu(['不學了', '再想想'], { x: 180, y: 192, w: 140, h: 96, rowH: 30 }, { cancel: false })) === 0) {
@@ -1755,7 +1876,7 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
   const cap = createCapture(capOpts);
   let result;
   if (quick) {
-    // 快速收服：不用連打，球自己收緊，用機率決定
+    // 快速收服：不用按，球自己收緊，用機率決定
     show('快速收服中……');
     for (let i = 0; i < 3; i++) {
       sfx('rock');
@@ -1771,7 +1892,11 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
   result ??= await new Promise((res) => {
     let last = performance.now();
     const f = (k) => {
-      if (k === 'A') { press(cap); B.squeeze = 1; sfx('squeeze'); }
+      if (k !== 'A') return;
+      const how = press(cap);
+      if (!how) return;
+      B.squeeze = how === 'perfect' ? 1.6 : how === 'good' ? 1.1 : 0.5;
+      sfx(how === 'perfect' ? 'ping' : how === 'good' ? 'squeeze' : 'rock');
     };
     waiters.add(f);
     const step = (now) => {

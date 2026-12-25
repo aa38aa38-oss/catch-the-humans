@@ -5,6 +5,9 @@
 export const BATTLE_BG = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'RANCH', 'TRAIN_GYM',
   'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
 
+/** 整個畫面大小的場景（art/bg/代號.png，384×288）：合成機 */
+export const FULL_ART = ['SYNTH'];
+
 /** 開場劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾） */
 export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5'];
 
@@ -20,10 +23,19 @@ const ATLAS = ['grass', 'brick', 'road', 'asphalt', 'wall', 'tree', 'bench', 'do
 /** art/tiles/regions.png 裡圖塊的順序（4×4：夜市、港口、峽谷、樓頂），值是地圖格子代號 */
 const REGION = ['a', 'A', 'z', 'Z', 'j', 'J', 'y', 'Y', 'i', 'I', 't', 'R', 'u', 'U', 'l', 'L'];
 
+/** art/tiles/habitats.png：遇敵區的地面和擺設，8×4，一塊 64×64（地面一塊鋪 2×2 格） */
+const HABITAT = [
+  'puddle', 'pool', 'fountain', 'pipe', 'crack', 'capsule', 'chess', 'chesstable',
+  'char', 'grate', 'drum', 'stove', 'mist', 'pillar', 'firecracker', 'burner',
+  'rubble', 'soil', 'rocks', 'cement', 'ice', 'freezer', 'carving', 'stonegate',
+  'meadow', 'vent', 'fan', 'pinwheel', 'storm', 'rod', 'silvergrass', 'stream'];
+export const HABITAT_SIZE = 64;
+
 const bgs = {};
 const rooms = {};
 let atlas = null;
 let regions = null;
+let habitats = null;
 
 const load = (src) => new Promise((done) => {
   const img = new Image();
@@ -34,13 +46,14 @@ const load = (src) => new Promise((done) => {
 
 export async function loadScenes() {
   await Promise.all([
-    ...[...BATTLE_BG, ...STORY_ART].map(async (id) => { bgs[id] = await load(`art/bg/${id}.png`); }),
+    ...[...BATTLE_BG, ...STORY_ART, ...FULL_ART].map(async (id) => { bgs[id] = await load(`art/bg/${id}.png`); }),
     ...Object.entries({ ...ROOMS, ...CLOSEUPS }).map(async ([id, hasFront]) => {
       const [back, front] = await Promise.all([load(`art/rooms/${id}.png`), hasFront ? load(`art/rooms/${id}_FRONT.png`) : null]);
       rooms[id] = back && { back, front };
     }),
     load('art/tiles/atlas.png').then((img) => { atlas = img; }),
     load('art/tiles/regions.png').then((img) => { regions = img; }),
+    load('art/tiles/habitats.png').then((img) => { habitats = img; }),
   ]);
 }
 
@@ -62,4 +75,10 @@ export function drawRegionTile(ctx, ch, x, y, size) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(regions, i * size, 0, size, size, Math.round(x), Math.round(y), size, size);
   return true;
+}
+
+/** 遇敵區圖塊的 [圖, 左上角 x, y]；沒有圖回傳 null */
+export function habitatArt(name) {
+  const i = HABITAT.indexOf(name);
+  return habitats && i >= 0 ? [habitats, (i % 8) * HABITAT_SIZE, Math.floor(i / 8) * HABITAT_SIZE] : null;
 }

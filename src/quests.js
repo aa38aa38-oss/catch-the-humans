@@ -11,9 +11,9 @@ const badge = (b) => () => !!G.flags[`BADGE:${b}`];
 const q = (id, title, tip, at, done, reward = {}, count = null) => ({ id, title, tip, at, done, reward, count });
 
 export const QUESTS = [
-  q('CATCH', '抓第一個人類', '走進草皮會遇到人類。打到快倒，再從背包丟寶貝球。', ['TPE_PLAZA', 5, 7], () => kinds() > 0, { BALL: 5 }),
+  q('CATCH', '抓第一個人類', '走進水池、草皮、工地都會遇到人類。打到快倒，再丟寶貝球。', ['TPE_PLAZA', 6, 9], () => kinds() > 0, { BALL: 5 }),
   q('REST', '去便當店休息', '往上走進台北車站，左上角的便當店能補滿體力。', ['TPE_HALL', 3, 1], () => !!G.flags.RESTED, { ESSENCE: 2 }),
-  q('CREW', '抓滿 3 種人類', '火剋土、土剋風、風剋水、水剋火。各種屬性都帶一個。', ['TPE_HALL', 8, 6], () => kinds() >= 3, { BALL: 5 }, () => `${Math.min(3, kinds())}/3`),
+  q('CREW', '抓滿 3 種人類', '水邊遇到水屬性，火邊遇到火屬性。每種地形都去走一走。', ['TPE_HALL', 3, 9], () => kinds() >= 3, { BALL: 5 }, () => `${Math.min(3, kinds())}/3`),
   q('RANCH', '參觀人類養殖場', '在車站外廣場的右邊。三個人類可以合成一個更強的。', ['RANCH', 4, 4], () => !!G.flags.RANCHED, { money: 200 }),
   q('TRAIN', '打贏鴿子列車長', '大廳右邊通往月台，自強號就是道館。隊伍先練到 Lv.10。', ['TRAIN_GYM', 20, 2], badge('列車徽章'), { GLUE_BALL: 2 }),
   q('BEAR', '打倒夜市天王黑熊', '從自強號車尾下車就是夜市。他用火，帶水屬性去澆熄他。', ['NIGHT_MARKET', 9, 3], badge('火焰徽章'), { ESSENCE_BIG: 1 }),
