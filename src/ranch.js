@@ -5,7 +5,7 @@
 //   - 強化值：同種材料 +2、同屬性材料 +1（配方至少 +1），最多 10，每點能力 +3%
 //   - 肉質：取最好的；兩隻材料的肉質都不比主體差時，再升一級
 //   - 經驗值：每隻材料給「等級 × 4」
-//   - 招式傳承：可以從材料學會的招裡挑一招給主體
+//   - 招式傳承：可以從材料學會的招裡挑一招給主體。進化會換成新的招式，這時主體自己的舊招也可以挑
 import { GRADES, HUMANS } from './data/index.js';
 import { RECIPES } from './data/recipes.js';
 import { defaultMoves } from './individual.js';
@@ -51,7 +51,7 @@ export function synthPlan(main, materials) {
   const exp = materials.reduce((sum, m) => sum + m.level * 4, 0);
   const fee = 50 * materials.length + (recipe ? 200 : 0);
   const moves = recipe ? defaultMoves('human', species, main.level) : [...main.moves];
-  const inherit = [...new Set(materials.flatMap((m) => m.moves))].filter((id) => !moves.includes(id));
+  const inherit = [...new Set([...(recipe ? main.moves : []), ...materials.flatMap((m) => m.moves)])].filter((id) => !moves.includes(id));
   return { recipe, species, boost, gradeId: GRADES[grade].id, exp, fee, moves, inherit };
 }
 

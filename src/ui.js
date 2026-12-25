@@ -48,17 +48,19 @@ const SFX = {
   boing: [[220, 0.06], [440, 0.06], [330, 0.12]], squeeze: [[560, 0.03]], pop: [[300, 0.04], [80, 0.25]],
   caught: [[660, 0.1], [880, 0.1], [1320, 0.25]], faint: [[400, 0.1], [300, 0.1], [200, 0.3]], heal: [[520, 0.08], [780, 0.12]],
   rock: [[180, 0.06]], ping: [[990, 0.06], [1480, 0.1]],
+  drop: [[190, 0.05], [80, 0.12]], motor: [[62, 0.07], [78, 0.07], [62, 0.07]], bubble: [[420, 0.03], [640, 0.04]],
 };
+/** 播音效：名字，或直接給 [[頻率, 秒數], …] */
 export function sfx(name) {
   if (!soundOn) return;
   try {
     ac ??= new (window.AudioContext || window.webkitAudioContext)();
     let t = ac.currentTime;
-    for (const [f, d] of SFX[name]) {
+    for (const [f, d] of SFX[name] ?? name) {
       const o = ac.createOscillator(), g = ac.createGain();
       o.type = 'square';
       o.frequency.setValueAtTime(name === 'squeeze' ? f + Math.random() * 120 : f, t);
-      g.gain.setValueAtTime(0.05, t);
+      g.gain.setValueAtTime(0.065, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + d);
       o.connect(g).connect(ac.destination);
       o.start(t);

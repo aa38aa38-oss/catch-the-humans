@@ -105,7 +105,21 @@ def build(job):
     ff([*RAW, '-af', 'alimiter=limit=0.89:level=false:attack=2:release=60', '-c:a', 'libmp3lame', '-b:a', '80k', '-joint_stereo', '1', '-map_metadata', '-1', '-y', out], y.astype(np.float32).tobytes())
     return key, scene, looping, round(length, 5), author, page, os.path.getsize(out), note
 
+SCENE = {'title': '標題', 'town': '台北車站', 'ranch': '養殖場', 'train': '自強號道館', 'night': '士林夜市', 'harbor': '高雄港', 'gorge': '太魯閣', 'tower': '101 樓頂',
+         'battle': '野生戰鬥', 'trainer': '訓練家戰', 'boss': '天王戰', 'champion': '冠軍', 'victory': '勝利', 'badge': '徽章、進化', 'capture': '收服', 'levelup': '升級', 'rest': '回復'}
+
+def docs():
+    """把 SETS 寫成 docs/音樂來源.md"""
+    lines = ['# 音樂來源', '', '全部是 CC0（公眾領域，可以免費使用、修改、商用，不用標示作者），還是把作者寫在這裡謝謝他們。',
+             '由 `scripts/process-music.py docs` 產生。檔案剪成可以無縫循環的長度，並調成一樣的音量。', '']
+    for key, (name, loops, jingles) in SETS.items():
+        lines += [f'## {name}（`audio/{key}/`）', '', '| 場景 | 原曲檔名 | 作者 | 出處 |', '| --- | --- | --- | --- |']
+        for scene, ((author, page, _), file) in {**loops, **jingles}.items(): lines.append(f'| {SCENE[scene]} | {file} | {author} | <{page}> |')
+        lines.append('')
+    open(os.path.join(ROOT, 'docs/音樂來源.md'), 'w', encoding='utf-8', newline='\n').write('\n'.join(lines))
+
 if __name__ == '__main__':
+    if sys.argv[1] == 'docs': docs(); sys.exit()
     folder, pick = sys.argv[1], sys.argv[2:] or list(SETS)
     jobs = [(folder, k, s, src, lp) for k in pick for lp, part in ((True, SETS[k][1]), (False, SETS[k][2])) for s, src in part.items()]
     with ProcessPoolExecutor(3) as ex: done = list(ex.map(build, jobs))
@@ -121,4 +135,5 @@ if __name__ == '__main__':
 // loops / jingles：場景 → 循環長度或短曲長度（秒）；credits：[作者, 來源網址]
 export const TRACKS = {{\n{rows}\n}};
 """)
+    docs()
     print('總共', sum(d[6] for d in done) // 1024 // 1024, 'MB')

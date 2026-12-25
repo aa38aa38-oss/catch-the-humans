@@ -270,6 +270,8 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   // 配方：誰當主體都可以，招式換成新物種的
   for (const [a, b] of [['CHEF', 'ANGLER'], ['ANGLER', 'CHEF']]) {
     const m = human(a, 12);
+    m.moves = ['HEADBUTT_KEEP'];
+    assert.ok(synthPlan(m, [human(b)]).inherit.includes('HEADBUTT_KEEP'), '進化時可以留下自己的舊招');
     assert.equal(synthesize(m, [human(b)]).species, 'RAMSAY');
     assert.ok(m.moves.every((x) => learnableMoves('human', 'RAMSAY').has(x)));
   }

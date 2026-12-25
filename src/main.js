@@ -26,10 +26,12 @@ import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
 import { MAPS } from './data/maps/index.js';
 import { music, jingle, musicOn, toggleMusic } from './music.js';
+import { jukebox, drawJukebox } from './jukebox.js';
 import { itemCount, addItem } from './save.js';
 import { getSprite, SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg, roomArt } from './scenes.js';
 import { drawFloor } from './habitat.js';
+import { playSynth, drawSynth } from './synth-scene.js';
 import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
@@ -483,7 +485,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { help: drawHelp, stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
+  const draw = { jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -501,8 +503,14 @@ async function titleScreen() {
   sfx('blip');
   for (;;) {
     const saved = hasSave();
-    const items = saved ? ['繼續', '重新開始', '匯入存檔'] : ['新遊戲', '匯入存檔'];
-    const i = await menu(items, { x: 96, y: 128, w: 128, h: saved ? 98 : 72, rowH: 26 }, { cancel: false });
+    const items = [...(saved ? ['繼續', '重新開始'] : ['新遊戲']), '匯入存檔', '配樂版本'];
+    const i = await menu(items, { x: 128, y: 128, w: 128, h: items.length * 26 + 20, rowH: 26 }, { cancel: false });
+    if (items[i] === '配樂版本') {
+      scene = 'jukebox';
+      await jukebox('title');
+      scene = 'title';
+      continue;
+    }
     if (items[i] === '繼續' && load()) return world();
     if (items[i] === '匯入存檔') {
       if (await importSave()) return world();
@@ -666,7 +674,7 @@ function drawStats() {
   text(`Lv.${ind.level}`, 14, 166);
   if (f.element) {
     chip(ELEMENT_NAMES[f.element], 76, 167, ELEMENT_COL[f.element]);
-    text(matchup(f.element), 64, 190, C.soft);
+    text(matchup(f.element), 70, 190, C.soft);
   }
   if (ind.kind === 'human') { const g = gradeOf(ind.gradeId); text(g.name, 14, 190, GRADE_COL[g.id]); }
   // 經驗值
@@ -971,7 +979,7 @@ async function recipeBook() {
 async function doSynth() {
   scene = 'ranch';
   if (G.humans.length < 2) return say('養殖場裡至少要有 2 隻人類才能合成。');
-  const main = await pickHuman('主體：要強化哪一隻？（耳標、招式會留下來）', G.humans);
+  const main = await pickHuman('主體：要強化哪一隻？（耳標會留下來）', G.humans);
   if (!main) return;
   const mats = [];
   while (mats.length < MAX_MATERIALS) {
@@ -990,22 +998,27 @@ async function doSynth() {
   const found = plan.recipe && G.recipes.includes(plan.recipe.id);
   const result = plan.recipe && !found ? '？？？' : HUMANS[plan.species].name;
   await say(`結果：${result}　肉質 ${gradeOf(plan.gradeId).name}　強化 +${plan.boost}　經驗 ${plan.exp}`);
+  if (plan.recipe) await say('進化後會換成新的招式。舊的招式可以挑一招留下來。');
   if (G.money < plan.fee) return say(`加工費要 ${plan.fee} 元，錢不夠。`);
   show(`加工費 ${plan.fee} 元。材料${mats.map(nameOf).join('、')}會消失。`);
   if ((await menu(['合成', '取消'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
 
-  const before = nameOf(main);
+  const from = main.species, eaten = mats.map((m) => m.species);
   G.money -= plan.fee;
   const res = synthesize(main, mats);
   removeHumans(mats.map((m) => m.uid));
   markCaughtSpecies(main);
-  if (res.recipe && !G.recipes.includes(res.recipe.id)) G.recipes.push(res.recipe.id);
+  const fresh = !!res.recipe && !G.recipes.includes(res.recipe.id);
+  if (fresh) G.recipes.push(res.recipe.id);
   save();
-  await say('絞肉機轟隆隆地轉了起來……');
-  jingle('capture');
-  for (let k = 0; k < 2; k++) await tween(140, (t) => (fx.flash = 0.8 * (1 - t)));
-  if (res.recipe) await say(`轟！${before}進化成了${nameOf(main)}！`);
-  else await say(`${before}吃下了營養補給品，變成了${nameOf(main)}！`);
+  music(null);
+  scene = 'synth';
+  await playSynth({
+    from, to: main.species, mats: eaten, name: HUMANS[main.species].name, gradeId: main.gradeId, boost: plan.boost,
+    evolved: !!res.recipe, fresh, onReveal: () => jingle(res.recipe ? 'badge' : 'capture'),
+  });
+  scene = 'ranch';
+  music('ranch');
   if (res.levels.length) {
     jingle('levelup');
     await say(`${nameOf(main)}升到了 Lv.${main.level}！`);
@@ -1014,7 +1027,7 @@ async function doSynth() {
   // 招式傳承
   const inherit = res.inherit.filter((id) => !main.moves.includes(id));
   if (inherit.length) {
-    show('要傳承材料的哪一招？（B：不用）');
+    show(res.recipe ? '要多留哪一招？自己的舊招、材料的招都可以。（B：不用）' : '要傳承材料的哪一招？（B：不用）');
     const i = await menu(inherit.map((id) => MOVES[id].name), {
       ...LIST_BOX,
       extra: (idx) => {
@@ -1494,9 +1507,17 @@ async function speciesDex() {
 async function settings() {
   for (;;) {
     show('換手機時：舊手機「匯出存檔」，新手機「匯入存檔」。');
-    const i = await menu(['文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`], { x: 150, y: 52, w: 170, h: 140, rowH: 28 });
+    const i = await menu(['文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`, '配樂版本'], { x: 150, y: 24, w: 170, h: 168, rowH: 28 });
     if (i < 0) return clearText();
     if (i === 3) { toggleMusic(); continue; }
+    if (i === 4) {
+      const back = scene;
+      scene = 'jukebox';
+      const name = await jukebox(mapSong());
+      scene = back;
+      if (name && !musicOn()) toggleMusic(); // 選了版本，就把音樂打開
+      if (name) await say(`配樂換成「${name}」了。`);
+    }
     if (i === 0) await textSpeedSetting();
     if (i === 1) await exportSave();
     if (i === 2 && (await importSave())) return 'imported';

@@ -27,7 +27,7 @@ export function describeMove(id) {
   if (m.recoil) parts.push(`威力大，但自己也會扣 ${pct(m.recoil)} 體力`);
   if (e?.status) parts.push(`${pct(e.chance ?? 1)} 機率讓對方${e.status === 'sleep' ? '睡著' : '燒傷'}`);
   else if (e?.stat) parts.push(e.chance ? `${pct(e.chance)} 機率讓${effectText(e)}` : `威力超大，但${effectText(e)}`);
-  return `${parts.join('，') || '普通的攻擊，沒有特別效果'}。`;
+  return `${parts.join('，') || '普通攻擊，沒有特別效果'}。`;
 }
 
 /** 威力、命中：變化招式沒有威力 */

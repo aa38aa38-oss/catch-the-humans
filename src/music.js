@@ -1,8 +1,12 @@
-// 配樂：GB 風格的晶片音樂，全部用 Web Audio 即時合成（沒有音檔）。曲子都是本遊戲原創的。
+// 配樂。平常播的是 audio/版本/場景.mp3（4 種版本可以在「設定 → 配樂版本」切換，清單在 src/data/tracks.js）。
+// 音檔讀不到的時候（沒網路等），改放下面用 Web Audio 即時合成的備用曲子。
 //
+// 備用曲子的寫法：
 // 一首曲子：bpm、chords（一小節一個和弦）、lead（主旋律，字串）、bass / arp / drum 的型態。
 // 旋律寫法：「音名:長度」，長度單位是 16 分音符，例如 E5:2；休止符是 -:2。每小節 16，總長要等於 和弦數 × 16。
 // 只要寫主旋律和和弦，低音、琶音、鼓會照型態自動配。
+
+import { TRACKS } from './data/tracks.js';
 
 const SONGS = {
   // 標題：大調、昂揚的出發感
@@ -116,8 +120,9 @@ let enabled = true;
 try { enabled = localStorage.getItem('cth-music') !== 'off'; } catch {}
 let muted = false; // 右上角「聲音」開關
 let now = null;    // 現在應該放的曲子名稱
-let playing = null; // { name, timer, gain }
-let hold = 0;      // 短曲播放中，背景音樂先停到這個時間
+let playing = null; // 正在放的背景音樂 { name, ver, gain, level, end }
+let tune = null;    // 正在放的短曲 { gain, end }
+let trial = null;   // 配樂選單的試聽 { ver, name }
 
 function ctxReady() {
   if (ac) return true;
@@ -170,7 +175,8 @@ function drum(dest, kind, t) {
   s.stop(t + len + 0.02);
 }
 
-function start(name) {
+/** 備用：即時合成的曲子 */
+function startSynth(ver, name) {
   const song = SONGS[name];
   const chords = song.chords.split(' ').map(chord);
   const lead = parseNotes(song.lead);
@@ -195,61 +201,159 @@ function start(name) {
     }
   };
   schedule();
-  return { name, gain, timer: setInterval(schedule, 100) };
+  const timer = setInterval(schedule, 100);
+  return { name, ver, gain, level: 1, end: () => { clearInterval(timer); setTimeout(() => gain.disconnect(), 800); } };
+}
+
+// ───────── 配樂版本（音檔）─────────
+const HEAD = 0.1;  // 從第 0.1 秒開始循環（檔案結尾多接了一小段開頭，接縫聽不出來）
+const LEVEL = 0.5; // 音檔的音量，讓音效聽得清楚
+const KEEP = 3;    // 最多留幾首解開的曲子（一首大約 30 MB，手機記憶體有限）
+const SHORT = ['victory', 'capture', 'levelup', 'badge', 'rest'];
+export const VERSIONS = Object.entries(TRACKS).map(([id, t]) => ({ id, name: t.name, credits: t.credits }));
+let version = TRACKS.jrpg ? 'jrpg' : VERSIONS[0].id;
+try { if (TRACKS[localStorage.getItem('cth-tracks')]) version = localStorage.getItem('cth-tracks'); } catch {}
+
+const files = new Map(); // '版本/名字' → { buf, failed, ready }，越後面越近用過
+/** 下載，網路斷一下的話再試一次 */
+const download = (url, again = 1) => fetch(url)
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+  .catch((e) => { if (!again) throw e; return new Promise((ok) => { setTimeout(ok, 900); }).then(() => download(url, again - 1)); });
+/** 讀一個音檔（讀過的直接拿）；失敗的 20 秒後才再試 */
+function file(ver, name) {
+  const key = `${ver}/${name}`;
+  let f = files.get(key);
+  if (!f || (f.failed && Date.now() > f.failed + 20000)) {
+    const mine = (f = { buf: null, failed: 0 });
+    f.ready = download(`audio/${key}.mp3`)
+      .then((data) => new Promise((ok, no) => { ac.decodeAudioData(data, ok, no)?.catch?.(() => {}); }))
+      .then((buf) => { mine.buf = buf; }, () => { mine.failed = Date.now(); });
+  }
+  files.delete(key);
+  files.set(key, f);
+  const songs = [...files.keys()].filter((k) => !SHORT.includes(k.split('/')[1]));
+  for (const k of songs.slice(0, -KEEP)) files.delete(k);
+  return f;
+}
+
+function startFile(ver, name, buf) {
+  const src = ac.createBufferSource(), gain = ac.createGain(), t = ac.currentTime;
+  src.buffer = buf;
+  src.loop = true;
+  src.loopStart = HEAD;
+  src.loopEnd = HEAD + TRACKS[ver].loops[name];
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(LEVEL, t + 0.12);
+  src.connect(gain).connect(ac.destination);
+  src.start();
+  // 先把戰鬥音樂和短曲讀好，遇到人類時才不會愣一下
+  if (!trial) setTimeout(() => { if (version === ver && !trial) for (const n of ['battle', ...SHORT]) file(ver, n); }, 1500);
+  return { name, ver, gain, level: LEVEL, end: () => src.stop(ac.currentTime + 0.6) };
+}
+
+/** 慢慢變小聲再停 */
+function fade(p, slow = 0.07) {
+  const g = p.gain.gain, t = ac.currentTime;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.setTargetAtTime(0, t, slow);
+  p.end();
 }
 
 function stop() {
-  if (!playing) return;
-  clearInterval(playing.timer);
-  const g = playing.gain;
-  g.gain.setTargetAtTime(0, ac.currentTime, 0.06);
-  setTimeout(() => g.disconnect(), 800);
+  if (playing) fade(playing);
   playing = null;
+}
+function cutTune() {
+  if (tune) fade(tune, 0.04);
+  tune = null;
 }
 
 function sync() {
-  const want = enabled && !muted && Date.now() >= hold ? now : null;
-  if (playing && playing.name !== want) stop();
-  if (!playing && want && ctxReady() && ac.state === 'running') playing = start(want);
+  const want = muted ? null : trial ?? (enabled && now ? { ver: version, name: now } : null);
+  if (playing && (playing.name !== want?.name || playing.ver !== want?.ver)) stop();
+  if (playing || !want || !ctxReady() || ac.state !== 'running') return;
+  const f = file(want.ver, want.name);
+  if (f.buf) playing = startFile(want.ver, want.name, f.buf);
+  else if (f.failed) playing = startSynth(want.ver, want.name);
+  else f.ready.then(sync);
 }
 
-/** 換背景音樂（同一首就繼續放）。name = null 停止 */
+/** 換背景音樂（同一首就繼續放）。name = null 停止。換新曲子時，還沒放完的短曲會收掉 */
 export function music(name) {
+  if (name && name !== now) cutTune();
   now = name;
   sync();
 }
 
+/** 短曲（勝利、收服、升級…）。背景音樂先變小聲，放完再回來 */
 export function jingle(name) {
   if (!enabled || muted || !ctxReady()) return;
-  const j = JINGLES[name], step = 60 / j.bpm / 4, notes = parseNotes(j.notes);
-  const t0 = ac.currentTime + 0.03;
-  for (const n of notes) {
-    if (!n.f) continue;
-    tone(out, 'square', n.f, t0 + n.at * step, n.len * step, 0.05);
-    tone(out, 'triangle', n.f / 2, t0 + n.at * step, n.len * step, 0.07);
+  cutTune();
+  const f = file(version, name), t = ac.currentTime + 0.02, gain = ac.createGain();
+  let sec;
+  if (f.buf) {
+    const src = ac.createBufferSource();
+    src.buffer = f.buf;
+    gain.gain.value = LEVEL * 1.1;
+    src.connect(gain).connect(ac.destination);
+    src.start(t);
+    sec = TRACKS[version].jingles[name];
+    tune = { gain, end: () => src.stop(ac.currentTime + 0.4) };
+  } else {
+    const j = JINGLES[name], step = 60 / j.bpm / 4, notes = parseNotes(j.notes);
+    gain.connect(out);
+    for (const n of notes) {
+      if (!n.f) continue;
+      tone(gain, 'square', n.f, t + n.at * step, n.len * step, 0.05);
+      tone(gain, 'triangle', n.f / 2, t + n.at * step, n.len * step, 0.07);
+    }
+    sec = notes.reduce((a, n) => a + n.len, 0) * step;
+    tune = { gain, end: () => setTimeout(() => gain.disconnect(), 500) };
   }
-  const ms = notes.reduce((s, n) => s + n.len, 0) * step * 1000;
-  hold = Date.now() + ms;
-  stop();
-  setTimeout(sync, ms + 60);
+  if (playing) {
+    const g = playing.gain.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(playing.level * 0.15, t, 0.03);
+    g.setTargetAtTime(playing.level, t + sec, 0.2);
+  }
 }
 
-export const setMuted = (m) => { muted = m; sync(); };
+/** 目前選的版本；換版本（馬上換成新版的同一首） */
+export const currentVersion = () => version;
+export function setVersion(id) {
+  version = id;
+  try { localStorage.setItem('cth-tracks', id); } catch {}
+  for (const k of [...files.keys()]) if (!k.startsWith(`${id}/`)) files.delete(k);
+  trial = null;
+  sync();
+}
+/** 試聽某個版本的某首；不給參數就回到原本的音樂 */
+export function tryTrack(ver, name) {
+  trial = ver ? { ver, name } : null;
+  sync();
+}
+/** 試聽的狀態：'playing' 播放中、'loading' 讀取中、'muted' 聲音關著 */
+export const trialState = () => (muted ? 'muted' : playing && trial && playing.name === trial.name && playing.ver === trial.ver ? 'playing' : 'loading');
+
+export const setMuted = (m) => { muted = m; if (m) cutTune(); sync(); };
 export const musicOn = () => enabled;
 export function toggleMusic() {
   enabled = !enabled;
   try { localStorage.setItem('cth-music', enabled ? 'on' : 'off'); } catch {}
+  if (!enabled) cutTune();
   sync();
   return enabled;
 }
 export const SONG_NAMES = Object.keys(SONGS);
+export const JINGLE_NAMES = Object.keys(JINGLES);
 export const songData = (name) => SONGS[name];
 
 // 瀏覽器規定：要使用者按過一次才能出聲
 if (typeof window !== 'undefined') {
   const wake = () => {
     if (!ctxReady()) return;
-    if (ac.state === 'suspended') ac.resume().then(sync);
+    if (ac.state !== 'running') ac.resume().then(sync); // 講完電話回來會是 interrupted，也要叫醒
     else sync();
   };
   // iPhone 要等手指放開才算「按過」，所以按下和放開都要掛
