@@ -52,7 +52,6 @@ export function healAll() {
     ind.pp = null;
   }
 }
-/** 目前的隊伍（個體陣列），家畜永遠在第一個 */
 /** 隊伍（照上場順序）：家畜可以排在任何位置，第一個就是戰鬥時先上場的 */
 export function teamInds() {
   const hs = G.team.map(findHuman).filter(Boolean);
@@ -66,11 +65,18 @@ export function setTeamOrder(inds) {
   G.team = inds.filter((x) => x.kind === 'human').map((x) => x.uid);
 }
 
+export const GRADE_ORDER = ['CHOICE', 'PRIME', 'A5'];
+
+/** 抓到了但沒有在隊伍裡的人類：等級高的排前面，同等級比肉質，再比編號 */
+export function benchHumans() {
+  const rank = (h) => GRADE_ORDER.indexOf(h.gradeId);
+  return G.humans.filter((h) => !G.team.includes(h.uid)).sort((a, b) => b.level - a.level || rank(b) - rank(a) || (a.no ?? 0) - (b.no ?? 0));
+}
+
 /** 從牧場裡的人類算出每種的最高肉質（舊存檔升級用） */
 function bestOf(humans) {
-  const order = ['CHOICE', 'PRIME', 'A5'];
   const best = {};
-  for (const h of humans) if (order.indexOf(h.gradeId) > order.indexOf(best[h.species] ?? '')) best[h.species] = h.gradeId;
+  for (const h of humans) if (GRADE_ORDER.indexOf(h.gradeId) > GRADE_ORDER.indexOf(best[h.species] ?? '')) best[h.species] = h.gradeId;
   return best;
 }
 

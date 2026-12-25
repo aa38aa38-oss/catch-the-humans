@@ -52,7 +52,7 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
 
 // 隊伍順序：家畜可以換到任何位置，存檔後順序不變
 {
-  const { teamInds, setTeamOrder, save, load } = await import('./save.js');
+  const { teamInds, setTeamOrder, benchHumans, save, load } = await import('./save.js');
   newGame('COW');
   const a = createIndividual('human', 'ACE', 5, 'CHOICE', { no: 1 }), b = createIndividual('human', 'ELSA', 5, 'CHOICE', { no: 2 });
   G.humans.push(a, b); G.team = [a.uid, b.uid];
@@ -61,7 +61,13 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
   save(); load();
   const t = teamInds();
   assert(t[0].uid === a.uid && t[1].uid === b.uid && t[2].kind === 'animal', '家畜換到第三個，存檔後還是第三個');
-  console.log('隊伍順序測試通過 ✔');
+  // 沒上場的名單：不含隊伍裡的，等級高的在前面，同等級比肉質
+  const extra = [['ACE', 3, 'A5'], ['ELSA', 8, 'CHOICE'], ['ACE', 8, 'PRIME'], ['ELSA', 8, 'A5']].map(([id, lv, g], i) => createIndividual('human', id, lv, g, { no: 3 + i }));
+  G.humans.push(...extra);
+  assert(benchHumans().map((h) => h.no).join() === '6,5,4,3', `沒上場的順序不對：${benchHumans().map((h) => h.no)}`);
+  setTeamOrder([a, G.animal, extra[3]]);
+  assert(benchHumans().map((h) => h.no).join() === '5,4,2,3', '換上場之後，名單要跟著變');
+  console.log('隊伍順序與沒上場名單測試通過 ✔');
 }
 
 // 任務引導：每個任務都指得到路、獎勵道具存在、完成後會換下一個

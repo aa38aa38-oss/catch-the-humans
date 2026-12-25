@@ -16,7 +16,7 @@ import { canConnect, openRoom } from './net.js';
 import { myPresence, checkOpponent, setupBattle, encodeAct, mustChoose, stepActions } from './pvp.js';
 import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
-import { setTeamOrder } from './save.js';
+import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS } from './save.js';
 import { explore, drawWorld, placeAt, zoneArea, currentMap, camera, OW, TILE } from './overworld.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
@@ -35,7 +35,7 @@ import { playSynth, drawSynth } from './synth-scene.js';
 import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
-  waitUntil, say, show, clearText, menu, box, text, chip, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
+  waitUntil, say, show, clearText, menu, box, text, chip, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
   panel, copyText, wrap, textWidth, chain,
 } from './ui.js';
 
@@ -485,7 +485,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
+  const draw = { jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -1099,59 +1099,121 @@ function hpOf(ind) {
   return [ind.hp == null ? max : Math.min(ind.hp, max), max];
 }
 
-const humanLabel = (h) => {
-  const [hp, max] = hpOf(h);
-  return `${pad3(h.no)} ${nameOf(h)} Lv${h.level} ${hp > 0 ? `${hp}/${max}` : '倒下'}`;
-};
+// ───────── 隊伍畫面：上半是上場隊伍，下半是還沒上場的人類 ─────────
+const TEAM_SLOTS = TEAM_HUMANS + 1, BENCH_ROWS = 4;
+let TEAM = null; // { list, rows, bench, index, top, title, from, to }：list 是隊伍（空位是 null）接著場外的人類；from～to 是現在可以選的範圍
 
-async function teamScreen() {
-  for (;;) {
-    scene = 'ranch';
-    const team = teamInds();
-    const label = (ind) => {
-      if (ind.kind === 'human') return humanLabel(ind);
-      const [hp, max] = hpOf(ind);
-      return `${nameOf(ind)} Lv${ind.level} ${hp > 0 ? `${hp}/${max}` : '倒下'}（家畜）`;
-    };
-    const slots = team.map(label);
-    while (slots.length < TEAM_HUMANS + 1) slots.push('（空位）');
-    show('排第一個的，戰鬥時先上場。');
-    const i = await menu(slots, { x: 0, y: 0, w: W, h: 192, rowH: 32 });
-    if (i < 0) return;
-    const ind = team[i];
-    if (!ind) {
-      await pickForTeam(null);
-      continue;
-    }
-    const opts = ['看能力', '換位置', ...(ind.kind === 'human' ? ['換別隻', '移出隊伍'] : [])];
-    const c = await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 });
-    if (c < 0) continue;
-    if (opts[c] === '看能力') await statsScreen(ind);
-    if (opts[c] === '換位置') {
-      show(`${nameOf(ind)}要跟誰交換位置？`);
-      const j = await menu(team.map(label), { x: 0, y: 0, w: W, h: 192, rowH: 32 }, { start: i });
-      if (j >= 0 && j !== i) {
-        [team[i], team[j]] = [team[j], team[i]];
-        setTeamOrder(team);
-      }
-    }
-    if (opts[c] === '換別隻') await pickForTeam(ind);
-    if (opts[c] === '移出隊伍') setTeamOrder(team.filter((x) => x !== ind));
-    save();
-  }
+/** 一列要顯示的字：編號、名字、等級、體力、肉質 */
+function teamRow(ind) {
+  if (!ind) return null;
+  const [hp, max] = hpOf(ind), grade = ind.kind === 'human' ? gradeOf(ind.gradeId) : null;
+  return {
+    no: grade ? pad3(ind.no) : '', name: nameOf(ind), lv: `Lv${ind.level}`,
+    hp: hp > 0 ? `${hp}/${max}` : '倒下', down: hp <= 0,
+    grade: grade?.name ?? '家畜', col: grade ? GRADE_COL[grade.id] : C.soft,
+  };
 }
 
-/** 從養殖場挑一隻人類放進隊伍：replace 有值就換掉牠，沒有就加在最後 */
-async function pickForTeam(replace) {
-  const pool = G.humans.filter((h) => !G.team.includes(h.uid));
-  if (!pool.length) return say('養殖場裡沒有其他人類了。');
-  show('要換誰？');
-  const j = await menu(pool.map(humanLabel), { x: 0, y: 0, w: W, h: 192, rowH: 32, rows: 5 });
-  if (j < 0) return;
-  const team = teamInds();
-  if (replace) team[team.indexOf(replace)] = pool[j];
-  else team.push(pool[j]);
-  setTeamOrder(team);
+function drawTeam() {
+  const T = TEAM;
+  box(0, 0, W, H);
+  if (!T) return;
+  if (UI.menu?.hidden) T.index = T.from + UI.menu.index;
+  const picked = T.index - TEAM_SLOTS; // 游標在下半部的第幾隻（負的就是在上半部）
+  if (picked >= 0) T.top = Math.max(Math.min(T.top, picked), picked - BENCH_ROWS + 1);
+  T.top = Math.max(0, Math.min(T.top, T.bench.length - BENCH_ROWS));
+
+  text(T.title ?? '上場隊伍', 18, 14);
+  if (!T.title) text('第一個最先上場', W - 18, 14, C.soft, FONT, 'right');
+  ctx.fillStyle = C.line;
+  ctx.fillRect(16, 154, W - 32, 2);
+  text(`還沒上場　${T.bench.length} 隻`, 18, 161);
+  if (!T.title && T.bench.length) text('按 A 換上場', W - 18, 161, C.soft, FONT, 'right');
+  if (!T.bench.length) text(G.humans.length ? '抓到的人類都在隊伍裡了。' : '還沒有抓到人類。', 28, 185, C.soft);
+
+  T.rows.forEach((r, i) => {
+    const k = i - TEAM_SLOTS - T.top;
+    if (i >= TEAM_SLOTS && (k < 0 || k >= BENCH_ROWS)) return;
+    const y = i < TEAM_SLOTS ? 37 + i * 23 : 185 + k * 23;
+    if (i === T.index) cursor(16, y);
+    ctx.globalAlpha = i >= T.from && i < T.to ? 1 : 0.35; // 現在不能選的變淡
+    if (!r) text('（空位）', 58, y, C.soft);
+    else {
+      text(r.no, 28, y, C.soft);
+      text(r.name, 58, y);
+      text(r.lv, 186, y);
+      text(r.hp, 302, y, r.down ? C.hpR : C.ink, FONT, 'right');
+      text(r.grade, W - 20, y, r.col, FONT, 'right');
+    }
+    ctx.globalAlpha = 1;
+  });
+  if (T.bench.length > BENCH_ROWS) {
+    const h = BENCH_ROWS * 23 - 4;
+    ctx.fillStyle = C.line;
+    ctx.fillRect(W - 15, 185, 4, h);
+    ctx.fillStyle = C.ink;
+    ctx.fillRect(W - 15, 185 + (h * T.top) / T.bench.length, 4, (h * BENCH_ROWS) / T.bench.length);
+  }
+  if (UI.text) { box(0, 192, W, 96); drawText(); }
+  drawMenu();
+}
+
+/** 在隊伍畫面上選一列：只能選 from 開始的 n 列。回傳是第幾列，按 B 回傳 -1 */
+async function pickRow(from, n, { title = null, start = from } = {}) {
+  Object.assign(TEAM, { title, from, to: from + n });
+  const names = TEAM.rows.slice(from, from + n).map((r) => (r ? `${r.name} ${r.grade}` : '（空位）'));
+  const i = await menu(names, { hidden: true }, { start: start - from });
+  return i < 0 ? -1 : from + i;
+}
+
+async function teamScreen() {
+  let at = 0;
+  for (;;) {
+    const team = teamInds(), bench = benchHumans();
+    const list = [...Array.from({ length: TEAM_SLOTS }, (_, i) => team[i] ?? null), ...bench];
+    at = Math.min(at, list.length - 1);
+    TEAM = { list, rows: list.map(teamRow), bench, index: at, top: TEAM?.top ?? 0 };
+    scene = 'team';
+    clearText();
+    at = await pickRow(0, list.length, { start: at });
+    if (at < 0) break;
+    const ind = list[at], full = team.length >= TEAM_SLOTS;
+
+    if (!ind) { // 空位：從下面挑一隻上來
+      if (!bench.length) { await say('沒有其他人類可以上場。先去抓一些回來吧。'); continue; }
+      const j = await pickRow(TEAM_SLOTS, bench.length, { title: '要讓誰上場？' });
+      if (j < 0) continue;
+      at = team.push(list[j]) - 1;
+      setTeamOrder(team);
+      save();
+      continue;
+    }
+
+    const inTeam = at < TEAM_SLOTS, human = ind.kind === 'human';
+    const opts = inTeam ? ['看能力', '換位置', ...(human && bench.length ? ['換別隻'] : []), ...(human ? ['移出隊伍'] : [])] : ['看能力', '換上場'];
+    const c = opts[await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 })];
+    if (c === '看能力') await statsScreen(ind);
+    if (c === '換位置') {
+      const j = await pickRow(0, team.length, { title: `${nameOf(ind)}要跟誰換位置？`, start: at });
+      if (j >= 0) { [team[at], team[j]] = [team[j], team[at]]; at = j; setTeamOrder(team); }
+    }
+    if (c === '換別隻') {
+      const j = await pickRow(TEAM_SLOTS, bench.length, { title: `${nameOf(ind)}要換成誰？` });
+      if (j >= 0) { team[at] = list[j]; setTeamOrder(team); }
+    }
+    if (c === '移出隊伍') setTeamOrder(team.filter((x) => x !== ind));
+    if (c === '換上場' && !full) { at = team.push(ind) - 1; setTeamOrder(team); }
+    if (c === '換上場' && full) {
+      let j = 0;
+      while ((j = await pickRow(0, TEAM_SLOTS, { title: `${nameOf(ind)}上場，換下誰？`, start: j })) >= 0 && team[j].kind === 'animal') {
+        await say('家畜一定要在隊伍裡。換別隻吧。');
+        clearText();
+      }
+      if (j >= 0) { team[j] = ind; at = j; setTeamOrder(team); }
+    }
+    save();
+  }
+  TEAM = null;
 }
 
 async function herdScreen() {
@@ -1439,7 +1501,6 @@ const shopMenu = async () => {
 
 // ───────── 圖鑑、設定 ─────────
 const markSeen = (species) => { if (!G.seen.includes(species)) G.seen.push(species); };
-const GRADE_ORDER = ['CHOICE', 'PRIME', 'A5'];
 /** 圖鑑記錄（合成出來的也算看過、抓過最高肉質） */
 function markCaughtSpecies(ind) {
   markSeen(ind.species);

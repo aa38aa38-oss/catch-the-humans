@@ -344,7 +344,7 @@ export function show(text, width = TEXT_W) {
 export const clearText = () => (UI.text = null);
 
 /**
- * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?}
+ * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?}；{hidden: true} 只管按鍵，清單由場景自己畫
  * 回傳選到的索引；按 B 取消回傳 -1
  */
 export function menu(items, box, { cancel = true, start = 0 } = {}) {
@@ -486,7 +486,7 @@ export function drawText() {
 }
 export function drawMenu() {
   const M = UI.menu;
-  if (!M) return;
+  if (!M || M.hidden) return;
   box(M.x, M.y, M.w, M.h);
   if (M.cols > 1) {
     M.items.forEach((it, i) => {
