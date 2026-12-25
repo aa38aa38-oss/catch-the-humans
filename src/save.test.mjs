@@ -72,6 +72,20 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
   assert(teamInds().at(-1).kind === 'animal' && G.flags.ANIMAL_LAST, '舊存檔的家畜換到最後');
   setTeamOrder([G.animal, a, b]); save(); load();
   assert(teamInds()[0].kind === 'animal', '之後自己調回第一個，不會再被換掉');
+  // 隊伍上限從 5 變 6：舊存檔的「永遠排最後」記成 4，讀進來之後再加一隻人類，家畜還是最後
+  const { TEAM_HUMANS } = await import('./save.js');
+  newGame('COW');
+  const five = ['ACE', 'ELSA', 'CHEF', 'THING', 'STORM'].map((id, i) => createIndividual('human', id, 5, 'CHOICE', { no: i + 1 }));
+  G.humans.push(...five); G.team = five.slice(0, 4).map((h) => h.uid); G.animalSlot = 4; delete G.flags.TEAM6;
+  // 同一份舊存檔：升級學過的招以前會忘掉，讀進來要補回來
+  G.animal.level = 30; G.animal.moves = ['RAMMING', 'RUMINATE', 'BULL_TEMPER', 'BULLFIGHT']; delete G.animal.stock; for (const h of G.humans) delete h.stock;
+  save(); load();
+  G.team.push(five[4].uid);
+  assert(TEAM_HUMANS === 5 && teamInds().length === 6 && teamInds().at(-1).kind === 'animal', '6 隻時家畜還是最後');
+  assert(G.animal.moves.length === 4 && G.animal.stock.join() === 'REVERSE_MILKING' && G.humans.every((h) => h.stock.length === 0 && h.moves.length === 2), '舊存檔忘掉的招補回來');
+  setTeamOrder([...five.slice(0, 4), G.animal, five[4]]); save(); load();
+  assert(teamInds()[4].kind === 'animal', '自己把家畜排第五個，存檔後還是第五個');
+  newGame('COW'); G.humans.push(a, b); setTeamOrder([a, b, G.animal]);
   // 沒上場的名單：不含隊伍裡的，等級高的在前面，同等級比肉質
   const extra = [['ACE', 3, 'A5'], ['ELSA', 8, 'CHOICE'], ['ACE', 8, 'PRIME'], ['ELSA', 8, 'A5']].map(([id, lv, g], i) => createIndividual('human', id, lv, g, { no: 3 + i }));
   G.humans.push(...extra);

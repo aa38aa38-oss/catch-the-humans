@@ -9,6 +9,7 @@ import { createIndividual } from '../src/individual.js';
 import { createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, damageOf, gainExp, expReward, rollWild } from '../src/battle.js';
 import { getMultiplier, fears } from '../src/elements.js';
 import { teamPower, trainerLevels } from '../src/levels.js';
+import { TEAM_HUMANS } from '../src/save.js';
 
 const N = Number(process.argv[2]) || 300;
 const ORDER = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'TRAIN_GYM', 'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
@@ -24,11 +25,11 @@ function pool(n) {
   return out;
 }
 /** counter：有準備的玩家會帶兩隻剋對方屬性的；gaps：每一隻比最高等級低幾級（最後一個是家畜） */
-function team(n, top, { counter = null, gaps = [0, 1, 2, 4, 3] } = {}) {
+function team(n, top, { counter = null, gaps = [0, 1, 2, 3, 4, 3] } = {}) {
   const p = pool(n), good = counter ? p.filter((s) => HUMANS[s].element === counter) : p, seen = new Set();
   while (seen.size < 2) seen.add(one(good));
-  while (seen.size < 4) seen.add(one(p));
-  return [...[...seen].map((s, i) => createIndividual('human', s, Math.max(3, top - gaps[i]), better())), createIndividual('animal', one(ANIMAL_ORDER), Math.max(3, top - gaps[4]))];
+  while (seen.size < TEAM_HUMANS) seen.add(one(p));
+  return [...[...seen].map((s, i) => createIndividual('human', s, Math.max(3, top - gaps[i]), better())), createIndividual('animal', one(ANIMAL_ORDER), Math.max(3, top - gaps.at(-1)))];
 }
 const bestMove = (st, s) => {
   const me = active(st, s), foe = active(st, 1 - s);
@@ -60,7 +61,7 @@ function fight(mine, foes) {
 
 // ── 每位訓練家的勝率 ──
 const TOP = { TRAIN_GYM: 13, NIGHT_MARKET: 20, HARBOR: 27, GORGE: 34, TOWER101: 41 };
-console.log('勝率（滿血、4 人類＋家畜、不用道具）：隨便帶／帶剋屬性的／有剋屬性但隊友落後 8 級');
+console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／帶剋屬性的／有剋屬性但隊友落後 8 級`);
 for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
   const tr = n.trainer; if (!tr) continue;
   const els = tr.team.map((t) => HUMANS[t.species].element), main = els.sort((a, b) => els.filter((x) => x === b).length - els.filter((x) => x === a).length)[0];
@@ -73,7 +74,7 @@ for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
     }
     return [Math.round((win / N) * 100), Math.round(turns / N)];
   };
-  const [a, turns] = rate({}), [b] = rate({ counter: fears(main) }), [c] = rate({ counter: fears(main), gaps: [0, 8, 8, 9, 6] });
+  const [a, turns] = rate({}), [b] = rate({ counter: fears(main) }), [c] = rate({ counter: fears(main), gaps: [0, 8, 8, 9, 9, 6] });
   console.log(`${[a, b, c].map((x) => `${String(x).padStart(4)}%`).join(' ')}  ${String(turns).padStart(3)} 回合  ${tr.name}`);
 }
 
@@ -87,7 +88,7 @@ for (const WILDS of [6, 12, 20]) {
       const w = rollWild(AREAS[one(areas)], rnd, GRADES, teamPower(mine.map((x) => x.level)));
       const lead = mine.length > 1 ? one(mine.slice(0, -1)) : mine[0];
       give(expReward({ level: w.level }), [lead]);
-      if (mine.length < 5 && i % 2) mine.splice(mine.length - 1, 0, createIndividual('human', w.species, w.level, w.gradeId));
+      if (mine.length <= TEAM_HUMANS && i % 2) mine.splice(mine.length - 1, 0, createIndividual('human', w.species, w.level, w.gradeId));
     }
     for (const npc of MAPS[id].npcs ?? []) if (npc.trainer) {
       const lv = trainerLevels(npc.trainer.team, teamPower(mine.map((x) => x.level)));

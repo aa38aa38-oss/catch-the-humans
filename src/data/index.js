@@ -23,5 +23,6 @@ export const DATA_VERSION = hash32(
     GRADES.map((g) => [g.id, g.statBonus]),
     'boost:0.03x10',
     'animal:any-slot',
+    'team:6',
   ]),
 ).toString(36);

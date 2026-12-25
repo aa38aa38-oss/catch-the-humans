@@ -372,17 +372,18 @@ export const clearText = () => (UI.text = null);
 
 /**
  * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?}；{hidden: true} 只管按鍵，清單由場景自己畫
- * 回傳選到的索引；按 B 取消回傳 -1
+ * 回傳選到的索引；按 B 取消回傳 -1。guard：打開後先不理按鍵幾毫秒（前一個畫面還在連按 A 時才不會誤選）
  */
-export function menu(items, box, { cancel = true, start = 0 } = {}) {
+export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
   // 舊的選單座標是照 320 寬寫的：貼齊右邊的選單，自動移到新的右邊
   if (box.x > 0 && box.x + box.w === 320) box = { ...box, x: box.x + W - 320 };
   return new Promise((res) => {
     const cols = box.cols ?? 1;
     const rows = box.rows ?? Math.ceil(items.length / cols);
     const M = (UI.menu = { items, index: start, top: 0, rows, cols, ...box });
-    const n = items.length;
+    const n = items.length, open = performance.now() + guard;
     const f = (k) => {
+      if (performance.now() < open) return;
       let i = M.index;
       if (k === 'UP') i -= cols;
       if (k === 'DOWN') i += cols;

@@ -5,10 +5,10 @@
 //   - 強化值：同種材料 +2、同屬性材料 +1（配方至少 +1），最多 10，每點能力 +3%
 //   - 肉質：取最好的；兩隻材料的肉質都不比主體差時，再升一級
 //   - 經驗值：每隻材料給「等級 × 4」
-//   - 招式傳承：可以從材料學會的招裡挑一招給主體。進化會換成新的招式，這時主體自己的舊招也可以挑
+//   - 招式：進化會多學到新種類的招，自己的舊招都留著；另外可以從材料會的招裡挑一招傳承給主體
 import { GRADES, HUMANS } from './data/index.js';
 import { RECIPES } from './data/recipes.js';
-import { defaultMoves } from './individual.js';
+import { learnedMoves, knownMoves, refillPp } from './individual.js';
 import { gainExp } from './battle.js';
 
 export const MAX_MATERIALS = 2;
@@ -50,9 +50,10 @@ export function synthPlan(main, materials) {
   if (materials.length === 2 && materials.every((m) => gradeIndex(m.gradeId) >= gradeIndex(main.gradeId))) grade = Math.min(GRADES.length - 1, grade + 1);
   const exp = materials.reduce((sum, m) => sum + m.level * 4, 0);
   const fee = 50 * materials.length + (recipe ? 200 : 0);
-  const moves = recipe ? defaultMoves('human', species, main.level) : [...main.moves];
-  const inherit = [...new Set([...(recipe ? main.moves : []), ...materials.flatMap((m) => m.moves)])].filter((id) => !moves.includes(id));
-  return { recipe, species, boost, gradeId: GRADES[grade].id, exp, fee, moves, inherit };
+  const known = knownMoves(main);
+  const learn = recipe ? learnedMoves('human', species, main.level).filter((id) => !known.includes(id)) : [];
+  const inherit = [...new Set(materials.flatMap(knownMoves))].filter((id) => !known.includes(id) && !learn.includes(id));
+  return { recipe, species, boost, gradeId: GRADES[grade].id, exp, fee, learn, inherit };
 }
 
 /** 選材料時的說明：這隻跟主體是什麼關係（recipe 會進化、same 同一種、element 同屬性、other 不同屬性），多餵牠強化多幾點、經驗多少 */
@@ -63,15 +64,14 @@ export function feedEffect(main, mats, m) {
   return { kind, boost: synthPlan(main, [...mats, m]).boost - before, exp: m.level * 4, block: synthBlock(main, [...mats, m]) };
 }
 
-/** 真的合成：直接改 main。招式傳承另外由呼叫的人處理。回傳 plan 加上升到的等級 */
+/** 真的合成：直接改 main。進化學到的招（plan.learn）和招式傳承由呼叫的人處理，滿 4 招時才問得到玩家。回傳 plan 加上升到的等級 */
 export function synthesize(main, materials) {
   const why = synthBlock(main, materials);
   if (why) throw new Error(why);
   const plan = synthPlan(main, materials);
   if (plan.species !== main.species) {
     main.species = plan.species;
-    main.moves = [...plan.moves];
-    main.pp = null;
+    refillPp(main);
   }
   main.boost = plan.boost;
   main.gradeId = plan.gradeId;

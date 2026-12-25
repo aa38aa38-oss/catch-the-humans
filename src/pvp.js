@@ -8,7 +8,7 @@ import { toWire, fromWire } from './individual.js';
 import { hash32 } from './rng.js';
 
 export const PVP_LEVEL = 50;
-export const TEAM_MAX = 5; // 家畜 1 + 人類 4
+export const TEAM_MAX = 6; // 家畜 1 + 人類 5（跟 save.js 的 TEAM_HUMANS 一起改）
 
 /**
  * 對戰模式：

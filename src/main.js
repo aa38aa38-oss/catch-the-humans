@@ -11,13 +11,14 @@ import { GENERIC_CAUGHT } from './data/humans.js';
 import { TEXT, INTRO } from './data/text.js';
 import { ELEMENT_NAMES, beats, fears, getMultiplier } from './elements.js';
 import { drawMoveInfo, drawMark, elementHelp, drawHelp } from './help.js';
-import { createIndividual, nameOf, movesLearnedAt, MOVE_SLOTS } from './individual.js';
+import { createIndividual, nameOf, movesLearnedAt, knownMoves, refillPp } from './individual.js';
+import { movesScreen, drawMoves, learnMove as learnFlow } from './moves-screen.js';
 import { canConnect, openRoom } from './net.js';
 import { myPresence, checkOpponent, setupBattle, encodeAct, mustChoose, stepActions } from './pvp.js';
 import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
-import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS } from './save.js';
+import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS, ALWAYS_LAST } from './save.js';
 import { explore, drawWorld, placeAt, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
 import { teamPower, trainerPower, trainerLevels } from './levels.js';
@@ -384,12 +385,15 @@ function drawRanch(now) {
   ctx.fillStyle = C.night;
   ctx.fillRect(0, 0, W, H);
   if (art) ctx.drawImage(art.back, 0, 0);
-  teamInds().filter((x) => x.kind === 'human').forEach((h, i) => {
-    const ring = [48, 99, 182, 232][i]; // 圖上鐵環的位置
-    const x = ring + Math.sin(now / 240 + i * 1.7) * 2;
-    chain(ring, 80, x, 132, 2);
-    sprite(h.species, x - 28, 110, 2, { smooth: true });
-  });
+  const humans = teamInds().filter((x) => x.kind === 'human');
+  // [圖上鐵環的位置, 站的位置, 往後站多少]。5 隻時左邊那間關 3 隻，第 5 隻站後面中間（先畫，才會被前面的擋住）
+  const spot = humans.length > 4 ? [[48, 36, 0], [99, 112, 0], [182, 182, 0], [232, 232, 0], [99, 74, 7]] : [48, 99, 182, 232].map((x) => [x, x, 0]);
+  for (const i of [4, 0, 1, 2, 3]) {
+    if (!humans[i]) continue;
+    const [ring, at, back] = spot[i], x = at + Math.sin(now / 240 + i * 1.7) * 2;
+    chain(ring, 80, x, 132 - back, 2);
+    sprite(humans[i].species, x - 28, 110 - back, 2, { smooth: true });
+  }
   if (art?.front) ctx.drawImage(art.front, 0, 0);
   const a = G.animal;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
@@ -460,7 +464,8 @@ function drawLobby(now) {
         }
       }
     });
-    teamInds().forEach((ind, i) => sprite(ind.species, 22 + i * 70, 134, 2));
+    const team = teamInds(), gap = Math.min(70, (W - 88) / (team.length - 1 || 1));
+    team.forEach((ind, i) => sprite(ind.species, 12 + i * gap, 134, 2));
   }
   box(0, 192, W, 96);
   drawText();
@@ -543,7 +548,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -800,12 +805,13 @@ function drawStats() {
   ctx.fillRect(0, 0, W, H);
   box(0, 0, W, H);
   text(moves ? 'A 看能力　B 返回' : 'A 招式說明　B 返回', W - 18, 262, C.soft, FONT, 'right');
+  if (moves && ind.stock?.length) text(`另外存了 ${ind.stock.length} 招`, 18, 262, C.soft);
   if (moves) {
     f.moves.forEach((m, i) => {
-      const y = 14 + i * 61;
+      const y = 13 + i * 62;
       text(MOVES[m].name, 18, y + 1);
       drawMoveInfo(m, 136, y, W - 154, { pp: f.pp[i] });
-      if (i) { ctx.fillStyle = C.line; ctx.fillRect(18, y - 6, W - 36, 1); }
+      if (i) { ctx.fillStyle = C.line; ctx.fillRect(18, y - 3, W - 36, 1); }
     });
     return;
   }
@@ -929,7 +935,7 @@ async function secretTour() {
   G.animal = createIndividual('animal', ANIMAL_ORDER[a], level);
 
   show('帶哪些人類夥伴？');
-  const p = await menu(['自己挑（最多 4 隻）', '用目前的隊伍', '只帶主角'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
+  const p = await menu([`自己挑（最多 ${TEAM_HUMANS} 隻）`, '用目前的隊伍', '只帶主角'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
   if (p < 0) return;
   if (p === 2) G.team = [];
   if (p === 1) for (const h of teamInds()) if (h.kind === 'human') h.level = level;
@@ -956,7 +962,7 @@ async function secretTour() {
   BADGES.slice(0, t === 0 ? BADGES.length : badges).forEach((b) => (G.flags[`BADGE:${b}`] = true));
   if (t === 0) for (const map of Object.values(MAPS)) for (const n of map.npcs ?? []) if (n.trainer) G.flags[n.trainer.id] = true;
   for (const k of [...Object.keys(SKILLS).map((s) => `SKILL:${s}`), ...Object.keys(MAPS).map((s) => `SEEN:${s}`)]) G.flags[k] = true; // 能力全會、哪裡都能飛
-  G.animalSlot = TEAM_HUMANS;
+  G.animalSlot = ALWAYS_LAST;
   G.money = 99999;
   G.bag = Object.fromEntries(Object.keys(ITEMS).map((k) => [k, 20]));
   G.repel = 0;
@@ -1075,8 +1081,8 @@ function drawSecret(now) {
   } else {
     text('暗門・測試室', 18, 14, '#f6f4ea');
     const team = teamInds();
-    team.forEach((ind, i) => sprite(ind.species, 8 + i * 42, 120, i ? 1.5 : 2));
-    team.forEach((ind, i) => text(`Lv${ind.level}`, 8 + i * 42, 168, C.soft));
+    team.forEach((ind, i) => sprite(ind.species, 8 + i * 35, 120, i ? 1.5 : 2));
+    team.forEach((ind, i) => text(`Lv${ind.level}`, 8 + i * 35, 168, C.soft));
   }
   if (UI.text) { box(0, 192, W, 96); drawText(); }
   drawMenu();
@@ -1205,7 +1211,7 @@ async function doSynth() {
   const found = plan.recipe && G.recipes.includes(plan.recipe.id);
   const result = plan.recipe && !found ? '？？？' : HUMANS[plan.species].name;
   await say(`結果：${result}　肉質 ${gradeOf(plan.gradeId).name}　強化 +${plan.boost}　經驗 ${plan.exp}`);
-  if (plan.recipe) await say('進化後會換成新的招式。舊的招式可以挑一招留下來。');
+  if (plan.recipe) await say('進化後會多學到新的招式，舊的招式也會留著。');
   if (G.money < plan.fee) return say(`加工費要 ${plan.fee} 元，錢不夠。`);
   show(`加工費 ${plan.fee} 元。材料${mats.map(nameOf).join('、')}會消失。`);
   if ((await menu(['合成', '取消'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
@@ -1226,27 +1232,28 @@ async function doSynth() {
   });
   scene = 'ranch';
   music('ranch');
+  for (const mv of res.learn) await learnMove(main, mv); // 進化成新種類，學會牠的招
   if (res.levels.length) {
     jingle('levelup');
     await say(`${nameOf(main)}升到了 Lv.${main.level}！`);
-    for (const lv of res.levels) for (const mv of movesLearnedAt('human', main.species, lv)) await learnMove(main, nameOf(main), mv);
+    for (const lv of res.levels) for (const mv of movesLearnedAt('human', main.species, lv)) await learnMove(main, mv);
   }
   // 招式傳承
-  const inherit = res.inherit.filter((id) => !main.moves.includes(id));
+  const inherit = res.inherit.filter((id) => !knownMoves(main).includes(id));
   if (inherit.length) {
-    show(res.recipe ? '要多留哪一招？自己的舊招、材料的招都可以。（B：不用）' : '要傳承材料的哪一招？（B：不用）');
+    show('要傳承材料的哪一招？（B：不用）');
     const i = await menu(inherit.map((id) => MOVES[id].name), {
       ...LIST_BOX,
       extra: (idx) => {
         const X = 160, w = W - X - 24;
         text(MOVES[inherit[idx]].name, X, 16, '#3c7a3c');
         drawMoveInfo(inherit[idx], X, 38, w);
-        text(`${nameOf(main)}現在會的招式：`, X, 112, C.soft);
+        text(`${nameOf(main)}帶上場的招式：`, X, 112, C.soft);
         main.moves.forEach((m, k) => text(MOVES[m].name, X + (k % 2) * 102, 132 + Math.floor(k / 2) * 20, C.soft));
       },
     });
     clearText();
-    if (i >= 0) await learnMove(main, nameOf(main), inherit[i]);
+    if (i >= 0) await learnMove(main, inherit[i]);
   }
   save();
 }
@@ -1308,7 +1315,8 @@ function hpOf(ind) {
 }
 
 // ───────── 隊伍畫面：上半是上場隊伍，下半是還沒上場的人類 ─────────
-const TEAM_SLOTS = TEAM_HUMANS + 1, BENCH_ROWS = 4;
+const TEAM_SLOTS = TEAM_HUMANS + 1, BENCH_ROWS = 4, TEAM_ROW = 21;
+const TEAM_Y = 36, BENCH_Y = TEAM_Y + TEAM_SLOTS * TEAM_ROW + 26; // 上半部、下半部第一列的位置
 let TEAM = null; // { list, rows, bench, index, top, title, from, to }：list 是隊伍（空位是 null）接著場外的人類；from～to 是現在可以選的範圍
 
 /** 一列要顯示的字：編號、名字、等級、體力、肉質 */
@@ -1334,15 +1342,15 @@ function drawTeam() {
   text(T.title ?? '上場隊伍', 18, 14);
   if (!T.title) text('第一個最先上場', W - 18, 14, C.soft, FONT, 'right');
   ctx.fillStyle = C.line;
-  ctx.fillRect(16, 154, W - 32, 2);
-  text(`還沒上場　${T.bench.length} 隻`, 18, 161);
-  if (!T.title && T.bench.length) text('按 A 換上場', W - 18, 161, C.soft, FONT, 'right');
-  if (!T.bench.length) text(G.humans.length ? '抓到的人類都在隊伍裡了。' : '還沒有抓到人類。', 28, 185, C.soft);
+  ctx.fillRect(16, BENCH_Y - 27, W - 32, 2);
+  text(`還沒上場　${T.bench.length} 隻`, 18, BENCH_Y - 22);
+  if (!T.title && T.bench.length) text('按 A 換上場', W - 18, BENCH_Y - 22, C.soft, FONT, 'right');
+  if (!T.bench.length) text(G.humans.length ? '抓到的人類都在隊伍裡了。' : '還沒有抓到人類。', 28, BENCH_Y, C.soft);
 
   T.rows.forEach((r, i) => {
     const k = i - TEAM_SLOTS - T.top;
     if (i >= TEAM_SLOTS && (k < 0 || k >= BENCH_ROWS)) return;
-    const y = i < TEAM_SLOTS ? 37 + i * 23 : 185 + k * 23;
+    const y = i < TEAM_SLOTS ? TEAM_Y + i * TEAM_ROW : BENCH_Y + k * TEAM_ROW;
     if (i === T.index) cursor(16, y);
     ctx.globalAlpha = i >= T.from && i < T.to ? 1 : 0.35; // 現在不能選的變淡
     if (!r) text('（空位）', 58, y, C.soft);
@@ -1356,11 +1364,11 @@ function drawTeam() {
     ctx.globalAlpha = 1;
   });
   if (T.bench.length > BENCH_ROWS) {
-    const h = BENCH_ROWS * 23 - 4;
+    const h = BENCH_ROWS * TEAM_ROW - 4;
     ctx.fillStyle = C.line;
-    ctx.fillRect(W - 15, 185, 4, h);
+    ctx.fillRect(W - 15, BENCH_Y, 4, h);
     ctx.fillStyle = C.ink;
-    ctx.fillRect(W - 15, 185 + (h * T.top) / T.bench.length, 4, (h * BENCH_ROWS) / T.bench.length);
+    ctx.fillRect(W - 15, BENCH_Y + (h * T.top) / T.bench.length, 4, (h * BENCH_ROWS) / T.bench.length);
   }
   if (UI.text) { box(0, 192, W, 96); drawText(); }
   drawMenu();
@@ -1398,9 +1406,10 @@ async function teamScreen() {
     }
 
     const inTeam = at < TEAM_SLOTS, human = ind.kind === 'human';
-    const opts = inTeam ? ['看能力', '換位置', ...(human && bench.length ? ['換別隻'] : []), ...(human ? ['移出隊伍'] : [])] : ['看能力', '換上場'];
+    const opts = inTeam ? ['看能力', '換招式', '換位置', ...(human && bench.length ? ['換別隻'] : []), ...(human ? ['移出隊伍'] : [])] : ['看能力', '換招式', '換上場'];
     const c = opts[await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 })];
     if (c === '看能力') await statsScreen(ind);
+    if (c === '換招式') { scene = 'moves'; await movesScreen(ind); }
     if (c === '換位置') {
       const j = await pickRow(0, team.length, { title: `${nameOf(ind)}要跟誰換位置？`, start: at });
       if (j >= 0) { [team[at], team[j]] = [team[j], team[at]]; at = j; setTeamOrder(team); }
@@ -1615,6 +1624,9 @@ async function chooseMove() {
   }
 }
 
+/** 列出整隊的選單框：6 隻時列距縮小，一次看得完 */
+const teamBox = (n) => ({ x: 0, y: 0, w: W, h: 192, rowH: n > 5 ? 29 : 34 });
+
 /** 選隊伍裡的一隻。forced：一定要選（倒下補人） */
 async function chooseMember({ forced = false } = {}) {
   const side = B.st.sides[B.me];
@@ -1625,11 +1637,12 @@ async function chooseMember({ forced = false } = {}) {
     const tip = foe.element ? `\n對方是${ELEMENT_NAMES[foe.element]}屬性，派${ELEMENT_NAMES[fears(foe.element)]}屬性最有利。` : '';
     show(`要${forced ? '派' : '換'}誰上場？${tip}`);
     const start = Math.max(0, side.team.findIndex((f, j) => f.hp > 0 && j !== side.active));
+    const area = teamBox(items.length);
     const i = await menu(items, {
-      x: 0, y: 0, w: W, h: 192, rowH: 34,
+      ...area,
       extra: () => side.team.forEach((f, k) => {
         if (!f.element) return;
-        const k2 = getMultiplier(f.element, foe.element), y = 14 + k * 34;
+        const k2 = getMultiplier(f.element, foe.element), y = 14 + k * area.rowH;
         chip(ELEMENT_NAMES[f.element], 332, y, ELEMENT_COL[f.element]);
         if (k2 !== 1) text(k2 > 1 ? '▲' : '▼', 314, y, k2 > 1 ? C.hpG : C.hpR);
       }),
@@ -1677,7 +1690,7 @@ async function fieldBag() {
     const j = await menu(team.map((ind) => {
       const [hp, max] = hpOf(ind);
       return `${nameOf(ind)} Lv${ind.level} ${hp > 0 ? `${hp}/${max}` : '倒下'}`;
-    }), LIST_BOX);
+    }), teamBox(team.length));
     if (j < 0) continue;
     const ind = team[j];
     const [hp, max] = hpOf(ind);
@@ -1689,7 +1702,7 @@ async function fieldBag() {
       ind.exp = 0;
       jingle('levelup');
       await say(`${nameOf(ind)}吃了${it.name}，升到 Lv.${ind.level}！`);
-      for (const m of movesLearnedAt(ind.kind, ind.species, ind.level)) await learnMove(ind, nameOf(ind), m);
+      for (const m of movesLearnedAt(ind.kind, ind.species, ind.level)) await learnMove(ind, m);
       if (ind.hp != null) ind.hp += makeFighter(ind, 0, 0).stats.hp - oldMax;
       save();
       continue;
@@ -1707,7 +1720,7 @@ async function fieldBag() {
       if (ind.species === 'CHICKEN') await say('……雞決定不要去想它是用什麼做的。');
     } else if (it.kind === 'pp') {
       if (!ind.pp) { await say(`${nameOf(ind)}的招式次數已經是滿的。`); continue; }
-      ind.pp = null;
+      refillPp(ind);
       await say(`${nameOf(ind)}喝了${it.name}，招式次數全部回滿了！`);
     }
     addItem(id, -1);
@@ -1732,7 +1745,7 @@ async function battleBag(canCatch) {
     }
     const side = B.st.sides[0];
     show(`要給誰用${it.name}？`);
-    const j = await menu(side.team.map((f) => `${f.name} Lv${f.level} ${f.hp > 0 ? `${f.hp}/${f.stats.hp}` : '倒下'}`), LIST_BOX);
+    const j = await menu(side.team.map((f) => `${f.name} Lv${f.level} ${f.hp > 0 ? `${f.hp}/${f.stats.hp}` : '倒下'}`), teamBox(side.team.length));
     if (j < 0) continue;
     const f = side.team[j];
     if (it.kind === 'revive') {
@@ -1768,6 +1781,8 @@ async function battleBag(canCatch) {
     } else {
       addItem(id, -1);
       f.pp = f.moves.map((m) => MOVES[m].pp);
+      const own = findInd(f.uid);
+      if (own) refillPp(own); // 存起來的招也一起回滿
       await say(`${f.name}喝了${it.name}，招式次數全部回滿了！`);
     }
     return 'used';
@@ -2128,18 +2143,18 @@ async function afterBattle(joined, exp, wiped = false) {
     ind.pp = [...f.pp];
   }
   if (exp > 0) {
-    for (const f of B.st.sides[0].team) {
-      if (f.hp <= 0) continue;
-      const ind = findInd(f.uid);
-      if (!ind) continue;
-      // 沒上場的隊員在旁邊看，也學到一半
-      const got = joined.has(f.uid) ? exp : Math.ceil(exp / 2);
+    // 沒上場的隊員在旁邊看，也學到一半；合成一句講完，隊伍變大才不用多按好幾次 A
+    const alive = B.st.sides[0].team.filter((f) => f.hp > 0 && findInd(f.uid)), half = Math.ceil(exp / 2);
+    const watched = alive.filter((f) => !joined.has(f.uid));
+    for (const f of [...alive.filter((x) => joined.has(x.uid)), ...watched]) {
+      const ind = findInd(f.uid), got = joined.has(f.uid) ? exp : half;
       const oldMax = makeFighter(ind, 0, 0).stats.hp;
-      await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
+      if (joined.has(f.uid) || watched.length === 1) await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
+      else if (f === watched[0]) await say(`在旁邊看的 ${watched.length} 隻隊員，\n每隻也得到了 ${half} 點經驗值！`);
       for (const lv of gainExp(ind, got)) {
         jingle('levelup');
         await say(fill(TEXT.levelUp, { animal: f.name, level: lv }));
-        for (const m of movesLearnedAt(ind.kind, ind.species, lv)) await learnMove(ind, f.name, m);
+        for (const m of movesLearnedAt(ind.kind, ind.species, lv)) await learnMove(ind, m);
       }
       const newMax = makeFighter(ind, 0, 0).stats.hp;
       if (ind.hp != null) ind.hp = Math.min(newMax, ind.hp + newMax - oldMax); // 升級多出來的體力直接加上去
@@ -2153,50 +2168,10 @@ async function afterBattle(joined, exp, wiped = false) {
   return wiped ? 'lose' : 'done';
 }
 
-/** 學新招。招式滿 4 個時讓玩家選一招忘掉，也可以放棄 */
-async function learnMove(ind, name, moveId) {
-  const mv = MOVES[moveId].name;
-  if (ind.moves.includes(moveId)) return;
-  if (ind.moves.length < MOVE_SLOTS) {
-    ind.moves.push(moveId);
-    if (ind.pp) ind.pp.push(MOVES[moveId].pp);
-    sfx('ping');
-    await say(`${name}學會了${mv}！`);
-    return;
-  }
-  for (;;) {
-    await say(`${name}想學${mv}，但是已經會 4 招了。`);
-    show(`要忘掉哪一招，換成${mv}？`);
-    const items = [...ind.moves.map((m) => MOVES[m].name), '不學新招'];
-    // 右邊上下對照：上面是新招，下面是游標指到、會被忘掉的那一招
-    const i = await menu(items, {
-      x: 0, y: 0, w: W, h: 192, rowH: 34,
-      extra: (idx) => {
-        const X = 160, w = W - X - 16;
-        ctx.fillStyle = '#e8f0d4'; ctx.fillRect(X - 6, 12, w + 10, 82);
-        ctx.fillStyle = '#f4e0dc'; ctx.fillRect(X - 6, 98, w + 10, 82);
-        text(`新招：${mv}`, X, 15, '#3c7a3c');
-        drawMoveInfo(moveId, X, 33, w);
-        const old = ind.moves[idx];
-        text(old ? `忘掉：${MOVES[old].name}` : '四招都留著', X, 101, C.hpR);
-        if (old) drawMoveInfo(old, X, 119, w, { pp: ind.pp?.[idx] ?? MOVES[old].pp });
-      },
-    }, { cancel: false });
-    if (i === MOVE_SLOTS) {
-      show(`真的不學${mv}嗎？`);
-      if ((await menu(['不學了', '再想想'], { x: 180, y: 192, w: 140, h: 96, rowH: 30 }, { cancel: false })) === 0) {
-        await say(`${name}沒有學${mv}。`);
-        return;
-      }
-      continue;
-    }
-    const old = MOVES[ind.moves[i]].name;
-    ind.moves[i] = moveId;
-    if (ind.pp) ind.pp[i] = MOVES[moveId].pp;
-    sfx('ping');
-    await say(`一、二……噗！${name}忘掉了${old}，學會了${mv}！`);
-    return;
-  }
+/** 學新招：有空位就直接學會，滿 4 招時開「換招式」畫面問玩家。學過的招都會留著 */
+function learnMove(ind, id) {
+  const back = scene;
+  return learnFlow(ind, id, { enter: () => (scene = 'moves'), leave: () => (scene = back) });
 }
 
 async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {

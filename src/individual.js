@@ -1,6 +1,6 @@
 // 「個體」：玩家擁有的每一隻家畜或人類。存檔、組隊、連線傳給對手的都是它。
 // 種族值不存在個體裡，只存物種 id，所以之後調整數值會自動套用。
-// 個體自己記得「目前會的招式」（最多 4 招），因為每隻學到、忘掉的招不一樣。
+// 個體自己記得會哪些招：moves 是帶上場的（最多 4 招），stock 是存起來的。學過的招不會忘掉，隨時可以換。
 import { ANIMALS, HUMANS, MOVES, speciesOf, gradeOf } from './data/index.js';
 import { randomId } from './rng.js';
 import { MAX_BOOST, boostedName } from './ranch.js';
@@ -11,12 +11,44 @@ export const MOVE_SLOTS = 4;
 export const movesLearnedAt = (kind, species, level) =>
   (speciesOf(kind, species).learnset ?? []).filter((e) => e.level === level).map((e) => e.move);
 
-/** 一隻剛遇到的個體會的招：初始招式＋到目前等級為止升級學到的，保留最後 4 招 */
-export function defaultMoves(kind, species, level) {
+/** 這個物種到某等級為止會的招：初始招式＋升級學到的，照學會的順序 */
+export function learnedMoves(kind, species, level) {
   const sp = speciesOf(kind, species);
   const learned = (sp.learnset ?? []).filter((e) => e.level <= level).sort((a, b) => a.level - b.level).map((e) => e.move);
-  const all = [...sp.moves, ...learned].filter((m, i, arr) => arr.indexOf(m) === i);
-  return all.slice(-MOVE_SLOTS);
+  return [...new Set([...sp.moves, ...learned])];
+}
+
+/** 會的招式全部：先是帶上場的，接著是存起來的 */
+export const knownMoves = (ind) => [...ind.moves, ...(ind.stock ?? [])];
+
+/** 學會一招。有空位就直接帶上場（回傳 'on'），滿 4 招就先存起來（'stock'），早就會了回傳 null */
+export function gainMove(ind, id) {
+  if (knownMoves(ind).includes(id)) return null;
+  if (ind.moves.length < MOVE_SLOTS) {
+    ind.moves.push(id);
+    ind.pp?.push(MOVES[id].pp);
+    return 'on';
+  }
+  ind.stock = [...(ind.stock ?? []), id];
+  return 'stock';
+}
+
+/** knownMoves 裡的第 a、b 招互換位置。剩下的次數（PP）跟著招式走，換來換去不會變多 */
+export function swapMoves(ind, a, b) {
+  const n = ind.moves.length, list = knownMoves(ind);
+  const left = list.map((m, i) => (i < n ? ind.pp?.[i] : ind.stockPp?.[m]) ?? MOVES[m].pp);
+  for (const arr of [list, left]) [arr[a], arr[b]] = [arr[b], arr[a]];
+  const full = list.every((m, i) => left[i] >= MOVES[m].pp);
+  ind.moves = list.slice(0, n);
+  ind.stock = list.slice(n);
+  ind.pp = full ? null : left.slice(0, n);
+  ind.stockPp = full ? null : Object.fromEntries(ind.stock.map((m, i) => [m, left[n + i]]));
+}
+
+/** 招式次數全部回滿（存起來的也一起） */
+export function refillPp(ind) {
+  ind.pp = null;
+  ind.stockPp = null;
 }
 
 /** 這個物種「有可能」會的所有招式（升級、進化、招式學習器、合成傳承），用來檢查對手傳來的招式 */
@@ -32,7 +64,8 @@ export function learnableMoves(kind, species) {
  * @param species 物種 id，例如 'COW'、'ACE'
  */
 export function createIndividual(kind, species, level, gradeId = 'CHOICE', extra = {}) {
-  return { uid: randomId(), kind, species, level, exp: 0, gradeId, moves: defaultMoves(kind, species, level), ...extra };
+  const all = learnedMoves(kind, species, level); // 超過 4 招時帶最後學的，其他先存起來
+  return { uid: randomId(), kind, species, level, exp: 0, gradeId, moves: all.slice(-MOVE_SLOTS), stock: all.slice(0, -MOVE_SLOTS), ...extra };
 }
 
 export const nameOf = (ind) => boostedName(speciesOf(ind.kind, ind.species).name, ind.boost);

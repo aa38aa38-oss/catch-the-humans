@@ -1,20 +1,21 @@
 // 存檔：只存在這支手機的瀏覽器裡。
 // 存檔有版本號，之後格式改變時寫一個 migrate 步驟，舊存檔就能升級而不會壞掉。
-import { createIndividual, defaultMoves } from './individual.js';
+import { createIndividual, learnedMoves, gainMove, refillPp } from './individual.js';
 import { START, FIRST_RESPAWN, MAPS } from './data/maps/index.js';
 import { ITEMS, STARTING_BAG, STARTING_MONEY } from './data/items.js';
 import { ANIMALS, HUMANS } from './data/index.js';
 
 const KEY = 'cth-save';
 export const SAVE_VERSION = 2;
-export const TEAM_HUMANS = 4; // 隊伍：家畜 1 + 人類 4
+export const TEAM_HUMANS = 5; // 隊伍：家畜 1 + 人類 5
+export const ALWAYS_LAST = 99; // animalSlot 的特別值：家畜永遠排最後，之後加入的人類都在牠前面
 
 /** 遊戲進度。humans：所有收服的人類個體（多了 no 耳標編號） */
 export const G = {
   v: SAVE_VERSION,
   animal: null,
   humans: [],
-  team: [], // 上場的人類 uid，最多 4 個
+  team: [], // 上場的人類 uid，最多 TEAM_HUMANS 個
   nextNo: 1,
   pos: { ...START }, // 目前在地圖上的位置
   respawn: { ...FIRST_RESPAWN }, // 最後一次休息的回復點
@@ -27,7 +28,7 @@ export const G = {
   best: {}, // 圖鑑：每種人類抓過的最高肉質
   caught: {}, // 每種人類總共抓過幾隻（抓滿 4 隻可以快速收服）
   pvp: { w: 0, l: 0, d: 0 },
-  animalSlot: TEAM_HUMANS, // 家畜在隊伍裡排第幾個（0 = 第一個上場；TEAM_HUMANS = 永遠排最後）
+  animalSlot: ALWAYS_LAST, // 家畜在隊伍裡排第幾個（0 = 第一個上場）
   recipes: [], // 已經發現的合成配方
 };
 
@@ -35,7 +36,7 @@ export function newGame(animalId) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
-    flags: { QUESTS: true, ANIMAL_LAST: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: TEAM_HUMANS, recipes: [],
+    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [],
   });
   save();
 }
@@ -50,20 +51,20 @@ export const badgeCount = () => Object.keys(G.flags).filter((k) => k.startsWith(
 export function healAll() {
   for (const ind of [G.animal, ...G.humans]) {
     ind.hp = null;
-    ind.pp = null;
+    refillPp(ind);
   }
 }
 /** 隊伍（照上場順序）：家畜可以排在任何位置，第一個就是戰鬥時先上場的 */
 export function teamInds() {
   const hs = G.team.map(findHuman).filter(Boolean);
-  const k = Math.max(0, Math.min(G.animalSlot ?? TEAM_HUMANS, hs.length));
+  const k = Math.max(0, Math.min(G.animalSlot ?? ALWAYS_LAST, hs.length));
   return [...hs.slice(0, k), G.animal, ...hs.slice(k)];
 }
 
 /** 用新的順序設定隊伍（inds 要包含家畜）。家畜排在最後面時記成「永遠最後」，之後抓到新的人類也會排在牠前面 */
 export function setTeamOrder(inds) {
   const at = inds.findIndex((x) => x.kind === 'animal');
-  G.animalSlot = at < 0 || at === inds.length - 1 ? TEAM_HUMANS : at;
+  G.animalSlot = at < 0 || at === inds.length - 1 ? ALWAYS_LAST : at;
   G.team = inds.filter((x) => x.kind === 'human').map((x) => x.uid);
 }
 
@@ -174,13 +175,20 @@ export function load() {
     best: d.best ?? bestOf(d.humans ?? []),
     caught: d.caught ?? countOf(d.humans ?? []),
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
-    animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : TEAM_HUMANS,
+    animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : ALWAYS_LAST,
     recipes: d.recipes ?? [],
   });
   G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);
   // 舊存檔第一次進來：家畜換到最後面。之後玩家自己調整的順序會保留
-  if (!G.flags.ANIMAL_LAST) Object.assign(G, { animalSlot: TEAM_HUMANS, flags: { ...G.flags, ANIMAL_LAST: true } });
-  for (const ind of [G.animal, ...G.humans]) if (!ind.moves?.length) ind.moves = defaultMoves(ind.kind, ind.species, ind.level);
+  if (!G.flags.ANIMAL_LAST) Object.assign(G, { animalSlot: ALWAYS_LAST, flags: { ...G.flags, ANIMAL_LAST: true } });
+  // 隊伍上限以前是 5 隻，「永遠排最後」記成 4；現在 4 是真的第五個，要換成新的記法
+  if (!G.flags.TEAM6) Object.assign(G, { animalSlot: G.animalSlot >= 4 ? ALWAYS_LAST : G.animalSlot, flags: { ...G.flags, TEAM6: true } });
+  // 以前的招式會忘掉：把升級學過的補回來，放不下的存起來
+  for (const ind of [G.animal, ...G.humans]) if (!ind.stock) {
+    ind.moves ??= [];
+    ind.stock = [];
+    for (const m of learnedMoves(ind.kind, ind.species, ind.level)) gainMove(ind, m);
+  }
   save();
   try { localStorage.removeItem('cth-save-v1'); } catch {}
   return true;

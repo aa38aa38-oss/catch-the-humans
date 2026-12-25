@@ -7,7 +7,9 @@ import { describeMove, moveStats } from './move-text.js';
 import { habitatsOf, isLocal } from './data/areas.js';
 import { ANIMALS, HUMANS, MOVES, GRADES, AREAS, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
-import { createIndividual, toWire, fromWire, defaultMoves, movesLearnedAt, learnableMoves } from './individual.js';
+import { createIndividual, toWire, fromWire, learnedMoves, knownMoves, gainMove, swapMoves, refillPp, movesLearnedAt, learnableMoves, MOVE_SLOTS } from './individual.js';
+import { TEAM_HUMANS } from './save.js';
+import { TEAM_MAX } from './pvp.js';
 import { MAPS, START, FIRST_RESPAWN } from './data/maps/index.js';
 import { synthesize, synthPlan, synthBlock, feedEffect, shipPrice, MAX_BOOST } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
@@ -156,8 +158,10 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
 
 // ── 連線 PK：模擬兩支手機各自計算 ──
 {
-  const teamA = [animal('CHICKEN', 9), human('ACE', 3, 'A5'), human('FIREFIGHTER', 12)];
-  const teamB = [animal('COW', 30), human('THING', 7, 'PRIME'), human('IRON_FAN', 5)];
+  assert.equal(TEAM_MAX, TEAM_HUMANS + 1, '連線的隊伍上限要跟遊戲裡一樣');
+  const teamA = [animal('CHICKEN', 9), human('ACE', 3, 'A5'), human('FIREFIGHTER', 12), human('MOUNTAIN_MONKEY', 9), human('BULL_KING', 20), human('ELSA', 20)];
+  const teamB = [animal('COW', 50), human('THING', 7, 'PRIME'), human('IRON_FAN', 5), human('CHEF', 8), human('SANTA', 8), human('MINER', 8)];
+  assert.ok(teamA.length === TEAM_MAX && teamB[0].moves.length === MOVE_SLOTS, '用滿隊、滿招測');
   const pa = myPresence({ nonce: 'aaa111', team: teamA });
   const pb = myPresence({ nonce: 'zzz999', team: teamB });
   assert.equal(pa.v, DATA_VERSION);
@@ -165,7 +169,8 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   assert.equal(checkOpponent({ ...pb, v: 'old' }).reason, 'version');
   assert.equal(checkOpponent({ ...pb, team: [toWire(teamB[1])] }).reason, 'team', '隊伍第一隻一定要是家畜');
   assert.equal(checkOpponent({ ...pb, team: [{ k: 'h', s: 'NOPE' }] }).reason, 'team');
-  assert.ok(JSON.stringify(myPresence({ nonce: 'x'.repeat(10), team: teamA, acts: Array(150).fill('m1') })).length < 4096, '狀態要小於 4KB');
+  assert.equal(checkOpponent({ ...pb, team: [...pb.team, toWire(human('ACE'))] }).reason, 'team', '隊伍不能超過上限');
+  assert.ok(JSON.stringify(myPresence({ nonce: 'x'.repeat(10), team: teamB, acts: Array(400).fill('m1') })).length < 4096, '狀態要小於 4KB');
 
   // 公平賽：肉質、強化都不算；無差別賽照算
   const fairA = setupBattle({ ...pa, mode: 'fair' }, { ...pb, mode: 'fair' });
@@ -182,12 +187,12 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   // 每一步：需要選的一方隨機選，另一方傳 n；雙方各自套用
   const acts = [[], []];
   const logs = [[], []];
-  for (let k = 0; k < 400 && A.state.winner === null; k++) {
+  for (let k = 0; k < 900 && A.state.winner === null; k++) {
     for (const s of [0, 1]) {
       let a = null;
       if (mustChoose(A.state, s)) {
         if (A.state.need.length) a = { type: 'switch', slot: aliveSlots(A.state, s).at(-1) };
-        else a = Math.random() < 0.15 ? { type: 'switch', slot: Math.floor(Math.random() * 3) } : { type: 'move', index: Math.floor(Math.random() * 2) };
+        else a = Math.random() < 0.15 ? { type: 'switch', slot: Math.floor(Math.random() * TEAM_MAX) } : { type: 'move', index: Math.floor(Math.random() * 2) };
       }
       acts[s].push(encodeAct(a));
     }
@@ -273,13 +278,18 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
     const e = feedEffect(human('ACE'), mats.map((x) => human(x)), human(m, 9));
     assert.deepEqual([e.kind, e.boost, e.exp, e.block], [kind, boost, 36, null], `材料說明 ${m}`);
   }
-  // 配方：誰當主體都可以，招式換成新物種的
+  // 配方：誰當主體都可以。進化會多學到新物種的招，自己的舊招（帶上場的、存起來的）都不會不見
   for (const [a, b] of [['CHEF', 'ANGLER'], ['ANGLER', 'CHEF']]) {
-    const m = human(a, 12);
-    m.moves = ['HEADBUTT_KEEP'];
-    assert.ok(synthPlan(m, [human(b)]).inherit.includes('HEADBUTT_KEEP'), '進化時可以留下自己的舊招');
-    assert.equal(synthesize(m, [human(b)]).species, 'RAMSAY');
-    assert.ok(m.moves.every((x) => learnableMoves('human', 'RAMSAY').has(x)));
+    const m = human(a, 12), old = [...HUMANS[a].moves];
+    m.stock = ['ROCK_PUNCH'];
+    const mat = human(b), res = synthesize(m, [mat]);
+    assert.equal(res.species, 'RAMSAY');
+    assert.deepEqual([m.moves, m.stock], [old, ['ROCK_PUNCH']], '進化不會自己換掉招式');
+    assert.deepEqual(res.learn, HUMANS.RAMSAY.moves, '學到新物種的招');
+    assert.deepEqual(res.inherit, HUMANS[b].moves, '材料的招可以傳承');
+    for (const id of res.learn) assert.equal(gainMove(m, id), 'on');
+    assert.ok(m.moves.length === 4 && fromWire(toWire(m), 50), '新招舊招混著帶也可以連線');
+    assert.equal(gainMove(m, res.inherit[0]), 'stock', '滿 4 招就先存起來');
   }
   for (const r of RECIPES) assert.ok(HUMANS[r.a] && HUMANS[r.b] && HUMANS[r.to] && r.hint, `配方 ${r.id} 有問題`);
   // 傳承來的招式可以拿去連線
@@ -335,8 +345,22 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   const saved = ace.learnset;
   ace.learnset = [{ level: 8, move: 'WATER_JET' }, { level: 10, move: 'PALM_FAN' }, { level: 12, move: 'ROCK_PUNCH' }];
   assert.deepEqual(movesLearnedAt('human', 'ACE', 10), ['PALM_FAN']);
-  assert.deepEqual(defaultMoves('human', 'ACE', 5), ['FIRE_FIST', 'FLAME_RING']);
-  assert.deepEqual(defaultMoves('human', 'ACE', 12), ['FLAME_RING', 'WATER_JET', 'PALM_FAN', 'ROCK_PUNCH'], '超過 4 招只留最後學的 4 招');
+  assert.deepEqual(learnedMoves('human', 'ACE', 5), ['FIRE_FIST', 'FLAME_RING']);
+  const big = createIndividual('human', 'ACE', 12);
+  assert.deepEqual([big.moves, big.stock], [['FLAME_RING', 'WATER_JET', 'PALM_FAN', 'ROCK_PUNCH'], ['FIRE_FIST']], '超過 4 招時帶最後學的 4 招，其他存起來');
+  // 換招：兩招互換，剩下的次數跟著招式走；換來換去不會把次數補滿，也不會弄丟招式
+  big.pp = [3, 5, 5, 0];
+  const all = [...knownMoves(big)].sort().join(), usable = (id) => (big.moves.includes(id) ? big.pp?.[big.moves.indexOf(id)] : big.stockPp?.[id]) ?? MOVES[id].pp;
+  swapMoves(big, 3, 4);
+  assert.deepEqual([big.moves[3], big.stock, usable('ROCK_PUNCH'), usable('FIRE_FIST')], ['FIRE_FIST', ['ROCK_PUNCH'], 0, MOVES.FIRE_FIST.pp]);
+  swapMoves(big, 0, 3);
+  assert.deepEqual([big.moves[0], big.moves[3], usable('FLAME_RING')], ['FIRE_FIST', 'FLAME_RING', 3], '帶上場的也可以互換順序');
+  swapMoves(big, 1, 4);
+  assert.equal(usable('ROCK_PUNCH'), 0, '用光的招換下去再換上來，還是用光的');
+  assert.equal([...knownMoves(big)].sort().join(), all, '招式一個都沒少');
+  refillPp(big);
+  assert.ok(knownMoves(big).every((id) => usable(id) === MOVES[id].pp), '休息後全部回滿');
+  assert.equal(gainMove(big, 'ROCK_PUNCH'), null, '已經會的招不會重複學');
   assert.ok(learnableMoves('human', 'ACE').has('ROCK_PUNCH'));
   const w = toWire(createIndividual('human', 'ACE', 12));
   assert.ok(fromWire(w, 50), '合法招式可以傳');
