@@ -12,9 +12,11 @@ NPC = {'BOSS_BEAR': '天王・黑熊夜市老闆', 'BOSS_PENGUIN': '天王・企
        'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子'}
 BG = {'GORGE': '太魯閣峽谷', 'HARBOR': '高雄港', 'NIGHT_MARKET': '士林夜市', 'RANCH': '牧場', 'TOWER101': '台北101樓頂',
       'TPE_HALL': '台北車站大廳', 'TPE_PLATFORM': '台北車站月台', 'TPE_PLAZA': '台北車站廣場', 'TRAIN_GYM': '列車道館',
+      'TAIWAN': '旅行地圖_台灣', 'STAGE_TRAIN': '關卡劇情1_自強號', 'STAGE_NIGHT': '關卡劇情2_士林夜市', 'STAGE_HARBOR': '關卡劇情3_高雄港',
+      'STAGE_GORGE': '關卡劇情4_太魯閣', 'STAGE_TOWER': '關卡劇情5_台北101',
       **{f'INTRO{i}': f'開場{i}_{n}' for i, n in enumerate(('牧場生活', '半夜偷聽', '台北車站跳車', '四大天王', '出發'), 1)}}
 ROOM = {'RANCH': '人類養殖場', 'RANCH_FRONT': '人類養殖場_加柵欄'}
-TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊', 'habitats': '遇敵區圖塊', 'specials': '特殊地點圖塊'}
+TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊', 'habitats': '遇敵區圖塊', 'specials': '特殊地點圖塊', 'objects': '石頭小樹寶箱工廠天燈'}
 
 want = {}
 s = io.open(os.path.join(ROOT, 'src/data/humans.js'), encoding='utf-8').read()

@@ -1,7 +1,7 @@
 // 畫面與操作的共用工具：畫布、按鍵、文字框、選單、音效、繪圖小工具。
 // 之後加地圖畫面、商店畫面時都共用這些。
 import { setMuted } from './music.js';
-import { getSprite, SIZE } from './sprites.js';
+import { getSprite, solid, SIZE } from './sprites.js';
 
 // ───────── 畫布 ─────────
 // 內部畫布 384×288（4:3），再整體放大到螢幕。
@@ -11,6 +11,8 @@ export const ctx = cv.getContext('2d');
 const FAMILY = '"DotGothic16", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 export const FONT = `16px ${FAMILY}`;
 export const BIG = `32px ${FAMILY}`;
+/** 字的上緣到基線的距離。畫字一律用基線對齊：textBaseline = 'top' 在 iPhone 會低 4 像素，字會掉出框 */
+export const baseOf = (font) => (font === BIG ? 29 : 14);
 export const C = {
   bg: '#f6f4ea', ink: '#2c2c3c', soft: '#8a8c98', box: '#fdfcf6', line: '#d8d4c4',
   grass: '#cfdca8', grassDk: '#a9bf82', ball: '#f0648c', ballHi: '#ffd2df',
@@ -404,8 +406,8 @@ export function text(s, x, y, col = C.ink, font = FONT, align = 'left') {
   ctx.font = font;
   ctx.fillStyle = col;
   ctx.textAlign = align;
-  ctx.textBaseline = 'top';
-  ctx.fillText(s, x, y);
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(s, x, y + baseOf(font));
   ctx.textAlign = 'left';
 }
 export function cursor(x, y) {
@@ -416,16 +418,16 @@ export function cursor(x, y) {
   ctx.lineTo(x, y + 14);
   ctx.fill();
 }
-export function sprite(id, x, y, scale = 4, { flip = false, smooth = false } = {}) {
+/** 畫一個角色。white：變成白影的程度 0~1 */
+export function sprite(id, x, y, scale = 4, { flip = false, smooth = false, white = 0 } = {}) {
+  const s = SIZE * scale, img = getSprite(id);
   ctx.save();
   // 大圖縮很小（地圖上走路）時開平滑，不然會花掉
-  ctx.imageSmoothingEnabled = smooth || getSprite(id).width >= SIZE * scale * 3;
+  ctx.imageSmoothingEnabled = smooth || img.width >= s * 3;
   ctx.imageSmoothingQuality = 'high';
-  if (flip) {
-    ctx.translate(x + SIZE * scale, y);
-    ctx.scale(-1, 1);
-    ctx.drawImage(getSprite(id), 0, 0, SIZE * scale, SIZE * scale);
-  } else ctx.drawImage(getSprite(id), x, y, SIZE * scale, SIZE * scale);
+  if (flip) { ctx.translate(x + s, y); ctx.scale(-1, 1); x = 0; y = 0; }
+  if (white < 1) ctx.drawImage(img, x, y, s, s);
+  if (white > 0) { ctx.globalAlpha *= white; ctx.drawImage(solid(id, '#ffffff'), x, y, s, s); }
   ctx.restore();
 }
 /** 鐵鏈：從 (x0, y0) 垂到 (x1, y1)，正面的圓環和側面的鏈環一個接一個。s 是大小 */

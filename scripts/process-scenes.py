@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """把 Gemini 畫的場景原圖轉成遊戲用的圖。
-用法：python3 scripts/process-scenes.py [bg tiles rooms habitats full]（不寫就全部重做）
+用法：python3 scripts/process-scenes.py [bg tiles rooms habitats full objects]（不寫就全部重做）
 - art/source/bg/地圖代號.png → art/bg/地圖代號.png（戰鬥背景 384×192）
 - art/source/rooms/地圖代號.png（16:9，一格 84 像素）→ art/rooms/地圖代號.png（整張地圖一張圖，一格 32 像素）
   有 代號_FRONT.png（同一張圖多畫了前景，例如鐵欄杆）的話，比對兩張圖，把前景單獨取出來蓋在人物前面
 - art/source/tiles/habitats.png、specials.png（各 4×4）→ art/tiles/habitats.png：遇敵區的地面和擺設，一塊 64×64，順序見 src/scenes.js 的 HABITAT
+- art/source/tiles/objects.png（白底，4×3）→ art/tiles/objects.png：地圖物件（樹、石頭、寶箱、工廠、交通工具），去背，一格 64×64，順序見 src/scenes.js 的 OBJECTS
 - art/source/full/代號.png（4:3）→ art/bg/代號.png（整個畫面 384×288，例如合成機）
 - art/source/tiles/taipei.png（4×4 白邊分隔的圖塊表）→ art/tiles/atlas.png（一排 32×32 圖塊，順序見 src/scenes.js）
 """
@@ -164,15 +165,48 @@ def room(path):
         if fg: cut_front(fg, mask, box, size).save(os.path.join(ROOT, f'art/rooms/{out}_FRONT.png'), optimize=True)
         print(out, '→ 房間', size)
 
+# 地圖物件：在遊戲裡的寬、高上限（像素），照這個大小縮，靠下置中放進 64×64 的格子
+OBJECT_SIZE = [(38, 40), (30, 29), (26, 22), (27, 26), (64, 64), (44, 52), (14, 16), (28, 32), (60, 30), (50, 32), (58, 30), (30, 32)]
+
+def objects(path, S=64):
+    im = Image.open(path).convert('RGB'); w, h = im.size; cw, ch = w // 4, h // 3
+    out = Image.new('RGBA', (S * 4, S * 3))
+    for i, (mw, mh) in enumerate(OBJECT_SIZE):
+        c, r = i % 4, i // 4
+        cell = im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)).convert('RGBA')
+        # 去背：從四個角落往內倒水，碰到深色描邊就停，物件裡面的白色會留著
+        px = cell.load(); todo = [(0, 0), (cw - 1, 0), (0, ch - 1), (cw - 1, ch - 1)]; seen = set(todo)
+        while todo:
+            x, y = todo.pop()
+            if min(px[x, y][:3]) < 222: continue
+            px[x, y] = (0, 0, 0, 0)
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= n[0] < cw and 0 <= n[1] < ch and n not in seen: seen.add(n); todo.append(n)
+        # 樹枝之間、管線旁邊、吊環裡面圍起來的白底：這幾個物件本身沒有白色，直接整片去掉
+        if i in (0, 4, 6):
+            for y in range(ch if i != 6 else int(ch * 0.32)):
+                for x in range(cw):
+                    if min(px[x, y][:3]) > 226: px[x, y] = (0, 0, 0, 0)
+        # 圖塊之間偶爾有零星雜點：只看成片的地方
+        box = cell.getchannel('A').filter(ImageFilter.MinFilter(5)).getbbox()
+        cell = cell.crop((max(0, box[0] - 3), max(0, box[1] - 3), min(cw, box[2] + 3), min(ch, box[3] + 3)))
+        k = min(mw / cell.width, mh / cell.height); size = (max(1, round(cell.width * k)), max(1, round(cell.height * k)))
+        small = cell.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')   # 先乘透明度再縮，邊緣才不會泛白
+        a = small.getchannel('A').point(lambda v: 0 if v < 70 else min(255, int(v * 1.25)))
+        small = ImageEnhance.Contrast(ImageEnhance.Color(small).enhance(1.08)).enhance(1.06); small.putalpha(a)
+        out.alpha_composite(small, (c * S + (S - size[0]) // 2, r * S + S - size[1]))
+    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：12 個物件')
+
 for d in ('art/bg', 'art/tiles', 'art/rooms'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
 SRC = os.path.join(ROOT, 'art/source')
-want = sys.argv[1:] or ['bg', 'tiles', 'rooms', 'habitats', 'full']
+want = sys.argv[1:] or ['bg', 'tiles', 'rooms', 'habitats', 'full', 'objects']
 if 'bg' in want:
     for f in sorted(glob.glob(os.path.join(SRC, 'bg/*.png'))): background(f)
 if 'tiles' in want:
     tiles(os.path.join(SRC, 'tiles/taipei.png'))
     region_tiles(os.path.join(SRC, 'tiles/regions.png'))
 if 'habitats' in want: habitats([os.path.join(SRC, 'tiles', n + '.png') for n in ('habitats', 'specials')])
+if 'objects' in want: objects(os.path.join(SRC, 'tiles/objects.png'))
 if 'full' in want:
     for f in sorted(glob.glob(os.path.join(SRC, 'full/*.png'))): full(f)
 if 'rooms' in want:

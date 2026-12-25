@@ -8,8 +8,9 @@ export const BATTLE_BG = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'RANCH', 'TRA
 /** 整個畫面大小的場景（art/bg/代號.png，384×288）：合成機 */
 export const FULL_ART = ['SYNTH'];
 
-/** 開場劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾） */
-export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5'];
+/** 劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾）：開場、每一關開頭、台灣旅行地圖 */
+export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5',
+  'STAGE_TRAIN', 'STAGE_NIGHT', 'STAGE_HARBOR', 'STAGE_GORGE', 'STAGE_TOWER', 'TAIWAN'];
 
 /** 整間畫成一張圖的地圖（art/rooms/代號.png，一格 32 像素）；true 是另外有前景圖（代號_FRONT.png），蓋在人物前面 */
 export const ROOMS = { RANCH: true };
@@ -31,11 +32,16 @@ const HABITAT = [
   'meadow', 'vent', 'fan', 'pinwheel', 'storm', 'rod', 'silvergrass', 'stream'];
 export const HABITAT_SIZE = 64;
 
+/** art/tiles/objects.png：地圖上的機關、工廠和交通工具，4×3，一個 64×64，靠下置中。交通工具都朝右 */
+const OBJECTS = ['tree', 'rock', 'stump', 'loot', 'factory', 'lantern', 'buoy', 'sign', 'train', 'truck', 'ship', 'crate'];
+const OBJECT_SIZE = 64;
+
 const bgs = {};
 const rooms = {};
 let atlas = null;
 let regions = null;
 let habitats = null;
+let objects = null;
 
 const load = (src) => new Promise((done) => {
   const img = new Image();
@@ -54,6 +60,7 @@ export async function loadScenes() {
     load('art/tiles/atlas.png').then((img) => { atlas = img; }),
     load('art/tiles/regions.png').then((img) => { regions = img; }),
     load('art/tiles/habitats.png').then((img) => { habitats = img; }),
+    load('art/tiles/objects.png').then((img) => { objects = img; }),
   ]);
 }
 
@@ -75,6 +82,19 @@ export function drawRegionTile(ctx, ch, x, y, size) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(regions, i * size, 0, size, size, Math.round(x), Math.round(y), size, size);
   return true;
+}
+
+/** 畫一個地圖物件或交通工具。x 是正中間、y 是最下面；flip 左右相反。沒有圖時畫一個木箱色的方塊代替 */
+export function drawObject(ctx, name, x, y, scale = 1, flip = false) {
+  const i = OBJECTS.indexOf(name), s = OBJECT_SIZE * scale;
+  if (!objects) { ctx.fillStyle = '#8a6438'; ctx.fillRect(Math.round(x - s / 4), Math.round(y - s / 2), s / 2, s / 2); return; }
+  ctx.save();
+  ctx.imageSmoothingEnabled = scale !== 1;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.translate(Math.round(x), Math.round(y));
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(objects, (i % 4) * OBJECT_SIZE, Math.floor(i / 4) * OBJECT_SIZE, OBJECT_SIZE, OBJECT_SIZE, -s / 2, -s, s, s);
+  ctx.restore();
 }
 
 /** 遇敵區圖塊的 [圖, 左上角 x, y]；沒有圖回傳 null */

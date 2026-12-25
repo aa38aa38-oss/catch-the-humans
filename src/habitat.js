@@ -1,12 +1,12 @@
 // 遇敵區的畫法：把 art/tiles/habitats.png 鋪到地圖上，外圍切圓角、描邊，再加會動的小特效。
 // 每張地圖用哪一種樣子，寫在地圖資料的 look（W 水、F 火、E 土、V 風、X 特殊地點、5 特殊地點的地標）。
-import { habitatArt, HABITAT_SIZE } from './scenes.js';
+import { habitatArt, drawRegionTile, HABITAT_SIZE } from './scenes.js';
 
 const T = 32;
-const GROUND = 'WFEVX';
+const GROUND = 'WFEVX~';
 const OBJECT = { O: 'fountain', P: 'pipe', Q: 'drum', d: 'stove', N: 'rocks', m: 'cement', C: 'fan', 4: 'pinwheel' };
 /** 邊框顏色（沒有圖的時候也拿來當底色） */
-const EDGE = { W: '#a8e0f0', F: '#e8783c', E: '#a87c48', V: '#d8f0c0', X: '#f4cc48' };
+const EDGE = { W: '#a8e0f0', '~': '#a8e0f0', F: '#e8783c', E: '#a87c48', V: '#d8f0c0', X: '#f4cc48' };
 /** 擺設旁邊沒有同類地面時的邊框 */
 const NEAR = { O: 'W', P: 'W', Q: 'F', d: 'F', N: 'E', m: 'E', C: 'V', 4: 'V', 5: 'X' };
 
@@ -26,7 +26,11 @@ function build(m, t, tx, ty) {
   g.beginPath(); g.roundRect(0, 0, T, T, corners); g.clip();
   const edge = EDGE[NEAR[t] ?? t];
   g.fillStyle = edge; g.fillRect(0, 0, T, T);
-  const art = habitatArt(m.look?.[t] ?? OBJECT[t]);
+  const look = m.look?.[t] ?? OBJECT[t], art = habitatArt(look);
+  if (look === 'sea') { // 可以游泳的海：跟外面的海同一張圖，調亮一點
+    drawRegionTile(g, 'y', 0, 0, T);
+    g.fillStyle = 'rgba(96,206,240,0.36)'; g.fillRect(0, 0, T, T);
+  }
   if (art) {
     const [img, sx, sy] = art;
     if (GROUND.includes(t) || t === 'O' || t === '5') {
@@ -71,7 +75,7 @@ export function drawHabitat(ctx, m, t, x, y, tx, ty, now) {
 /** 會動的小特效：水波、火星、塵土、風、星光 */
 function fx(ctx, t, x, y, now, h) {
   const beat = (ms) => (now / ms + h(1)) % 1;
-  if (t === 'W') {
+  if (t === 'W' || t === '~') {
     const p = beat(2200);
     if (p > 0.6) return;
     const rx = 3 + p * 15;
@@ -134,7 +138,7 @@ export function drawFeet(ctx, m, t, x, y, now, moving) {
 
 /** 戰鬥時腳下的地面：把這一區的地面壓扁鋪成一塊橢圓 */
 export function drawFloor(ctx, name, cx, cy, rx, ry) {
-  const art = habitatArt(name);
+  const art = habitatArt(name === 'sea' ? 'pool' : name);
   if (!art) return;
   ctx.save();
   ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.clip();

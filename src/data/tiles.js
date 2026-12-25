@@ -44,4 +44,7 @@ export const TILES = {
   O: { name: '噴水池', solid: true }, P: { name: '破水管', solid: true }, Q: { name: '火桶', solid: true }, d: { name: '爐灶', solid: true },
   N: { name: '石頭堆', solid: true }, m: { name: '水泥袋', solid: true }, C: { name: '大風扇', solid: true }, 4: { name: '風車', solid: true },
   5: { name: '特殊地點的地標（2×2 格）', solid: true },
+  // 機關（石頭、小樹、寶箱不是格子，見 maps/index.js）
+  8: { name: '合成工廠（左右連兩格）', solid: true },
+  '~': { name: '深水（要會游泳）' },
 };

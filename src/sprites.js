@@ -572,6 +572,20 @@ export const ART = ['CHEN_PINGWEI', 'RAFTING', 'BIAO_GE', 'DANCING_UNCLE',
   'RAMSAY', 'BRUCE_LEE', 'THE_ROCK', 'TONGSHEN', 'CHEN_CAIYOU', 'RONALD',
   'SANTA', 'CHANGE', 'THOR', 'PHARAOH', 'GLADIATOR', 'SPARTAN', 'HUO_YUANJIA', 'BEGGAR_CHIEF', 'AMAZON', 'OLD_MAGE', 'RETAKE_WITCH', 'WINDOW_FLYER', 'ASTRONAUT', 'MINER'];
 
+/** 整隻塗成同一個顏色的剪影（出場時的白影、圖鑑裡沒遇過的黑影） */
+const solids = new WeakMap();
+export function solid(id, col) {
+  const img = getSprite(id);
+  if (!solids.has(img)) solids.set(img, {});
+  return (solids.get(img)[col] ??= (() => {
+    const c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = img.width; c.height = img.height;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
+    return c;
+  })());
+}
+
 /** 這張圖載入了沒（沒有暫時版的圖要先問過才能畫） */
 export const hasArt = (id) => !!cache[id];
 

@@ -29,7 +29,7 @@ export function checkOpponent(p) {
   if (p.v !== DATA_VERSION) return { ok: false, reason: 'version' };
   if (!MODES[p.mode]) return { ok: false, reason: 'mode' };
   if (!Array.isArray(p.team) || p.team.length < 1 || p.team.length > TEAM_MAX) return { ok: false, reason: 'team' };
-  if (p.team[0]?.k !== 'a') return { ok: false, reason: 'team' };
+  if (p.team.filter((w) => w?.k === 'a').length !== 1) return { ok: false, reason: 'team' }; // 一隻家畜，排第幾個都可以
   if (p.team.some((w, i) => !fromWire(w, PVP_LEVEL, i))) return { ok: false, reason: 'team' };
   return { ok: true };
 }

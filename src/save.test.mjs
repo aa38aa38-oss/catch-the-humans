@@ -50,17 +50,28 @@ for (const [id, front] of Object.entries(ROOMS)) {
 for (const id of Object.keys(CLOSEUPS)) for (const f of [id, `${id}_FRONT`]) assert(fs.existsSync(new URL(`../art/rooms/${f}.png`, import.meta.url)), `少了 art/rooms/${f}.png`);
 console.log(`美術檔案檢查通過（${art.length} 張）✔`);
 
-// 隊伍順序：家畜可以換到任何位置，存檔後順序不變
+// 隊伍順序：家畜預設排最後（抓到新的人類也會排在牠前面），也可以自己換到任何位置，存檔後順序不變
 {
   const { teamInds, setTeamOrder, benchHumans, save, load } = await import('./save.js');
   newGame('COW');
   const a = createIndividual('human', 'ACE', 5, 'CHOICE', { no: 1 }), b = createIndividual('human', 'ELSA', 5, 'CHOICE', { no: 2 });
-  G.humans.push(a, b); G.team = [a.uid, b.uid];
-  assert(teamInds()[0].kind === 'animal', '預設家畜第一');
-  setTeamOrder([a, b, G.animal]);
+  assert(teamInds()[0].kind === 'animal', '還沒抓到人類：家畜自己上');
+  G.humans.push(a); G.team.push(a.uid);
+  assert(teamInds()[0].uid === a.uid && teamInds()[1].kind === 'animal', '抓到第一個人類之後，家畜自動排最後');
+  G.humans.push(b); G.team.push(b.uid);
   save(); load();
-  const t = teamInds();
-  assert(t[0].uid === a.uid && t[1].uid === b.uid && t[2].kind === 'animal', '家畜換到第三個，存檔後還是第三個');
+  let t = teamInds();
+  assert(t[0].uid === a.uid && t[1].uid === b.uid && t[2].kind === 'animal', '再抓一個，家畜還是最後');
+  setTeamOrder([a, G.animal, b]);
+  save(); load();
+  t = teamInds();
+  assert(t[0].uid === a.uid && t[1].kind === 'animal' && t[2].uid === b.uid, '自己換到第二個，存檔後還是第二個');
+  // 舊存檔（家畜排第一）第一次讀進來：自動換到最後，只換這一次
+  setTeamOrder([G.animal, a, b]); delete G.flags.ANIMAL_LAST;
+  save(); load();
+  assert(teamInds().at(-1).kind === 'animal' && G.flags.ANIMAL_LAST, '舊存檔的家畜換到最後');
+  setTeamOrder([G.animal, a, b]); save(); load();
+  assert(teamInds()[0].kind === 'animal', '之後自己調回第一個，不會再被換掉');
   // 沒上場的名單：不含隊伍裡的，等級高的在前面，同等級比肉質
   const extra = [['ACE', 3, 'A5'], ['ELSA', 8, 'CHOICE'], ['ACE', 8, 'PRIME'], ['ELSA', 8, 'A5']].map(([id, lv, g], i) => createIndividual('human', id, lv, g, { no: 3 + i }));
   G.humans.push(...extra);

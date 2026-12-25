@@ -22,5 +22,6 @@ export const DATA_VERSION = hash32(
     mechanics(MOVES, ['kind', 'element', 'pp', 'power', 'accuracy', 'hits', 'effect', 'recoil', 'drain', 'priority']),
     GRADES.map((g) => [g.id, g.statBonus]),
     'boost:0.03x10',
+    'animal:any-slot',
   ]),
 ).toString(36);

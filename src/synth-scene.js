@@ -1,9 +1,9 @@
 // 合成動畫：材料從水管掉進兩邊的玻璃槽 → 化成屬性色的光點，順著水管流進中間 → 新舊白影交替 → 白光一閃變身。
 // 全程自動播放，不用一直按；按 A 或 B 直接跳到結果。背景是 art/bg/SYNTH.png（384×288）。
-import { W, H, ctx, C, ELEMENT_COL, GRADE_COL, FONT, BIG, text, textWidth, sprite, chip, sfx, waiters, waitKey, clearText } from './ui.js';
+import { W, H, ctx, C, ELEMENT_COL, GRADE_COL, FONT, BIG, baseOf, text, textWidth, sprite, chip, sfx, waiters, waitKey, clearText } from './ui.js';
 import { HUMANS, gradeOf } from './data/index.js';
 import { ELEMENT_NAMES } from './elements.js';
-import { SIZE, getSprite } from './sprites.js';
+import { SIZE, solid } from './sprites.js';
 import { battleBg } from './scenes.js';
 import { star } from './habitat.js';
 
@@ -28,21 +28,6 @@ const mix = (a, b, k) => {
   return `rgb(${A.map((v, i) => Math.round(v + (B[i] - v) * k)).join()})`;
 };
 
-/** 整隻塗白的剪影 */
-const whites = new Map();
-function whiteOf(id) {
-  if (!whites.has(id)) {
-    const img = getSprite(id), c = document.createElement('canvas');
-    c.width = img.width; c.height = img.height;
-    const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = 'source-in'; g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
-    whites.set(id, c);
-  }
-  return whites.get(id);
-}
-
 /** 站在 (cx, feet) 的人。white：變白的程度；cut：從頭開始消失到哪裡 */
 function figure(id, cx, feet, scale, { white = 0, cut = 0 } = {}) {
   if (cut >= 1) return;
@@ -50,7 +35,7 @@ function figure(id, cx, feet, scale, { white = 0, cut = 0 } = {}) {
   ctx.save();
   if (cut > 0) { ctx.beginPath(); ctx.rect(x - 6, y + s * cut, s + 12, s * (1 - cut) + 2); ctx.clip(); }
   if (white < 1) sprite(id, x, y, scale);
-  if (white > 0) { ctx.globalAlpha = white; ctx.imageSmoothingEnabled = true; ctx.drawImage(whiteOf(id), x, y, s, s); }
+  if (white > 0) { ctx.globalAlpha = white; ctx.imageSmoothingEnabled = true; ctx.drawImage(solid(id, '#ffffff'), x, y, s, s); }
   ctx.restore();
 }
 
@@ -303,9 +288,9 @@ export function drawSynth(now) {
 
 /** 描邊的字，在花花的背景上才看得清楚 */
 function outlined(s, x, y, col, font, w = 6) {
-  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round'; ctx.lineWidth = w; ctx.strokeStyle = C.ink;
-  ctx.strokeText(s, x, y);
+  ctx.strokeText(s, x, y + baseOf(font));
   ctx.textAlign = 'left';
   text(s, x, y, col, font, 'center');
 }

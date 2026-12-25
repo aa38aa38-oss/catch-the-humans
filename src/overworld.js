@@ -1,13 +1,15 @@
-// 地圖畫面：畫格子、走路、傳送、遇敵區提示、遇敵判定。
-// 只負責「走」，遇到事情（遇敵、對話、開選單）就回傳一個事件給 main.js 處理。
+// 地圖畫面：畫格子、走路、游泳、推石頭、傳送、遇敵區提示、遇敵判定，還有砍樹和飛天的動畫。
+// 只負責「走」，遇到事情（換地圖、遇敵、對話、開選單）就回傳一個事件給 main.js 處理。
 import { MAPS } from './data/maps/index.js';
-import { TILES } from './data/tiles.js';
+
 import { AREAS } from './data/areas.js';
 import { ELEMENT_NAMES, fears } from './elements.js';
 import { isHabitat, drawHabitat, drawFeet } from './habitat.js';
-import { drawAtlasTile, drawRegionTile, roomArt } from './scenes.js';
+import { drawAtlasTile, drawRegionTile, drawObject, roomArt } from './scenes.js';
 import { G, save } from './save.js';
-import { W, H, ctx, C, ELEMENT_COL, FONT, text, box, chip, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
+import { objects, objectAt, removeObject, npcPos, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
+import { SKILLS } from './data/skills.js';
+import { W, H, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
 import { hasArt, SIZE } from './sprites.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
@@ -16,19 +18,14 @@ export const ENCOUNTER_RATE = 0.08; // 在遇敵區每走一步遇到人類的�
 const SPECIAL_RATE = 0.12; // 特殊地點比較小，機率高一點
 const DIR = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] };
 
-/** 畫面狀態：px/py 是走路動畫中的像素位置 */
-export const OW = { px: 0, py: 0, walking: false, banner: null, fade: 0 };
+/**
+ * 畫面狀態：px/py 是走路動畫中的像素位置；banner 遇敵區提示；title 剛進地圖的地名；
+ * push 正在推的石頭；chop 正在砍的樹；helper 出來做事的人類；lift 飛天的高度；bubble 頭上的對話
+ */
+export const OW = { px: 0, py: 0, walking: false, banner: null, title: null, fade: 0, push: null, chop: null, helper: null, lift: 0, bubble: null };
 
 export const currentMap = () => MAPS[G.pos.map];
 const tileAt = (m, x, y) => m.rows[y]?.[x] ?? '#';
-/** 訓練家被打敗後會坐到旁邊（sit），讓出走道 */
-export const npcPos = (n) => (n.trainer && n.sit && G.flags[n.trainer.id] ? n.sit : n);
-const npcAt = (m, x, y) => m.npcs?.find((n) => npcPos(n).x === x && npcPos(n).y === y);
-
-export function passable(m, x, y) {
-  const t = TILES[tileAt(m, x, y)];
-  return !!t && !t.solid && !npcAt(m, x, y);
-}
 export const zoneArea = (m, x, y) => m.encounters?.[tileAt(m, x, y)] ?? null;
 
 /** 鏡頭左上角在地圖上的位置：主角固定在畫面中間；整張圖的房間不會拍到圖外面 */
@@ -59,15 +56,14 @@ const ON_FLOOR = {
   s: [['#3c5ca8', 3, 4, 26, 22], ['#2c4a8c', 3, 4, 26, 6], ['#f4f4f0', 6, 6, 8, 3]],
 };
 
-/** 用圖塊畫；畫不了回傳 false */
-function drawArtTile(t, x, y, tx, ty) {
-  const m = currentMap();
-  if (drawRegionTile(ctx, t, x, y, TILE)) return true;
+/** 用圖塊畫；畫不了回傳 false。g 是要畫在哪裡（畫面，或地圖縮圖的畫布） */
+function drawArtTile(g, m, t, x, y, tx, ty) {
+  if (drawRegionTile(g, t, x, y, TILE)) return true;
   let name = ART_TILE[t];
   if (t === 'o') name = tileAt(m, tx, ty - 1) === 'o' ? 'asphalt' : 'road';
   if (t === 'b' && m === MAPS.TPE_PLAZA) name = 'bench';
   if (ON_FLOOR[t]) name = 'floor';
-  if (!name || !drawAtlasTile(ctx, name, x, y, TILE)) return false;
+  if (!name || !drawAtlasTile(g, name, x, y, TILE)) return false;
   const deco = [...(ON_FLOOR[t] ?? [])];
   if (t === '"') {
     // 草皮和別的地面交界處加石頭路緣，裡面偶爾開幾朵花（位置固定）
@@ -83,15 +79,15 @@ function drawArtTile(t, x, y, tx, ty) {
     }
   }
   for (const [col, dx, dy, w, h] of deco) {
-    ctx.fillStyle = col;
-    ctx.fillRect(Math.round(x) + dx, Math.round(y) + dy, w, h);
+    g.fillStyle = col;
+    g.fillRect(Math.round(x) + dx, Math.round(y) + dy, w, h);
   }
   return true;
 }
 
-function drawTile(t, x, y, now, tx, ty) {
+function drawTile(g, t, x, y, now, tx, ty) {
   const T = TILE;
-  const f = (col, dx = 0, dy = 0, w = T, h = T) => { ctx.fillStyle = col; ctx.fillRect(x + dx, y + dy, w, h); };
+  const f = (col, dx = 0, dy = 0, w = T, h = T) => { g.fillStyle = col; g.fillRect(x + dx, y + dy, w, h); };
   switch (t) {
     case '.': f('#e8e2d2'); f('#d8d0bc', 0, T - 2, T, 2); f('#d8d0bc', T - 2, 0, 2, T); break;
     case ':':
@@ -171,6 +167,108 @@ function drawTile(t, x, y, now, tx, ty) {
   }
 }
 
+/** 畫一格：地板，再加上遇敵區。遇敵區的圓角和工廠下面會露出地板 */
+function drawCell(g, m, tx, ty, x, y, now) {
+  const t = m.rows[ty]?.[tx];
+  if (!t) return;
+  const zone = isHabitat(t);
+  const floor = zone || t === '8' ? m.base?.[t] ?? m.base?.[''] ?? '.' : t;
+  if (!drawArtTile(g, m, floor, x, y, tx, ty)) drawTile(g, floor, x, y, now, tx, ty);
+  if (zone) drawHabitat(g, m, t, x, y, tx, ty, now);
+}
+
+/** 合成工廠（左右連兩格，圖的上半部蓋住後面那一排）和水邊的浮球 */
+function drawFixtures(g, m, ox, oy, now) {
+  m.rows.forEach((row, ty) => [...row].forEach((t, tx) => {
+    const x = tx * TILE - ox, y = ty * TILE - oy;
+    if (t === '8' && row[tx - 1] !== '8') drawObject(g, 'factory', x + TILE, y + TILE);
+    if (t === '~' && (tx + ty) % 4 === 1 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => 'jiu'.includes(tileAt(m, tx + dx, ty + dy))))
+      drawObject(g, 'buoy', x + 16, y + 27 + Math.sin(now / 420 + tx) * 1.5);
+  }));
+}
+
+/** 整張地圖畫成一張圖（選單的「地圖」用，會再縮小） */
+export function mapImage(id) {
+  const m = MAPS[id], c = document.createElement('canvas'), room = roomArt(id);
+  c.width = m.rows[0].length * TILE; c.height = m.rows.length * TILE;
+  const g = c.getContext('2d');
+  if (room) for (const img of [room.back, room.front]) img && g.drawImage(img, 0, 0);
+  else m.rows.forEach((row, ty) => [...row].forEach((_, tx) => drawCell(g, m, tx, ty, tx * TILE, ty * TILE, 0)));
+  drawFixtures(g, m, 0, 0, 0);
+  for (const o of objects(id)) drawObject(g, o.kind, o.x * TILE + 16, o.y * TILE + 31);
+  return c;
+}
+
+/** 小樹、石頭、寶箱。被砍的樹會抖，推動中的石頭畫在兩格中間 */
+function drawThing(o, camX, camY, now) {
+  let x = o.x * TILE - camX + 16;
+  let y = o.y * TILE - camY + 31;
+  if (OW.push?.i === o.i && o.kind === 'rock') { x -= OW.push.dx * TILE * (1 - OW.push.k); y -= OW.push.dy * TILE * (1 - OW.push.k); }
+  if (OW.chop?.o === o) x += Math.sin(now / 18) * 3 * OW.chop.shake;
+  if (o.kind !== 'loot') {
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(x, y - 2, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  drawObject(ctx, o.kind, x, y);
+}
+
+/** 對話泡泡。x 是中間、y 是尖角的位置；below：畫在腳下（朝上做事時才不會蓋住樹和石頭） */
+function drawBubble(s, x, y, below = false) {
+  const w = textWidth(s) + 14, l = Math.max(4, Math.min(W - w - 4, x - w / 2)), d = below ? 1 : -1, top = below ? y + 6 : y - 29;
+  ctx.fillStyle = C.box; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(l, top, w, 23, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = C.ink;
+  ctx.beginPath(); ctx.moveTo(x - 5, y + d * 6); ctx.lineTo(x + 5, y + d * 6); ctx.lineTo(x, y); ctx.fill();
+  text(s, l + 7, top + 3);
+}
+
+/** 主角。在水裡是騎在人類背上，飛天時人類掛在天燈下面 */
+function drawHero(m, x, y, now) {
+  if (OW.walking) OW.lastWalk = now;
+  const moving = now - (OW.lastWalk ?? -999) < 60; // 連續走路時，格子之間不要停頓
+  const beat = Math.floor(now / 120) % 4;
+  const bob = moving && beat % 2 ? -1 : 0;
+  const tile = tileAt(m, Math.round(OW.px / TILE), Math.round(OW.py / TILE));
+  const id = G.animal.species;
+  if (OW.lift > 0) {
+    const k = Math.max(0.25, 1 - OW.lift / 200), up = y - OW.lift + Math.sin(now / 260) * 2, who = worker('FLY');
+    ctx.fillStyle = `rgba(0,0,0,${0.25 * k})`;
+    ctx.beginPath(); ctx.ellipse(x + 16, y + 29, 11 * k, 3 * k, 0, 0, Math.PI * 2); ctx.fill();
+    drawFlight(ctx, id, who?.species, x + 16, up + 30, now);
+    return;
+  }
+  if (tile === '~') {
+    const wave = Math.sin(now / 300) * 1.5, who = worker('SWIM');
+    if (who) { // 人類面朝下趴在水裡，頭朝著前進的方向
+      ctx.save();
+      ctx.translate(x + 16, y + 22 + wave);
+      ctx.rotate({ UP: 0, RIGHT: Math.PI / 2, DOWN: Math.PI, LEFT: -Math.PI / 2 }[G.pos.dir]);
+      ctx.globalAlpha = 0.85;
+      sprite(who.species, -22, -22, 44 / SIZE);
+      ctx.restore();
+    }
+    const k = moving ? (now / 340) % 1 : (now / 1400) % 1;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(240,252,255,${0.95 - k * 0.8})`;
+    ctx.beginPath(); ctx.ellipse(x + 16, y + 25, 13 + k * 11, 6 + k * 5, 0, 0, Math.PI * 2); ctx.stroke();
+    return drawWalker(id, x, y - 7 + wave, G.pos.dir, false, 0);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(x + 16, y + 29, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
+  drawWalker(id, x, y + bob, G.pos.dir, moving, beat);
+  drawFeet(ctx, m, tile, x, y, now, moving);
+}
+
+/** 人力天燈：天燈在上面，下面綁著人類，家畜坐在他肩膀上。x 是中間、y 是人類的腳底 */
+export function drawFlight(g, animal, human, x, y, now, scale = 1) {
+  const sway = Math.sin(now / 330) * 2 * scale, s = 28 * scale;
+  g.strokeStyle = '#5a4632'; g.lineWidth = 1.5;
+  for (const d of [-9, 9]) { g.beginPath(); g.moveTo(x + d * scale, y - 46 * scale); g.lineTo(x + sway + d * 0.6 * scale, y - 24 * scale); g.stroke(); }
+  drawObject(g, 'lantern', x, y - 40 * scale, scale);
+  if (human) sprite(human, x + sway - s / 2, y - s, scale);
+  sprite(animal, x + sway - s * 0.42, y - s * (human ? 1.62 : 1), scale * 0.85);
+}
+
 export function drawWorld(now) {
   const m = currentMap();
   const { x: camX, y: camY } = camera();
@@ -180,17 +278,11 @@ export function drawWorld(now) {
   if (room) ctx.drawImage(room.back, -Math.round(camX), -Math.round(camY));
   else {
     const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+    const inside = (v, n) => (m.edge ? Math.max(0, Math.min(n - 1, v)) : v); // 戶外的地圖：外面照最邊邊那一格繼續鋪
     for (let ty = y0; ty <= y0 + 10; ty++)
-      for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) {
-        const t = m.rows[ty]?.[tx];
-        if (!t) continue;
-        const sx = tx * TILE - camX, sy = ty * TILE - camY;
-        const zone = isHabitat(t);
-        const g = zone ? m.base?.[t] ?? m.base?.[''] ?? '.' : t; // 遇敵區的圓角下面會露出地板
-        if (!drawArtTile(g, sx, sy, tx, ty)) drawTile(g, sx, sy, now, tx, ty);
-        if (zone) drawHabitat(ctx, m, t, sx, sy, tx, ty, now);
-      }
+      for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) drawCell(ctx, m, inside(tx, m.rows[0].length), inside(ty, m.rows.length), tx * TILE - camX, ty * TILE - camY, now);
   }
+  drawFixtures(ctx, m, camX, camY, now);
   if (m.stalls) drawStalls(m.stalls, -Math.round(camX), -Math.round(camY), now);
   if (room?.front) ctx.drawImage(room.front, -Math.round(camX), -Math.round(camY));
   for (const l of m.labels ?? []) {
@@ -201,19 +293,32 @@ export function drawWorld(now) {
     ctx.fillRect(lx - w / 2, ly - 2, w, 20);
     text(l.text, lx, ly, '#f6f4ea', FONT, 'center');
   }
+  // 人和東西照前後順序畫：越下面的越後畫，樹才會擋住站在後面的人
+  const layers = objects().map((o) => [o.y * TILE, () => drawThing(o, camX, camY, now)]);
   for (const n of m.npcs ?? []) {
     const p = npcPos(n);
-    sprite(n.sprite, p.x * TILE - camX + 2, p.y * TILE - camY + 2, 1, { flip: n.trainer && p.x > G.pos.x });
+    layers.push([p.y * TILE, () => sprite(n.sprite, p.x * TILE - camX + 2, p.y * TILE - camY + 2, 1, { flip: n.trainer && p.x > G.pos.x })]);
   }
-  // 主角
-  if (OW.walking) OW.lastWalk = now;
-  const moving = now - (OW.lastWalk ?? -999) < 60; // 連續走路時，格子之間不要停頓
-  const beat = Math.floor(now / 120) % 4;
-  const bob = moving && beat % 2 ? -1 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  ctx.beginPath(); ctx.ellipse(OW.px - camX + 16, OW.py - camY + 29, 11, 3, 0, 0, Math.PI * 2); ctx.fill();
-  drawWalker(G.animal.species, OW.px - camX, OW.py - camY + bob, G.pos.dir, moving, beat);
-  drawFeet(ctx, m, tileAt(m, Math.round(OW.px / TILE), Math.round(OW.py / TILE)), OW.px - camX, OW.py - camY, now, moving);
+  layers.push([OW.py + 0.5, () => drawHero(m, OW.px - camX, OW.py - camY, now)]);
+  if (OW.helper) layers.push([OW.helper.y + 0.6, () => sprite(OW.helper.id, OW.helper.x - camX + 2, OW.helper.y - camY + 2, 1, { flip: OW.helper.flip })]);
+  if (OW.chop?.stump) layers.push([OW.chop.o.y * TILE, () => {
+    ctx.globalAlpha = OW.chop.stump;
+    drawObject(ctx, 'stump', OW.chop.o.x * TILE - camX + 16, OW.chop.o.y * TILE - camY + 30);
+    ctx.globalAlpha = 1;
+  }]);
+  layers.sort((p, q) => p[0] - q[0]).forEach(([, draw]) => draw());
+  if (OW.chop) drawLeaves(OW.chop, camX, camY, now);
+  if (OW.bubble && now < OW.bubble.until) {
+    const under = G.pos.dir === 'UP' && !OW.lift, at = (!under && OW.helper) || { x: OW.px, y: OW.py };
+    drawBubble(OW.bubble.text, at.x - camX + 16, at.y - camY + (under ? 38 : -6), under);
+  }
+  // 剛進這張地圖：上面秀地名
+  if (OW.title && now < OW.title.until && !(OW.banner && now < OW.banner.until)) {
+    const w = textWidth(m.name) + 40, x = (W - w) / 2;
+    const y = 8 - Math.max(0, 1 - (now - OW.title.t0) / 200) * 50 - Math.max(0, 1 - (OW.title.until - now) / 200) * 50;
+    box(x, y, w, 38);
+    text(m.name, W / 2, y + 10, C.ink, FONT, 'center');
+  }
   // 走進遇敵區的提示：這裡有哪種屬性、派誰去打最有利
   if (OW.banner && now < OW.banner.until) {
     const { spot, element, special } = AREAS[OW.banner.area];
@@ -262,6 +367,90 @@ function drawStalls(stalls, ox, oy, now) {
   });
 }
 
+/** 砍樹時飛出來的葉子和刀光 */
+function drawLeaves({ o, t0, dir, slash }, camX, camY, now) {
+  const x = o.x * TILE - camX + 16, y = o.y * TILE - camY + 8, age = (now - t0) / 1000;
+  for (let i = 0; i < 10; i++) {
+    const p = (age * 1.3 + i * 0.13) % 1;
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = i % 2 ? '#6fae3c' : '#3f7a34';
+    ctx.fillRect(Math.round(x + Math.sin(i * 2.4) * (8 + p * 22)), Math.round(y - 12 + Math.cos(i * 1.7) * 9 + p * p * 34), 3, 3);
+  }
+  ctx.globalAlpha = 1;
+  if (slash > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${slash})`; ctx.lineWidth = 3;
+    const a = Math.atan2(dir[1], dir[0]);
+    ctx.beginPath(); ctx.arc(x - dir[0] * 10, y + 8 - dir[1] * 10, 17, a - 1.1, a + 1.1); ctx.stroke();
+  }
+}
+
+const cry = (skill) => { const list = SKILLS[skill].cry; return list[Math.floor(Math.random() * list.length)]; };
+const speak = (s, ms = 1500) => { OW.bubble = { text: s, until: performance.now() + ms }; };
+
+/** 派人類到主角和目標之間。沒有人類時不會有人出來（家畜自己來） */
+function sendHelper(skill, dx, dy, near) {
+  const who = worker(skill);
+  if (who) OW.helper = { id: who.species, x: OW.px + dx * near, y: OW.py + dy * near, flip: dx < 0 };
+  return who;
+}
+
+/** 砍掉面前的小樹 */
+export async function cutTree(o) {
+  const dir = DIR[G.pos.dir], [dx, dy] = dir;
+  sendHelper('CUT', dx, dy, 13);
+  speak(cry('CUT'), 1700);
+  OW.chop = { o, dir, t0: performance.now(), shake: 0, slash: 0, stump: 0 };
+  const x0 = OW.helper?.x, y0 = OW.helper?.y;
+  for (let i = 0; i < 3; i++) {
+    await sleep(150);
+    sfx('hit');
+    await tween(190, (k) => {
+      const s = Math.sin(k * Math.PI);
+      Object.assign(OW.chop, { shake: 1 - k, slash: s });
+      if (OW.helper) Object.assign(OW.helper, { x: x0 + dx * s * 6, y: y0 + dy * s * 6 });
+    });
+  }
+  removeObject(o);
+  save();
+  sfx('drop');
+  OW.chop.stump = 1;
+  await sleep(320);
+  await tween(260, (k) => { OW.chop.stump = 1 - k; });
+  OW.chop = OW.helper = OW.bubble = null;
+}
+
+/** 把石頭往前推一格；推不動就只有悶響一聲 */
+async function push(rock, dx, dy) {
+  if (!pushRock(rock, dx, dy)) {
+    sfx('rock');
+    return sleep(220);
+  }
+  sendHelper('PUSH', dx, dy, 8);
+  if (!(performance.now() < (OW.quiet ?? 0))) speak(cry('PUSH'), 1300);
+  OW.quiet = performance.now() + 6000; // 連續推的時候不要一直抱怨
+  sfx([[90, 0.12], [70, 0.12], [90, 0.1]]);
+  const x0 = OW.helper?.x, y0 = OW.helper?.y;
+  await tween(330, (k) => {
+    OW.push = { i: rock.i, dx, dy, k };
+    if (OW.helper) Object.assign(OW.helper, { x: x0 + dx * TILE * k * 0.8, y: y0 + dy * TILE * k * 0.8 + (Math.floor(k * 6) % 2 ? -1 : 0) });
+  });
+  OW.push = null;
+  await sleep(90);
+  OW.helper = null;
+}
+
+/** 飛天：升空（up = true）或降落 */
+export async function fly(up) {
+  if (up) { speak(cry('FLY'), 1300); sfx([[300, 0.1], [420, 0.1], [560, 0.14]]); await sleep(120); }
+  await tween(900, (k) => {
+    const e = up ? k * k : (1 - k) * (1 - k);
+    OW.lift = Math.max(0.01, e * 260);
+    OW.fade = up ? Math.max(0, k * 3 - 2) : Math.max(0, 1 - k * 3);
+  });
+  OW.lift = 0;
+  if (!up) { OW.fade = 0; sfx('drop'); }
+}
+
 function showZoneBanner(area) {
   OW.banner = { area, until: performance.now() + 2600 };
   sfx('ping');
@@ -281,19 +470,24 @@ function unstuck() {
 
 async function warpTo(w) {
   await tween(180, (k) => (OW.fade = k));
-  G.pos = { map: w.to, x: w.tx, y: w.ty, dir: w.dir ?? G.pos.dir };
-  syncPixels();
-  OW.banner = null;
+  placeAt({ map: w.to, x: w.tx, y: w.ty, dir: w.dir ?? G.pos.dir });
   save();
+  showTitle();
   await tween(180, (k) => (OW.fade = 1 - k));
   OW.fade = 0;
 }
+/** 秀一下地名 */
+export function showTitle() {
+  const t0 = performance.now();
+  OW.title = { t0, until: t0 + 2000 };
+}
 
-/** 走到地圖指定位置（例如全滅回到回復點） */
+/** 走到地圖指定位置（例如全滅回到回復點）。換地圖時石頭會歸位 */
 export function placeAt(pos) {
   G.pos = { ...pos };
+  if (G.rocks?.map !== pos.map) resetRocks();
   syncPixels();
-  OW.banner = null;
+  Object.assign(OW, { banner: null, title: null, bubble: null });
 }
 
 /** 面前那一格有什麼可以互動的 */
@@ -304,13 +498,16 @@ function facing(m) {
   if (npc) return { kind: 'npc', ...npc };
   const sign = m.signs?.find((s) => s.x === x && s.y === y);
   if (sign) return { kind: 'sign', ...sign };
+  const object = objectAt(x, y);
+  if (object) return { kind: object.kind, object };
   return null;
 }
 
 /**
  * 在地圖上走，直到發生事情。回傳：
+ *   { type: 'warp' }              走到另一張地圖了
  *   { type: 'encounter', area }   遇到野生人類
- *   { type: 'talk', thing }       跟人或看板互動
+ *   { type: 'talk', thing }       跟人、看板、小樹、石頭、寶箱互動
  *   { type: 'menu' }              按 B 打開選單
  *   { type: 'notice', text }      提示訊息（例如驅人噴霧用完）
  */
@@ -337,10 +534,23 @@ export async function explore() {
       const [dx, dy] = DIR[dir];
       const nx = G.pos.x + dx, ny = G.pos.y + dy;
       if (!passable(m, nx, ny)) {
+        const o = objectAt(nx, ny);
+        if (o?.kind === 'loot') return { type: 'talk', thing: { kind: 'loot', object: o } };
+        if (o?.kind === 'tree' && hasSkill('CUT')) speak('按 A 砍樹', 900);
+        if (o?.kind === 'rock' && hasSkill('PUSH')) {
+          // 走過來撞到的時候先頓一下，方向鍵還按著才推，免得不小心多推一格
+          if (performance.now() - (OW.lastStep ?? 0) < 150) {
+            await sleep(240);
+            if (heldDir() !== dir) continue;
+          }
+          await push(o, dx, dy);
+          continue;
+        }
         await sleep(90);
         continue;
       }
-      const wasZone = zoneArea(m, G.pos.x, G.pos.y);
+      const wasZone = zoneArea(m, G.pos.x, G.pos.y), wasWet = tileAt(m, G.pos.x, G.pos.y) === '~', wet = tileAt(m, nx, ny) === '~';
+      if (wet && !wasWet) { sfx('bubble'); speak(cry('SWIM'), 1500); }
       const sx = OW.px, sy = OW.py;
       OW.walking = true;
       await tween(STEP_MS, (t) => {
@@ -348,13 +558,14 @@ export async function explore() {
         OW.py = sy + dy * TILE * t;
       });
       OW.walking = false;
+      OW.lastStep = performance.now();
       G.pos.x = nx;
       G.pos.y = ny;
       syncPixels();
       const warp = m.warps?.find((w) => w.x === nx && w.y === ny);
       if (warp) {
         await warpTo(warp);
-        continue;
+        return { type: 'warp' };
       }
       // 驅人噴霧：每走一步少一步，用完時提醒
       if (G.repel > 0) {

@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
-# 自動測試（不用開瀏覽器）：資料完整性、地圖、戰鬥、連線同步、收服、養殖場
-set -e
+# 自動測試（不用開瀏覽器）：資料完整性、地圖、機關、戰鬥、連線同步、收服、養殖場、存檔、配樂。
+# 各項互不影響，所以同時跑；有一項沒過就印出它的訊息並回報失敗。
 cd "$(dirname "$0")/.."
-node src/elements.test.mjs
-node src/battle.test.mjs | tail -1
-node src/save.test.mjs
-node src/music.test.mjs
+tests=(elements battle save music field)
+out=$(mktemp -d)
+for t in "${tests[@]}"; do (node "src/$t.test.mjs" > "$out/$t" 2>&1; echo $? > "$out/$t.code") & done
+wait
+bad=0
+for t in "${tests[@]}"; do
+  if [ "$(cat "$out/$t.code")" = 0 ]; then if [ "$t" = battle ]; then tail -1 "$out/$t"; else cat "$out/$t"; fi
+  else bad=1; echo "✘ $t 沒過："; cat "$out/$t"; fi
+done
+rm -rf "$out"
+exit $bad

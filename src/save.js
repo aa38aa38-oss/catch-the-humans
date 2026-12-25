@@ -21,20 +21,21 @@ export const G = {
   money: 0, // 出貨、打贏訓練家賺的錢
   bag: {}, // 背包：道具 id → 數量
   repel: 0, // 驅人噴霧剩幾步
+  rocks: null, // 目前這張地圖的石頭推到哪裡 { map, at: [[x, y], …] }；離開地圖就歸位（field.js）
   flags: {}, // 劇情進度：打贏了哪些訓練家、拿到哪些徽章
   seen: [], // 圖鑑：遇過的人類種類
   best: {}, // 圖鑑：每種人類抓過的最高肉質
   caught: {}, // 每種人類總共抓過幾隻（抓滿 4 隻可以快速收服）
   pvp: { w: 0, l: 0, d: 0 },
-  animalSlot: 0, // 家畜在隊伍裡排第幾個（0 = 第一個上場）
+  animalSlot: TEAM_HUMANS, // 家畜在隊伍裡排第幾個（0 = 第一個上場；TEAM_HUMANS = 永遠排最後）
   recipes: [], // 已經發現的合成配方
 };
 
 export function newGame(animalId) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
-    pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0,
-    flags: { QUESTS: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: 0, recipes: [],
+    pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
+    flags: { QUESTS: true, ANIMAL_LAST: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: TEAM_HUMANS, recipes: [],
   });
   save();
 }
@@ -55,13 +56,14 @@ export function healAll() {
 /** 隊伍（照上場順序）：家畜可以排在任何位置，第一個就是戰鬥時先上場的 */
 export function teamInds() {
   const hs = G.team.map(findHuman).filter(Boolean);
-  const k = Math.max(0, Math.min(G.animalSlot ?? 0, hs.length));
+  const k = Math.max(0, Math.min(G.animalSlot ?? TEAM_HUMANS, hs.length));
   return [...hs.slice(0, k), G.animal, ...hs.slice(k)];
 }
 
-/** 用新的順序設定隊伍（inds 要包含家畜） */
+/** 用新的順序設定隊伍（inds 要包含家畜）。家畜排在最後面時記成「永遠最後」，之後抓到新的人類也會排在牠前面 */
 export function setTeamOrder(inds) {
-  G.animalSlot = Math.max(0, inds.findIndex((x) => x.kind === 'animal'));
+  const at = inds.findIndex((x) => x.kind === 'animal');
+  G.animalSlot = at < 0 || at === inds.length - 1 ? TEAM_HUMANS : at;
   G.team = inds.filter((x) => x.kind === 'human').map((x) => x.uid);
 }
 
@@ -166,15 +168,18 @@ export function load() {
     // 背包是後來才加的：舊存檔送一份新手禮包
     bag: d.bag ? Object.fromEntries(Object.entries(d.bag).filter(([id, n]) => ITEMS[id] && n > 0)) : { ...STARTING_BAG },
     repel: d.repel ?? 0,
+    rocks: d.rocks && d.rocks.map === d.pos?.map ? d.rocks : null,
     flags: d.flags ?? {},
     seen: d.seen ?? [...new Set((d.humans ?? []).map((h) => h.species))],
     best: d.best ?? bestOf(d.humans ?? []),
     caught: d.caught ?? countOf(d.humans ?? []),
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
-    animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : 0,
+    animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : TEAM_HUMANS,
     recipes: d.recipes ?? [],
   });
   G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);
+  // 舊存檔第一次進來：家畜換到最後面。之後玩家自己調整的順序會保留
+  if (!G.flags.ANIMAL_LAST) Object.assign(G, { animalSlot: TEAM_HUMANS, flags: { ...G.flags, ANIMAL_LAST: true } });
   for (const ind of [G.animal, ...G.humans]) if (!ind.moves?.length) ind.moves = defaultMoves(ind.kind, ind.species, ind.level);
   save();
   try { localStorage.removeItem('cth-save-v1'); } catch {}

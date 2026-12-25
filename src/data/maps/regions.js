@@ -1,37 +1,41 @@
 // 四大天王的四張地圖：士林夜市（火）→ 高雄港（水）→ 太魯閣峽谷（土）→ 台北101樓頂（風）。
-// 每張地圖的走法：下方入口 → 打贏第一個訓練家 → 便當店、超商 → 打贏第二個訓練家 → 天王。
+// 每張地圖的走法：下方入口（旁邊就是合成工廠）→ 打贏第一個訓練家 → 便當店、超商 → 打贏第二個訓練家 → 天王。
 // 四種屬性的遇敵區散在各層，中間那層是這張地圖的主屬性；每張地圖藏一個「特殊地點」，有別處沒有的人類。
+// 港口、峽谷、101 中間隔著兩格寬的水，要會游泳才過得去；小樹、石頭、寶箱的寫法見 index.js。
 import { spots } from '../areas.js';
 
 // 打贏天王，牠讓開之後才能走到最上面的出口，前往下一張地圖。
 const t = (species, level, gradeId = 'CHOICE') => ({ species, level, gradeId });
 
-/** 把一張地圖的共同部分（傳送點、訓練家、天王、店面、路人）組起來 */
-function region({ id, name, look, base, rows, back, next, trainers, boss, people, heal, shop, entrySign, labels = [] }) {
-  const trainerNpc = (tr, x, y) => ({ x, y, sprite: tr.sprite, sit: { x: x - 1, y: y - 1 }, trainer: tr });
+/** 把一張地圖的共同部分（傳送點、訓練家、天王、店面、工廠、路人）組起來 */
+function region({ id, name, look, base, rows, loot, back, next, trainers, boss, people, heal, shop, factory, entrySign, signs = [], labels = [] }) {
+  const dy = rows.length - 20; // 中間有河的地圖比較高，河以下的東西整個往下移
+  const trainerNpc = (tr, x, y, sit = { x: x - 1, y: y - 1 }) => ({ x, y, sprite: tr.sprite, sit, trainer: tr });
   return {
-    name, rows, look, base: { '': base },
+    name, rows, look, loot, base: { '': base }, edge: true,
     encounters: spots(id),
     warps: [
-      { x: 9, y: 18, ...back[0], dir: back[0].dir ?? 'DOWN' },
-      { x: 10, y: 18, ...back[1], dir: back[1].dir ?? 'DOWN' },
+      { x: 9, y: 18 + dy, ...back[0], dir: back[0].dir ?? 'DOWN' },
+      { x: 10, y: 18 + dy, ...back[1], dir: back[1].dir ?? 'DOWN' },
       ...(next ? [
-        { x: 9, y: 1, to: next, tx: 9, ty: 17, dir: 'UP' },
-        { x: 10, y: 1, to: next, tx: 10, ty: 17, dir: 'UP' },
+        { x: 9, y: 1, to: next, tx: 9, ty: 19, dir: 'UP' },
+        { x: 10, y: 1, to: next, tx: 10, ty: 19, dir: 'UP' },
       ] : []),
     ],
     npcs: [
-      trainerNpc(trainers[0], 9, 15),
-      trainerNpc(trainers[1], 9, 9),
+      trainerNpc(trainers[0], 9, 15 + dy),
+      trainerNpc(trainers[1], 9, 9 + dy, dy ? { x: 7, y: 12 } : undefined), // 上面是河的時候，坐到下面的岸邊；離走道兩格，石頭才推得開
       trainerNpc(boss, 9, 3),
       ...people,
     ],
     signs: [
-      ...[2, 3].map((x) => ({ x, y: 11, heal: true, lines: heal })),
-      ...[15, 16].map((x) => ({ x, y: 11, shop: true, lines: shop })),
+      ...[2, 3].map((x) => ({ x, y: 11 + dy, heal: true, lines: heal })),
+      ...[15, 16].map((x) => ({ x, y: 11 + dy, shop: true, lines: shop })),
+      ...[12, 13].map((x) => ({ x, y: 16 + dy, action: 'ranch', lines: factory })),
       ...(next ? [] : [9, 10].map((x) => ({ x, y: 1, lines: entrySign }))),
+      ...signs,
     ],
-    labels: [{ x: 2.5, y: 11.1, text: '便當' }, { x: 15.5, y: 11.1, text: '超商' }, ...labels],
+    labels: [{ x: 2.5, y: 11.1 + dy, text: '便當' }, { x: 15.5, y: 11.1 + dy, text: '超商' }, { x: 12.5, y: 14.9 + dy, text: '合成工廠' }, ...labels],
   };
 }
 
@@ -39,14 +43,14 @@ export const NIGHT_MARKET = region({
   id: 'NIGHT_MARKET', name: '士林夜市', base: 'a', look: { W: 'pool', F: 'grate', E: 'rubble', V: 'meadow', X: 'firecracker', 5: 'burner' },
   rows: [
     'zzzzzzzzzzzzzzzzzzzz',
-    'z55XXXXzaeeazzzzzzzz',
-    'z55XXXXzaaaazzzzzzzz',
-    'zzzzzXzzzazzzzzzzzzz',
-    'zaaZaXaaaaaaaaaaZaaz',
+    'z55XXXXzaeeazza9aaaz',
+    'z55XXXXzaaaazzaaa9az',
+    'zzzzz7zzzazzzzzz7zzz',
+    'zaaZaaaaaaaaaaaaaaaz',
     'zaVVVVVaaaaaaEEEEEaz',
     'zaVVV4VaaZZaaEEEENaz',
     'zaVVVVVaaaaaaEEEEEaz',
-    'zaaaaaaaaaaaaaaaaaaz',
+    'zaaaaaaaa6aaaaaaaaaz',
     'zzzzzzzzzazzzzzzzzzz',
     'zaaaaaaaaaaaaaaaaaaz',
     'zaBBaaaaFFFFaaaMMaaz',
@@ -54,11 +58,12 @@ export const NIGHT_MARKET = region({
     'zaaZaaaFFFFFFaaaZaaz',
     'zaaaaaaaaaaaaaaaaaaz',
     'zzzzzzzzzazzzzzzzzzz',
-    'zaWWWWaaaaaaaaaaaaaz',
+    'zaWWWWaaaaaa88aaaaaz',
     'zPWWWWaaaaaaaaaaZaaz',
     'zzzzzzzzaeeazzzzzzzz',
     'zzzzzzzzzzzzzzzzzzzz',
   ],
+  loot: { '15,1': ['ESSENCE_BIG', 1], '17,2': ['GLUE_BALL', 3] },
   back: [{ to: 'TRAIN_GYM', tx: 19, ty: 2, dir: 'LEFT' }, { to: 'TRAIN_GYM', tx: 19, ty: 2, dir: 'LEFT' }],
   next: 'HARBOR',
   trainers: [
@@ -77,42 +82,46 @@ export const NIGHT_MARKET = region({
   people: [
     { x: 7, y: 16, sprite: 'NPC_RABBIT', lines: ['兔子上班族：「下班就是要來一杯珍奶。」', '「……我養的人類也要下班？他沒有班。」'] },
     { x: 14, y: 14, sprite: 'NPC_FROG', lines: ['青蛙外送員：「這單是三份雞排加一個人類用的鐵籠。」', '「地址寫養殖場，是你叫的嗎？」'] },
-    { x: 12, y: 8, sprite: 'NPC_TURTLE', lines: ['烏龜阿嬤：「左上角廟口香火很旺，有在起乩的，也有在要飯的。」', '「那兩種只有廟口才有。打到快倒再丟球，不要打昏喔。」'] },
+    { x: 12, y: 8, sprite: 'NPC_TURTLE', lines: ['烏龜阿嬤：「左上角廟口被一棵小樹擋住了，叫人類去砍。」', '「裡面有起乩的，也有要飯的，只有廟口才有。右上角的樹後面嘛……阿嬤不說。」'] },
   ],
   heal: ['攤販阿姨：「滷肉飯好了！今天的滷肉……是素的。」'],
   shop: ['浣熊店員：「夜市分店開幕！打天王前先補貨喔。」'],
+  factory: ['夜市鐵板合成攤。招牌寫著：「三個變一個，現點現做。」'],
   labels: [{ x: 1.5, y: 0.3, text: '★廟口' }],
 });
 
 export const HARBOR = region({
-  id: 'HARBOR', name: '高雄港', base: 'j', look: { W: 'stream', F: 'char', E: 'rubble', V: 'vent', X: 'ice', 5: 'freezer' },
+  id: 'HARBOR', name: '高雄港', base: 'j', look: { W: 'stream', F: 'char', E: 'rubble', V: 'vent', X: 'ice', 5: 'freezer', '~': 'sea' },
   rows: [
     'yyyyyyyyyyyyyyyyyyyyyyyyyyy',
     'yyyyyyyyjeejyyyyyyyyyyyyyyy',
     'yyyyyyyyjjjjyyyyyyyyyyyyyyy',
-    'YYYYYYyyyjyyyYYYYYYyyyyyyyy',
-    'yjjjjjjjjjjjjjjjjjjyyyyyyyy',
-    'yjFFFFjjYYYYjjEEEEjyyyyyyyy',
-    'yjFFFFQjjjjjjNEEEEjyyyyyyyy',
-    'yjFFFFjjYYYYjjEEEEjyyyyyyyy',
-    'yjjjjjjjjjjjjjjjjjjyyyyyyyy',
-    'yyyyyyyyyjyyyyyyyyyyyyyyyyy',
+    'YYYYYYYYYjYYYYYYYYYyyyyyyyy',
+    'yjjjjjjjjjjjjjjjjjj~~~~~~~y',
+    'yjFFFFjjYYYYjjEEEEj~~~jj~~y',
+    'yjFFFFQjjjjjjNEEEEj~~~j9~~y',
+    'yjFFFFjjYYYYjjEEEEj~~~~~~~y',
+    'yjjjjjjjjjjjjjjjjjj~~~~~~~y',
+    'y~~~~~~~~~~~~~~~~~~~~~~~~~y',
+    'y~~~~~~~~~~~~~~~~~~~~~~~~~y',
+    'YYYYYYYYYjYYYYYYYYYy~~~~~~y',
     'yjjjjjjjjjjjjjjjjjjyyyXXXXy',
     'yjBBjjYjWWWWjYjMMjjyyyXXXXy',
-    'yjjjjjYjWWWWjYjjjjjjjjXX55y',
+    'yjjjjjYjWWWWjYjjjjjyyyXX55y',
     'yjjjjjjWWWWWWjjjjjjyyyXX55y',
     'yjYYjjjjjjjjjjjjYYjyyyyyyyy',
     'yyyyyyyyyjyyyyyyyyyyyyyyyyy',
-    'yjVVVVjjjjjjjjjjjjjyyyyyyyy',
+    'yjVVVVjjjjjj88jjjjjyyyyyyyy',
     'yCVVVVjjjjjjjjjYYYjyyyyyyyy',
     'yyyyyyyyjeejyyyyyyyyyyyyyyy',
     'yyyyyyyyyyyyyyyyyyyyyyyyyyy',
   ],
+  loot: { '23,6': ['GOLD_BALL', 2] },
   back: [{ to: 'NIGHT_MARKET', tx: 9, ty: 2 }, { to: 'NIGHT_MARKET', tx: 10, ty: 2 }],
   next: 'GORGE',
   trainers: [
     { id: 'HB_FROG', name: '搬貨的青蛙', sprite: 'NPC_FROG', reward: 550, team: [t('LIFEGUARD', 22), t('CHEN_CAIYOU', 22), t('BRUCE_LEE', 23)],
-      intro: ['搬貨的青蛙：「這櫃是進口人類，不能亂碰！」'], win: ['搬貨的青蛙：「報關單……濕掉了。」'], after: ['搬貨的青蛙：「右邊碼頭走到底有個冷凍貨櫃，裡面的人類不怕冷。」', '「標籤寫的是『冷凍肉』。別的地方抓不到喔。」'] },
+      intro: ['搬貨的青蛙：「這櫃是進口人類，不能亂碰！」'], win: ['搬貨的青蛙：「報關單……濕掉了。」'], after: ['搬貨的青蛙：「右邊外海游下去有個冷凍貨櫃，裡面的人類不怕冷。」', '「標籤寫的是『冷凍肉』。別的地方抓不到喔。」'] },
     { id: 'HB_TURTLE', name: '碼頭龜阿嬤', sprite: 'NPC_TURTLE', reward: 600, team: [t('RAFTING', 24), t('AQUAMAN', 24, 'PRIME'), t('KISAME', 25)],
       intro: ['龜阿嬤：「阿嬤在這裡曬魚乾六十年了。」', '「現在改曬別的。要不要看看？」'], win: ['龜阿嬤：「少年仔腳手真猛。」'], after: ['龜阿嬤：「船長就在前面，他怕熱。」'] },
   ],
@@ -124,17 +133,18 @@ export const HARBOR = region({
     after: ['企鵝船長：「下一班船載的是人類罐頭。開玩笑的……大概。」'],
   },
   people: [
-    { x: 7, y: 16, sprite: 'SALES', lines: ['狐狸推銷員：「漁船保險、人類保險，通通有。」', '「人類逃跑險不理賠喔。」'] },
-    { x: 14, y: 14, sprite: 'NPC_MONKEY', lines: ['猴子觀光客：「我來拍港邊夕陽。」', '「順便拍幾張關在籠子裡的人類，以前他們都這樣拍我。」'] },
+    { x: 7, y: 18, sprite: 'SALES', lines: ['狐狸推銷員：「漁船保險、人類保險，通通有。」', '「人類逃跑險不理賠喔。」'] },
+    { x: 14, y: 16, sprite: 'NPC_MONKEY', lines: ['猴子觀光客：「我來拍港邊夕陽。」', '「順便拍幾張關在籠子裡的人類，以前他們都這樣拍我。」'] },
     { x: 6, y: 8, sprite: 'STAFF', lines: ['柴犬站務員：「調來港口支援了。」', '「合成強化的時候，同一種人類當材料最划算。」'] },
   ],
   heal: ['豬店員：「虱目魚粥上桌！豬肉的部分，一樣沒有。」'],
   shop: ['浣熊店員：「港口免稅店！貨色比車站齊。」'],
-  labels: [{ x: 24.5, y: 14.1, text: '★冷凍貨櫃' }],
+  factory: ['港口貨櫃合成廠。門口貼著：「活體進，精品出。」'],
+  labels: [{ x: 23.5, y: 16.1, text: '★冷凍貨櫃' }],
 });
 
 export const GORGE = region({
-  id: 'GORGE', name: '太魯閣峽谷', base: 'i', look: { W: 'stream', F: 'char', E: 'rubble', V: 'silvergrass', X: 'carving', 5: 'stonegate' },
+  id: 'GORGE', name: '太魯閣峽谷', base: 'i', look: { W: 'stream', F: 'char', E: 'rubble', V: 'silvergrass', X: 'carving', 5: 'stonegate', '~': 'stream' },
   rows: [
     'tttttttttttttttttttttttttt',
     'ttttttttieeitttttttttttttt',
@@ -142,21 +152,25 @@ export const GORGE = region({
     'tttttttttitttttttttttttttt',
     'tiiiRiiiiiiiiiiRiiitt55XXt',
     'tWWWWWWiiiiiiFFFFFitt55XXt',
-    'tiWWWWWiRiiRiFFFFQiiiXXXXt',
+    'tiWWWWWiRiiRiFFFFQi7iXXXXt',
     'tWWWWWWiiiiiiFFFFFittXXXXt',
     'tiiiiiiiiiiiiiiiiiittttttt',
-    'tttttttttitttttttttttttttt',
-    'tiiiiiiiiiiiiiiiiiittttttt',
+    't~~~~~~~~~~~~~~~~~~~~~~~tt',
+    't~~~~~~~~~~~~~~~~~~~~~~~tt',
+    'tttttttttittttttttttttt~tt',
+    'tiiiiiiiiiiiiiiiiiitti9iit',
     'tiBBiiRiEEEEiRiMMiittttttt',
     'tiiiiiiiEEEEiiiiiiittttttt',
-    'tiiiiiNEEEEEENiiiiittttttt',
-    'tiiiiiiiiiiiiiiiiiittttttt',
-    'tttttttttitttttttttttttttt',
-    'tiVVVViiiiiiiiiiiiittttttt',
+    'tiiiiiNEEEEEENiiiiittiittt',
+    'tiiiiiiii6iiiiiiiiiii6ii9t',
+    'tttttttttittttttttttttittt',
+    'tiVVVViiiiii88iiiiittttttt',
     'tiVVVViiiiiiiiiRRiittttttt',
     'ttttttttieeitttttttttttttt',
     'tttttttttttttttttttttttttt',
   ],
+  loot: { '22,12': ['ESSENCE_BIG', 2], '24,16': ['GOLD_BALL', 3] },
+  signs: [{ x: 20, y: 15, action: 'reset', lines: ['告示牌：「推錯了？敲三下，石頭會自己滾回去。」'] }],
   back: [{ to: 'HARBOR', tx: 9, ty: 2 }, { to: 'HARBOR', tx: 10, ty: 2 }],
   next: 'TOWER101',
   trainers: [
@@ -173,27 +187,30 @@ export const GORGE = region({
     after: ['山豬工頭：「我在蓋新的養殖場，缺工人。你那裡有多的嗎？」'],
   },
   people: [
-    { x: 7, y: 16, sprite: 'CAT_STAFF', lines: ['黑貓站務員：「公車一天兩班。錯過就跟人類一起露營。」'] },
-    { x: 14, y: 14, sprite: 'NPC_RABBIT', lines: ['兔子登山客：「我看到野生人類在直播登山。」', '「沒訊號還在比讚，很好抓。」'] },
-    { x: 13, y: 8, sprite: 'NPC_TURTLE', lines: ['烏龜阿嬤：「風屬性剋水、水剋火、火剋土、土剋風。」', '「阿嬤背了八十年，你背一次就好。右邊山洞有座古代石門，晚上會有人類走出來。」'] },
+    { x: 7, y: 18, sprite: 'CAT_STAFF', lines: ['黑貓站務員：「公車一天兩班。錯過就跟人類一起露營。」'] },
+    { x: 14, y: 16, sprite: 'NPC_RABBIT', lines: ['兔子登山客：「我看到野生人類在直播登山。」', '「沒訊號還在比讚，很好抓。」'] },
+    { x: 13, y: 8, sprite: 'NPC_TURTLE', lines: ['烏龜阿嬤：「風屬性剋水、水剋火、火剋土、土剋風。」', '「阿嬤背了八十年，你背一次就好。右邊小樹後面有座古代石門，晚上會有人類走出來。」'] },
   ],
   heal: ['攤販阿姨：「小米酒配山菜便當。吃飽才有力氣抓人。」'],
   shop: ['浣熊店員：「山上的東西貴一點……沒有啦，一樣價錢。」'],
+  factory: ['峽谷隧道合成廠。機器一開，整座山都在抖。'],
   labels: [{ x: 21.5, y: 3.3, text: '★古代石門' }],
 });
 
 export const TOWER101 = region({
-  id: 'TOWER101', name: '台北101 樓頂', base: 'u', look: { W: 'puddle', F: 'char', E: 'soil', V: 'vent', X: 'storm', 5: 'rod' },
+  id: 'TOWER101', name: '台北101 樓頂', base: 'u', look: { W: 'puddle', F: 'char', E: 'soil', V: 'vent', X: 'storm', 5: 'rod', '~': 'pool' },
   rows: [
     'llllllllllllllllllll',
     'lllllllluuuulXXXX55l',
     'lllllllluuuulXXXX55l',
     'llllllllluLLllXlllll',
-    'luuLuuuuuuuuuuXuLuul',
+    'luuLuuuuuuuuuu6uLuul',
     'luFFFFFuuuuuuWWWWWul',
     'luFFFFQuLuuLuPWWWWul',
     'luFFFFFuuuuuuWWWWWul',
     'luuuuuuuuuuuuuuuuuul',
+    'l~~~~~~~~~~~~~~~~~~l',
+    'l~~~~~~~~~~~~~~~~9~l',
     'llllllllluLLllllllll',
     'luuuuuuuuuuuuuuuuuul',
     'luBBuuuLVVVVLuuMMuul',
@@ -201,11 +218,12 @@ export const TOWER101 = region({
     'luuLuuuVVVVVVuuuLuul',
     'luuuuuuuuuuuuuuuuuul',
     'llllllllluLLllllllll',
-    'luEEEEuuuuuuuuuuuuul',
-    'lmEEEEuuuuuuuuuLLuul',
+    'luEEEEuuuuuu88uuuuLl',
+    'lmEEEEuuuuuuuuuLL79l',
     'lllllllluuuullllllll',
     'llllllllllllllllllll',
   ],
+  loot: { '17,10': ['REVIVE', 2], '18,19': ['FEED', 2] },
   back: [{ to: 'GORGE', tx: 9, ty: 2 }, { to: 'GORGE', tx: 10, ty: 2 }],
   next: null,
   entrySign: ['101 的最高點。整座城市的人類，看起來都像飼料。'],
@@ -223,11 +241,12 @@ export const TOWER101 = region({
     after: ['老鷹董事長：「我退休了。記得，人類要定時餵食。」'],
   },
   people: [
-    { x: 7, y: 16, sprite: 'SALES', lines: ['狐狸推銷員：「頂樓景觀套房，附人類管家。」', '「管家會逃跑，需另外加購鐵鍊。」'] },
-    { x: 14, y: 14, sprite: 'PIGEON', lines: ['鴿子列車長：「休假來看風景。」', '「你的人類比上次壯多了。咕。」'] },
-    { x: 13, y: 8, sprite: 'NPC_DUCK', lines: ['鴨阿伯：「我爬樓梯上來的。91 層。」', '「右上角的避雷針，打雷的時候會掉人類下來。掉的都很稀有。」'] },
+    { x: 7, y: 18, sprite: 'SALES', lines: ['狐狸推銷員：「頂樓景觀套房，附人類管家。」', '「管家會逃跑，需另外加購鐵鍊。」'] },
+    { x: 14, y: 16, sprite: 'PIGEON', lines: ['鴿子列車長：「休假來看風景。」', '「你的人類比上次壯多了。咕。」'] },
+    { x: 13, y: 8, sprite: 'NPC_DUCK', lines: ['鴨阿伯：「我爬樓梯上來的。91 層。」', '「右上角大石頭後面有避雷針，打雷會掉人類下來。掉的都很稀有。」'] },
   ],
   heal: ['豬店員：「頂樓分店！小籠包是高麗菜餡的，請安心。」'],
   shop: ['浣熊店員：「頂樓旗艦店，黃金球現貨供應。」'],
+  factory: ['101 頂樓合成中心。電梯廣播：「原料請走貨梯。」'],
   labels: [{ x: 10, y: 0.3, text: '董事長室' }, { x: 17, y: 0.3, text: '★避雷針' }],
 });
