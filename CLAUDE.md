@@ -20,6 +20,7 @@
 - 招式：學過的都留著，帶上場 4 招；規則 `src/individual.js`，畫面 `src/moves-screen.js`
 - 雷達：規則 `src/radar.js`；雷達清單、配方筆記、能力畫面的「進化」頁 `src/radar-screen.js`
 - 救援劇情：文字 `src/data/rescues.js`、規則 `src/rescue.js`（覺醒的人類、救出來的牲畜、圓桌結局）；流程在 `main.js` 的 `rescueTalk`、`tableTalk`
+- 101 層挑戰：文字與樓層 `src/data/tower.js`、規則 `src/tower.js`、電梯畫面 `src/tower-screen.js`；流程在 `main.js` 的 `towerTalk`、`climb`；難度用 `node scripts/balance.mjs 150 tower` 看
 - 等級規則：`src/levels.js`（野生、訓練家都跟著隊伍走，不要寫死等級）；改數值後跑 `node scripts/balance.mjs` 看勝率
 - 地圖：`src/data/maps/`；關卡劇情與地圖地點：`src/data/stages.js`；特殊能力：`src/data/skills.js`；道具：`src/data/items.js`；像素圖：`src/sprites.js`（暫時版，之後換圖檔）
 - 正式美術：原圖放 `art/source/代號.png` → `python3 scripts/process-art.py` → `art/humans/代號.png`，再把代號加進 `src/sprites.js` 的 `ART`。

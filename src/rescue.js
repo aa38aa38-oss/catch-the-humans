@@ -1,8 +1,10 @@
 // 救援劇情的規則（不碰畫面，方便測試）。劇情文字在 data/rescues.js，流程和畫面在 main.js。
+// 會出現、會消失的角色和道具都登記在這裡的 GUESTS（101 層挑戰的電梯也是）。
 // 存檔記在 G.flags：SAVED:代號（救出來了）、TABLE（在養殖場吃過那頓飯）、END:0／END:1（看過哪個結局）。
 import { RESCUES } from './data/rescues.js';
 import { MAPS } from './data/maps/index.js';
 import { G, addItem, itemCount, SAVE_LOCK } from './save.js';
+import { LIFT_AT } from './tower.js';
 
 export const rescueOf = (id) => RESCUES.find((r) => r.id === id);
 export const saved = (id) => !!G.flags[`SAVED:${id}`];
@@ -31,6 +33,8 @@ for (const r of RESCUES) {
 }
 guest(TABLE_AT.map, anySaved, { x: TABLE_AT.x, y: TABLE_AT.y, prop: 'table', action: 'table' });
 guest(TABLE_AT.map, anySaved, { x: TABLE_AT.x + 1, y: TABLE_AT.y, action: 'table' }); // 桌子的右半邊，圖已經在左邊那格畫了
+
+guest(LIFT_AT.map, () => true, { x: LIFT_AT.x, y: LIFT_AT.y, prop: 'elevator', action: 'tower' }); // 還沒打贏老鷹時只能看
 
 /** 現在站在這張地圖上的劇情角色 */
 export const guests = (m) => (GUESTS.get(m) ?? []).filter((g) => g.when()).map((g) => g.npc);

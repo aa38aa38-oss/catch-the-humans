@@ -16,7 +16,7 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 T = 32
 
-TOP = {'TRUTH_GOAT': 1, 'TRUTH_COW': 1}   # 裁成 2:1 時多餘的高度從上面切掉幾成；1 = 全切上面，地上的鑿子、蹄印才看得到
+TOP = {'TRUTH_GOAT': 1, 'TRUTH_COW': 1, 'FLOOR_LIFT': 0.3, 'FLOOR_BALL': 0.4}   # 裁成 2:1 時多餘的高度從上面切掉幾成；1 = 全切上面，地上的鑿子、蹄印才看得到
 def background(path, colors=96):
     im = Image.open(path).convert('RGB'); w, h = im.size
     ch = min(h, w // 2); top = int((h - ch) * TOP.get(os.path.basename(path)[:-4], 0.6))   # 裁成 2:1（下面那一截是對話框，用不到）
@@ -208,7 +208,12 @@ def objects(path, props, S=64):
 # 救援劇情的分鏡：一張大圖 2×2 格（白線分開）→ 切成一格一張放進 art/source/bg/，再照戰鬥背景的做法縮小
 STORY = {'rescue_scenes1': ['COOK_PIG', 'COOK_HEN', 'COOK_DUCK', 'COOK_GOAT'],
          'rescue_scenes2': ['COOK_COW', 'TRUTH_PIG', 'TRUTH_HEN', 'TRUTH_DUCK'],
-         'rescue_scenes3': ['TRUTH_GOAT', 'TRUTH_COW', 'END_TABLE', 'END_DOOR']}
+         'rescue_scenes3': ['TRUTH_GOAT', 'TRUTH_COW', 'END_TABLE', 'END_DOOR'],
+         # 101 層挑戰的樓層（戰鬥背景），最後兩張是電梯裡面和頂樓
+         'tower_floors1': ['FLOOR_LOBBY', 'FLOOR_FOOD', 'FLOOR_FREEZER', 'FLOOR_BUILD'],
+         'tower_floors2': ['FLOOR_FAN', 'FLOOR_OFFICE', 'FLOOR_CANTEEN', 'FLOOR_CLINIC'],
+         'tower_floors3': ['FLOOR_ARCHIVE', 'FLOOR_BALL', 'FLOOR_LIFT', 'FLOOR_TOP']}
+def colours(name): return {'COOK': 256, 'TRUTH': 256, 'END': 256, 'FLOOR': 128}.get(name.split('_')[0], 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
 def story():
     for sheet, names in STORY.items():
         im = Image.open(os.path.join(SRC, 'sheets', sheet + '.png')).convert('RGB'); w, h = im.size
@@ -217,14 +222,14 @@ def story():
             # 切掉四周的白線和外框
             box = cell.convert('L').point(lambda v: 255 if v < 215 else 0).filter(ImageFilter.MinFilter(9)).getbbox()
             path = os.path.join(SRC, 'bg', name + '.png')
-            cell.crop(box).save(path); background(path, 256)
+            cell.crop(box).save(path); background(path, colours(name))
 
 for d in ('art/bg', 'art/tiles', 'art/rooms'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
 SRC = os.path.join(ROOT, 'art/source')
 want = sys.argv[1:] or ['story', 'bg', 'tiles', 'rooms', 'habitats', 'full', 'objects']
 if 'story' in want: story()
 if 'bg' in want:
-    for f in sorted(glob.glob(os.path.join(SRC, 'bg/*.png'))): background(f, 256 if os.path.basename(f).split('_')[0] in ('COOK', 'TRUTH', 'END') else 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
+    for f in sorted(glob.glob(os.path.join(SRC, 'bg/*.png'))): background(f, colours(os.path.basename(f)))
 if 'tiles' in want:
     tiles(os.path.join(SRC, 'tiles/taipei.png'))
     region_tiles(os.path.join(SRC, 'tiles/regions.png'))

@@ -8,6 +8,7 @@ import { G, addItem, SAVE_LOCK } from './save.js';
 import { nodeOf } from './data/stages.js';
 import { RESCUES } from './data/rescues.js';
 import { saved, rescueOpen, tableReady, TABLE_AT } from './rescue.js';
+import { LIFT_AT } from './tower.js';
 
 const kinds = () => Object.keys(G.best).length;
 const badge = (b) => () => !!G.flags[`BADGE:${b}`];
@@ -17,6 +18,8 @@ const save = (id, reward) => {
   const r = RESCUES.find((x) => x.id === id);
   return { ...q(`SAVE_${id}`, r.title, r.tip, r.at, () => saved(id), reward), side: true, open: () => rescueOpen(r) };
 };
+
+const LIFT = [LIFT_AT.map, LIFT_AT.x, LIFT_AT.y];
 
 export const QUESTS = [
   q('CATCH', '抓第一個人類', '走進水池、草皮、工地都會遇到人類。打到快倒，再丟寶貝球。', ['TPE_PLAZA', 6, 9], () => kinds() > 0, { BALL: 5 }),
@@ -35,6 +38,8 @@ export const QUESTS = [
   save('COW', { GOLD_BALL: 1 }),
   q('EAGLE', '打倒 101 天王老鷹', '最後一站，101 頂樓。他用風，帶土屬性去壓扁他。', ['TOWER101', 9, 3], badge('蒼空徽章'), { GOLD_BALL: 1 }),
   { ...q('TABLE', '回養殖場吃飯', '五隻牲畜在養殖場的圓桌等你。主位是空的。', [TABLE_AT.map, TABLE_AT.x, TABLE_AT.y], () => !!G.flags.TABLE, { GOLD_BALL: 3 }), side: true, open: tableReady },
+  { ...q('LIFT', '搭 101 大樓的電梯', '老鷹的電梯可以搭了，就在台北101 入口的右邊。先打到第 10 層看看。', LIFT, () => G.tower >= 10, { GOLD_BALL: 2 }), side: true, open: () => !!G.flags.CHAMPION },
+  { ...q('TOP', '登上第 101 層', '樓層越高，對手強化越多。用合成把隊伍養強，才上得去。', LIFT, () => G.tower >= 101, { money: 9999 }, () => `${G.tower}/101`), side: true, local: true, open: () => G.tower >= 10 },
   q('DEX', '抓齊所有人類', '你已經是牧場之王了。剩下的人類，一個都別放過。', null, () => kinds() >= Object.keys(HUMANS).length, { money: 9999 },
     () => `${kinds()}/${Object.keys(HUMANS).length}`),
 ];
@@ -51,12 +56,12 @@ function settle() {
 
 const placeOf = (map) => (map === 'RANCH' ? 'TPE' : nodeOf(map)?.id); // 養殖場就在台北車站旁邊
 
-/** 現在的任務；全部完成就是 null。這一站有牲畜等著救就先去救，不然走主線；打完四大天王再回頭找漏掉的。測試室裡沒有任務 */
+/** 現在的任務；全部完成就是 null。這一站有牲畜等著救就先去救，不然走主線；打完四大天王再回頭找漏掉的。local 的只在那一站提示。測試室裡沒有任務 */
 export function currentQuest() {
   if (SAVE_LOCK.on) return null;
   settle();
   const left = QUESTS.filter((x) => !G.flags[key(x)]), side = left.filter((x) => x.side && x.open());
-  return side.find((x) => placeOf(x.at[0]) === placeOf(G.pos.map)) ?? left.find((x) => !x.side && x.id !== 'DEX') ?? side[0] ?? left.find((x) => !x.side) ?? null;
+  return side.find((x) => placeOf(x.at[0]) === placeOf(G.pos.map)) ?? left.find((x) => !x.side && x.id !== 'DEX') ?? side.find((x) => !x.local) ?? left.find((x) => !x.side) ?? side[0] ?? null;
 }
 
 export const questLabel = (x) => x.title + (x.count ? `　${x.count()}` : '');

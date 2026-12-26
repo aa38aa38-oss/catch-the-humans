@@ -9,6 +9,7 @@ import { teamPower, wildRange } from './levels.js';
 import { objects, isSeen, hasSkill, worker, npcPos } from './field.js';
 import { RESCUES } from './data/rescues.js';
 import { cooking } from './rescue.js';
+import { LIFT_AT, liftOpen } from './tower.js';
 import { battleBg, drawObject } from './scenes.js';
 import { mapImage, drawFlight, TILE } from './overworld.js';
 import { W, H, ctx, C, box, text, textWidth, sprite, menu, waitKey, waiters, sfx, say, sleep, drawText, drawMenu, clearText } from './ui.js';
@@ -43,6 +44,7 @@ function marksOf(id) {
   const beaten = boss && G.flags[boss.trainer.id];
   if (boss) add(beaten ? '✔' : '王', beaten ? '#8a8c98' : '#e04848', boss.trainer.name.replace('天王・', ''), [npcPos(boss)]);
   for (const r of waiting([id])) add('救', '#c02828', `救${r.name}`, [{ x: r.at[1] + 0.5, y: r.at[2] }]);
+  if (id === LIFT_AT.map && liftOpen()) add('梯', '#a07818', '101 層電梯', [LIFT_AT]);
   const special = [];
   m.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === 'X') special.push({ x, y }); }));
   add('★', '#d09a10', AREAS[m.encounters?.X]?.spot, special);

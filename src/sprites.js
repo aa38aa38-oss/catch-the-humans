@@ -1,5 +1,6 @@
 // 原型用的像素角色：用程式在 28×28 的格子上畫，最後自動描黑邊。
 // 之後換成正式美術時，只要讓 getSprite 回傳圖片就好。
+import { loadImage } from './images.js';
 
 export const SIZE = 28;
 const OUTLINE = '#20181c';
@@ -592,10 +593,8 @@ export const hasArt = (id) => !!cache[id];
 
 /** 遊戲開始前載入所有圖；載入失敗的就用暫時版 */
 export function loadArt() {
-  return Promise.all(ART.map((id) => new Promise((done) => {
-    const img = new Image();
-    img.onload = () => { cache[id] = img; done(); }; // 直接留著圖片：抄到畫布上的話，手機記憶體不夠時會被清空，人物就不見了
-    img.onerror = () => done();
-    img.src = `art/humans/${id}.png`;
-  })));
+  return Promise.all(ART.map(async (id) => {
+    const img = await loadImage(`art/humans/${id}.png`);
+    if (img) cache[id] = img; // 直接留著圖片：抄到畫布上的話，手機記憶體不夠時會被清空，人物就不見了
+  }));
 }

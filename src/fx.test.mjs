@@ -31,4 +31,24 @@ for (const id of Object.keys(FX)) assert.ok(MOVES[id], `動畫 ${id} 沒有這�
 const idle = Object.keys(PROPS).filter((p) => !used.has(p));
 assert.deepEqual(idle, [], '這些道具圖沒有招式在用');
 for (const n of ['props1', 'props2', 'props3', 'bursts']) assert.ok(readFileSync(new URL(`../art/fx/${n}.png`, import.meta.url)).length > 5000, `${n}.png 不見了`);
+// ───── 手機很慢（一格 100 毫秒）的時候，動畫也要走得完；以前會停在原地，整場戰鬥卡死 ─────
+let clock = 0, ticks = 0;
+const dummy = () => new Proxy(() => {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? () => [].values() : dummy()), set: () => true, apply: () => dummy() });
+globalThis.window = { addEventListener() {} };
+globalThis.document = { getElementById: dummy, querySelector: dummy, querySelectorAll: () => [], addEventListener() {} };
+Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true });
+for (const gap of [100, 16]) {
+  globalThis.requestAnimationFrame = (step) => setImmediate(() => {
+    if (++ticks > 9000) { console.error(`一格 ${gap} 毫秒的手機，招式動畫走不完`); process.exit(1); }
+    clock += gap;
+    step(clock);
+  });
+  const { cast, impact } = await import('./battle-fx.js');
+  for (const move of ['SHURIKEN', 'TACKLE', 'HEAL', ...Object.keys(MOVES).slice(0, 12)].filter((id) => MOVES[id])) {
+    const stand = { A: { x: 72, y: 136 }, D: { x: 316, y: 58 }, dir: 1, user: {}, foe: {} };
+    await cast({ move }, stand);
+    if (MOVES[move].kind === 'attack') for (let n = 0; n < 2; n++) await impact({ n, mult: 2 });
+    assert.ok(!stand.user.fx && !stand.foe.fx, `${MOVES[move].name} 播完沒有收乾淨`);
+  }
+}
 console.log(`招式動畫：${Object.keys(MOVES).length} 招、${Object.keys(PROPS).length} 個道具，檢查 ${frames} 格 ✓`);

@@ -31,6 +31,7 @@ export const G = {
   pvp: { w: 0, l: 0, d: 0 },
   animalSlot: ALWAYS_LAST, // 家畜在隊伍裡排第幾個（0 = 第一個上場）
   recipes: [], // 已經發現的合成配方
+  tower: 0, // 101 層挑戰：打贏過的最高樓層
   radar: null, // 雷達正在找哪一種人類（沒開就是 null）
 };
 
@@ -38,7 +39,7 @@ export function newGame(animalId) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
-    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null,
+    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null, tower: 0,
   });
   save();
 }
@@ -179,6 +180,7 @@ export function load() {
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
     animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : ALWAYS_LAST,
     recipes: d.recipes ?? [],
+    tower: Number.isInteger(d.tower) ? Math.max(0, Math.min(101, d.tower)) : 0,
     radar: HUMANS[d.radar] && !recipeTo(d.radar) ? d.radar : null, // 進化後的人類要用合成的，雷達不找
   });
   G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);

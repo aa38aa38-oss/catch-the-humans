@@ -302,7 +302,7 @@ export function drawWorld(now) {
     const p = npcPos(n), x = p.x * TILE - camX, y = p.y * TILE - camY;
     layers.push([p.y * TILE, () => {
       if (n.awake) aura(x + 16, y + 14, 26, now);
-      if (n.prop) drawProp(n.prop, n.sprite, n.sprite ? x + 16 : x + 32, y + 31, now); // 沒有坐著誰的圓桌佔兩格
+      if (n.prop) drawProp(n.prop, n.sprite, n.prop === 'table' && !n.sprite ? x + 32 : x + 16, y + 31, now); // 沒有坐著誰的圓桌佔兩格
       else if (n.sprite) sprite(n.sprite, x + 2, y + 2, 1, { flip: n.trainer && p.x > G.pos.x });
     }]);
   }

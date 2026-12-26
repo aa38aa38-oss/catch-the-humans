@@ -18,6 +18,8 @@ BG = {'GORGE': '太魯閣峽谷', 'HARBOR': '高雄港', 'NIGHT_MARKET': '士林
       **{f'INTRO{i}': f'開場{i}_{n}' for i, n in enumerate(('牧場生活', '半夜偷聽', '台北車站跳車', '四大天王', '出發'), 1)}}
 for k, n in (('PIG', '滷蛋'), ('HEN', '九層塔'), ('DUCK', '薑母'), ('GOAT', '當歸'), ('COW', '蔥花')): BG[f'COOK_{k}'] = f'救援_{n}_煮飯'; BG[f'TRUTH_{k}'] = f'救援_{n}_真相'
 BG['END_TABLE'] = '結局_圓桌'; BG['END_DOOR'] = '結局_門開了'
+for k, n in (('LIFT', '00_電梯'), ('LOBBY', '01_迎賓大廳'), ('FOOD', '02_美食街'), ('FREEZER', '03_冷凍倉庫'), ('BUILD', '04_裝潢樓層'), ('FAN', '05_空調機房'), ('OFFICE', '06_人事部'),
+             ('CANTEEN', '07_員工餐廳'), ('CLINIC', '08_健檢中心'), ('ARCHIVE', '09_檔案室'), ('BALL', '10_阻尼器大廳'), ('TOP', '11_第101層')): BG[f'FLOOR_{k}'] = f'101層挑戰_{n}'
 ROOM = {'RANCH': '人類養殖場', 'RANCH_FRONT': '人類養殖場_加柵欄'}
 TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊', 'habitats': '遇敵區圖塊', 'specials': '特殊地點圖塊', 'objects': '石頭小樹寶箱工廠天燈'}
 

@@ -204,6 +204,20 @@
     fit();
   })();
 </script>
+<script>
+  // 程式檔沒載完（網路不穩、手機記憶體不夠）就自動重新整理，最多三次；還是不行就請玩家點一下畫面，不要停在黑畫面
+  addEventListener('error', function (e) {
+    if (e.target.type !== 'module') return;
+    let n = 3;
+    try { n = Number(sessionStorage.getItem('cth-retry')) || 0; sessionStorage.setItem('cth-retry', n + 1); } catch (err) {}
+    if (n < 3) return void setTimeout(function () { location.reload(); }, 600 * (n + 1));
+    const c = document.getElementById('screen').getContext('2d');
+    c.fillStyle = '#282838'; c.font = '18px sans-serif'; c.textAlign = 'center';
+    c.fillText('網路不太順，遊戲沒有載完', 192, 134);
+    c.fillText('點一下畫面再試一次', 192, 164);
+    addEventListener('pointerup', function () { try { sessionStorage.removeItem('cth-retry'); } catch (err) {} location.reload(); });
+  }, true);
+</script>
 <script type="module" src="src/main.js"></script>
 <!-- ARTIFACT-END -->
 </body>

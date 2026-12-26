@@ -11,6 +11,9 @@ import { GENERIC_CAUGHT } from './data/humans.js';
 import { TEXT, INTRO } from './data/text.js';
 import { RESCUES, TABLE } from './data/rescues.js';
 import { rescueTrainer, saved, allSaved, tableReady, layBalls, soup, CALM } from './rescue.js';
+import { TOP_STORY, LOCKED, RULES } from './data/tower.js';
+import { TOP, starts, liftOpen, guardOf, guardTeam, mirrorTeam, nextFloor, recordWin, isBoss, zoneIndex, zoneOf } from './tower.js';
+import { drawLift, enterLift, backToLift, refreshLift, rideTo, openLift, walkOut, liftMenu, floorBg } from './tower-screen.js';
 import { ELEMENT_NAMES, beats, fears, getMultiplier } from './elements.js';
 import { drawMoveInfo, drawMark, elementHelp, drawHelp } from './help.js';
 import { createIndividual, nameOf, movesLearnedAt, knownMoves, refillPp } from './individual.js';
@@ -31,7 +34,7 @@ import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
 import { locate, radarNow } from './radar.js';
 import { radarScreen, drawRadar, recipeScreen, drawRecipes, drawEvolve, resetEvolve, callName } from './radar-screen.js';
 import { recipeTo } from './data/recipes.js';
-import { synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS } from './ranch.js';
+import { synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS, MAX_BOOST } from './ranch.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
 import { MAPS } from './data/maps/index.js';
@@ -97,7 +100,7 @@ function drawFighter(s, now) {
     ctx.rect(0, 0, W, p.clip);
     ctx.clip();
   }
-  ctx.globalAlpha = m.a;
+  ctx.globalAlpha = m.a * (B.ghost && s !== B.me ? 0.74 : 1); // 玻璃裡的倒影有點透明
   ctx.translate(p.x + 56 + m.x, p.y + 106 + m.y); // 以腳底為準變形
   ctx.scale(m.sx, m.sy);
   ctx.translate(-(p.x + 56), -(p.y + 106));
@@ -207,7 +210,7 @@ function drawBattle(now) {
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   // 背景：依目前所在的地圖換場景
-  const bg = battleBg(G.pos.map);
+  const bg = battleBg(B.bg ?? G.pos.map);
   if (bg) {
     ctx.drawImage(bg, 0, 0);
     // 兩邊腳下的站台：野外是剛剛踩的那種地面；其他時候是陰影加亮邊，讓角色站得住
@@ -373,6 +376,13 @@ function drawStory(now) {
     ctx.globalAlpha = Math.min(1, (now - STORY.t0) / 450);
     if (STORY.img) ctx.drawImage(STORY.img, 0, 0, W, 192);
     for (const [id, x, k, sit] of STORY.cast ?? []) { // 腳底對齊畫面下緣，慢慢滑進來
+      if (sit?.ghost) { // 玻璃裡的倒影：不會動，半透明
+        ctx.save();
+        ctx.globalAlpha *= sit.ghost;
+        sprite(id, x - 14 * k, sit.feet - 28 * k, k, { smooth: true });
+        ctx.restore();
+        continue;
+      }
       if (sit) { // 坐在椅子上：椅背（sit.back）以下的身體看不到
         ctx.save();
         ctx.beginPath(); ctx.rect(0, 0, W, sit.back); ctx.clip();
@@ -569,7 +579,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
-  const draw = { radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -770,6 +780,7 @@ async function talk(thing) {
   if (thing.object) return useObject(thing);
   if (thing.rescue) return rescueTalk(thing.rescue);
   if (thing.action === 'table') return tableTalk();
+  if (thing.action === 'tower') return towerTalk();
   for (const line of thing.lines ?? []) await say(withAnimal(line));
   if (thing.shop) return shopMenu();
   if (thing.action === 'reset') { resetRocks(); sfx('drop'); return say('轟隆轟隆……石頭都滾回原位了。'); }
@@ -853,6 +864,115 @@ async function tableTalk() {
   await say(`★ 結局 ${i + 1}／${TABLE.choices.length}「${end.name}」 ★`);
   if (!TABLE.choices.every((_, k) => G.flags[`END:${k}`])) await say('（再到圓桌坐一次，可以看另一個結局。）');
   scene = 'world';
+}
+
+// ───────── 101 層挑戰（規則在 tower.js，畫面在 tower-screen.js，文字在 data/tower.js）─────────
+/** 台北101 的電梯：選從哪一層出發 */
+async function towerTalk() {
+  if (!liftOpen()) { for (const line of LOCKED) await say(line); return; }
+  const rules = async () => { for (const line of RULES) await say(line); };
+  if (!G.flags.TOWER_RULES) {
+    await say('★ 101 層挑戰 ★\n電梯的燈亮了，可以一路坐到最上面。');
+    await rules();
+    G.flags.TOWER_RULES = true;
+    save();
+  }
+  const from = starts(), items = [...from.map((f) => `從第 ${f} 層出發`), '看規則', '不搭了'], rows = Math.min(5, items.length);
+  for (;;) {
+    show(`要搭電梯嗎？\n最高紀錄：第 ${G.tower} 層`);
+    const i = await menu(items, { x: 176, y: 164 - rows * 30, w: 208, h: 28 + rows * 30, rowH: 30, rows });
+    if (from[i]) return climb(from[i]);
+    if (items[i] !== '看規則') return;
+    await rules();
+  }
+}
+
+const prizeText = (p) => [...p.items.map(([id, n]) => `${ITEMS[id].name} ×${n}`), `${p.money} 元`].join('、');
+
+/** 一層打一場。體力和招式次數一路帶著走，打贏天王才補滿；打輸或離開就回到一樓 */
+async function climb(floor) {
+  healAll();
+  save();
+  clearText();
+  scene = 'lift';
+  music('tower');
+  enterLift(1);
+  show('大家的體力都補滿了。\n電梯開始往上……');
+  await rideTo(floor);
+  for (;;) {
+    const top = floor >= TOP, guard = top ? null : guardOf(floor);
+    const msg = `第 ${floor} 層到了。\n${top ? '這是最上面。' : guard.boss ? '天王在門外！' : '準備好了嗎？'}`;
+    for (;;) { // 電梯裡：整理好了再開門
+      scene = 'lift';
+      refreshLift();
+      const act = await liftMenu(msg, ['開門', '隊伍', '背包', '離開']);
+      if (act === 0) break;
+      if (act === 1) await teamScreen({ lock: true });
+      if (act === 2) await fieldBag('lift');
+      if (act !== 3) continue;
+      show(`要離開嗎？\n下次可以從第 ${starts()[0]} 層出發。`);
+      if ((await menu(['繼續挑戰', '離開'], { x: 212, y: 104, w: 172, h: 88, rowH: 30 })) !== 1) continue;
+      healAll();
+      save();
+      scene = 'world';
+      return;
+    }
+
+    await openLift(guard?.sprite);
+    if (top) await playStory(topPages(TOP_STORY.before), TOP_STORY.name);
+    else {
+      const seen = `FLOOR:${zoneIndex(floor)}`;
+      if (!G.flags[seen]) await say(zoneOf(floor).hello);
+      G.flags[seen] = true;
+      await say(`${guard.name}：「${guard.line}」`);
+      clearText();
+      await walkOut();
+    }
+    const down = new Set(teamInds().filter((x) => x.hp === 0).map((x) => x.uid)); // 上來之前就倒下的不算
+    const won = await trainerBattle({
+      lift: { bg: floorBg(floor), ghost: top }, boss: top || guard.boss, name: top ? `玻璃裡的${nameOf(G.animal)}` : guard.name, sprite: guard?.sprite,
+      foes: top ? mirrorTeam(teamInds()) : guardTeam(guard, power()), win: top ? TOP_STORY.win : null,
+    });
+    if (won !== true) return;
+    const clean = B.st.sides[0].team.every((f) => f.hp > 0 || down.has(f.uid)), next = nextFloor(floor, clean);
+    const prize = recordWin(floor);
+    if (prize) healAll();
+    save();
+    if (top) return topOfTower(prize);
+
+    clearText();
+    scene = 'lift';
+    music('tower');
+    await backToLift(floor);
+    if (prize) {
+      jingle('badge');
+      await say(`★ 打贏第 ${floor} 層的天王！\n得到${prizeText(prize)}`);
+      if (!G.flags.PREMIUM_TIP) await say('特級飼料：打開背包拿給人類吃，\n強化 +1，能力全部變強。');
+      G.flags.PREMIUM_TIP = true;
+      await say(`大家的體力補滿了。\n下次可以從第 ${next} 層出發！`);
+    }
+    show(next > floor + 1 ? `沒有人倒下！\n電梯直接到第 ${next} 層。` : `電梯往上到第 ${next} 層。`);
+    await rideTo(next);
+    floor = next;
+  }
+}
+
+/** 頂樓的劇情，加上自己的背影和玻璃裡的倒影；換到樓頂的畫面時只有背影 */
+const topPages = (pages) => pages.map(([art, t], i) => [art, t, art !== 'FLOOR_TOP' ? [[`${G.animal.species}_UP`, W / 2, 4]]
+  : i ? [[G.animal.species, 226, 3, { ghost: 0.5, feet: 150 }], [`${G.animal.species}_UP`, 140, 4.2]] : [[`${G.animal.species}_UP`, 140, 4.2]]]);
+
+/** 打贏玻璃裡的自己 */
+async function topOfTower(prize) {
+  if (prize.first) {
+    music('champion');
+    await playStory(topPages(TOP_STORY.after), TOP_STORY.name);
+    G.flags[`BADGE:${TOP_STORY.badge}`] = true;
+    save();
+  }
+  scene = 'world';
+  jingle('badge');
+  await say(`★ 登上第 ${TOP} 層！ ★\n得到${prizeText(prize)}`);
+  if (prize.first) await say(`★ 得到了「${TOP_STORY.badge}」！ ★`);
 }
 
 /** 用方向鍵輸入數字（不用叫出手機鍵盤）：◀▶ 換位數、▲▼ 改數字、A 確定、B 取消 */
@@ -1510,7 +1630,8 @@ async function pickRow(from, n, { title = null, start = from } = {}) {
   return i < 0 ? -1 : from + i;
 }
 
-async function teamScreen() {
+/** lock：101 層挑戰的途中，成員固定，只能看能力、換招式、換順序 */
+async function teamScreen({ lock = false } = {}) {
   let at = 0;
   for (;;) {
     const team = teamInds(), bench = benchHumans();
@@ -1519,7 +1640,7 @@ async function teamScreen() {
     TEAM = { list, rows: list.map(teamRow), bench, index: at, top: TEAM?.top ?? 0 };
     scene = 'team';
     clearText();
-    at = await pickRow(0, list.length, { start: at });
+    at = await pickRow(0, lock ? team.length : list.length, { start: at, title: lock ? '電梯裡只能調整順序' : null });
     if (at < 0) break;
     const ind = list[at], full = team.length >= TEAM_SLOTS;
 
@@ -1534,7 +1655,7 @@ async function teamScreen() {
     }
 
     const inTeam = at < TEAM_SLOTS, human = ind.kind === 'human';
-    const opts = inTeam ? ['看能力', '換招式', '換位置', ...(human && bench.length ? ['換別隻'] : []), ...(human ? ['移出隊伍'] : [])] : ['看能力', '換招式', '換上場'];
+    const opts = inTeam ? ['看能力', '換招式', '換位置', ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看能力', '換招式', '換上場'];
     const c = opts[await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 })];
     if (c === '看能力') await statsScreen(ind);
     if (c === '換招式') { scene = 'moves'; await movesScreen(ind); }
@@ -1600,11 +1721,14 @@ function startBattleView(st, me, foeId = null) {
   scene = 'battle';
 }
 
-async function battleIntro() {
-  for (let i = 0; i < 3; i++) await tween(110, (k) => (fx.flash = 1 - k));
-  await tween(500, (k) => (fx.stripes = k));
-  await tween(400, (k) => (fx.stripes = 1 - k));
-  fx.stripes = 0;
+/** quick：從電梯走出來的，背景已經在眼前了，直接亮相 */
+async function battleIntro(quick = false) {
+  if (!quick) {
+    for (let i = 0; i < 3; i++) await tween(110, (k) => (fx.flash = 1 - k));
+    await tween(500, (k) => (fx.stripes = k));
+    await tween(400, (k) => (fx.stripes = 1 - k));
+    fx.stripes = 0;
+  }
   await tween(700, (k) => [0, 1].forEach((s) => ((B.thrower[s] ?? B.view[s]).x = (s === B.me ? 1 : -1) * 260 * (1 - ease(k)))));
 }
 
@@ -1797,11 +1921,12 @@ async function chooseItem(prompt, filter) {
   return i < 0 ? null : list[i].id;
 }
 
-/** 在地圖上用道具 */
-async function fieldBag() {
+/** 在地圖上用道具；at：在哪個畫面打開的（電梯裡也可以用） */
+async function fieldBag(at = 'world') {
   for (;;) {
-    scene = 'world';
-    const id = await chooseItem('要用什麼？（B 關閉）', (it) => it.use !== 'battle');
+    scene = at;
+    if (at === 'lift') refreshLift();
+    const id = await chooseItem('要用什麼？（B 關閉）', (it) => it.use !== 'battle' && (at === 'world' || it.kind !== 'repel'));
     if (!id) return;
     const it = ITEMS[id];
     if (it.kind === 'repel') {
@@ -1833,6 +1958,19 @@ async function fieldBag() {
       for (const m of movesLearnedAt(ind.kind, ind.species, ind.level)) await learnMove(ind, m);
       if (ind.hp != null) ind.hp += makeFighter(ind, 0, 0).stats.hp - oldMax;
       save();
+      continue;
+    }
+    if (it.kind === 'boost') {
+      if (ind.kind !== 'human') { await say(`${nameOf(ind)}聞了聞，搖搖頭。\n這是給人類吃的。`); continue; }
+      if ((ind.boost ?? 0) >= MAX_BOOST) { await say(`${nameOf(ind)}已經強化到最高了。`); continue; }
+      const was = nameOf(ind);
+      ind.boost = (ind.boost ?? 0) + 1;
+      if (ind.hp != null) ind.hp += makeFighter({ ...ind, hp: null }, 0, 0).stats.hp - max;
+      addItem(id, -1);
+      save();
+      if (at === 'lift') refreshLift();
+      jingle('levelup');
+      await say(`${was}吃得很香……\n變成${nameOf(ind)}，能力全部提升了！`);
       continue;
     }
     if (it.kind === 'revive') {
@@ -2185,36 +2323,44 @@ async function trainerTalk(tr) {
   await trainerBattle(tr);
 }
 
-/** 打贏回傳 true。tr.rescue：救援劇情的小 Boss（覺醒的人類） */
+/**
+ * 打贏回傳 true。tr.rescue：救援劇情的小 Boss（覺醒的人類）。
+ * tr.lift：101 層挑戰的一層 { bg 背景, ghost 對手是倒影 }，對手的隊伍已經準備好放在 tr.foes；輸了留在電梯前面，不送回便當店。
+ */
 async function trainerBattle(tr) {
-  // 等級看隊伍決定。第一次挑戰時記下來：打輸回去練功再來，對手不會馬上跟著變強
-  const key = `LV:${tr.id}`, base = trainerPower(power(), G.flags[key] ?? null);
-  G.flags[key] ??= base;
-  const levels = trainerLevels(tr.team, base);
-  const r = tr.rescue, played = new Set(); // 救援劇情的小 Boss
-  const foes = tr.team.map((t, i) => createIndividual('human', t.species, levels[i], t.gradeId, t.awake ? { awake: true } : {}));
+  const r = tr.rescue, lift = tr.lift, played = new Set();
+  let foes = tr.foes;
+  if (!foes) {
+    // 等級看隊伍決定。第一次挑戰時記下來：打輸回去練功再來，對手不會馬上跟著變強
+    const key = `LV:${tr.id}`, base = trainerPower(power(), G.flags[key] ?? null);
+    G.flags[key] ??= base;
+    const levels = trainerLevels(tr.team, base);
+    foes = tr.team.map((t, i) => createIndividual('human', t.species, levels[i], t.gradeId, t.awake ? { awake: true } : {}));
+  }
   const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes] });
   const pet = st.sides[0].team.findIndex((f) => f.kind === 'animal' && f.hp > 0);
   if (r && pet >= 0) st.sides[0].active = pet; // 覺醒的人類只怕家畜，自己先上
   startBattleView(st, 0, r ? null : tr.sprite);
   if (r) B.pet = { ...r, over: 0 };
+  Object.assign(B, lift);
   const joined = new Set([active(st, 0).uid]);
-  B.onSwitch = (s, f) => (s === 0 ? joined.add(f.uid) : markSeen(f.species));
-  music(r || (tr.leader && tr.reward >= 1000) ? 'boss' : 'trainer');
+  const meet = (f) => f.kind === 'human' && markSeen(f.species);
+  B.onSwitch = (s, f) => (s === 0 ? joined.add(f.uid) : meet(f));
+  music(r || tr.boss || (tr.leader && tr.reward >= 1000) ? 'boss' : 'trainer');
   // 雙方先亮相，再各自丟球派人類上場
-  await battleIntro();
+  await battleIntro(!!lift);
   if (r) {
     await say(`${tr.name}擋在${r.name}前面！`);
     if (!G.flags.AWAKE) await say('★ 他是「覺醒的人類」！\n屬性對他沒有用，只有家畜打他才會痛。');
     G.flags.AWAKE = true;
     if (pet >= 0) await say(`這一場，${active(st, 0).name}自己上！`);
   } else {
-    await say(`${tr.name}向你挑戰！`);
+    if (!lift) await say(`${tr.name}向你挑戰！`);
     const sent = `${tr.name}派出了${active(st, 1).name}！`;
     if (B.thrower[1]) await summon(1, sent); else await say(sent);
   }
   B.view[1].info = true;
-  markSeen(active(st, 1).species);
+  meet(active(st, 1));
   await summon(0, `就決定是你了，${active(st, 0).name}！`);
   B.view[0].info = true;
 
@@ -2229,7 +2375,7 @@ async function trainerBattle(tr) {
       if (slot !== null) action = { type: 'switch', slot };
     } else if (act === 2) {
       if ((await battleBag(false, r && '他是醒著的，寶貝球關不住他！')) === 'used') action = { type: 'pass' };
-    } else await say(r ? `${r.name}還在他手上，現在不能逃！` : '不能從訓練家的對戰中逃跑！');
+    } else await say(r ? `${r.name}還在他手上，現在不能逃！` : lift ? '電梯的門已經關上了，逃不了！' : '不能從訓練家的對戰中逃跑！');
     if (!action) continue;
 
     await play(runTurn(st, [action, chooseAiAction(st, 1)]));
@@ -2237,25 +2383,27 @@ async function trainerBattle(tr) {
     if (st.winner === 0) {
       music(null);
       jingle('victory');
-      for (const line of tr.win) await say(withAnimal(line));
-      G.flags[tr.id] = true;
-      G.money += tr.reward;
-      sfx('caught');
-      await say(`得到了 ${tr.reward} 元！`);
+      for (const line of tr.win ?? []) await say(withAnimal(line));
+      if (tr.id) G.flags[tr.id] = true;
+      if (tr.reward) {
+        G.money += tr.reward;
+        sfx('caught');
+        await say(`得到了 ${tr.reward} 元！`);
+      }
       if (tr.badge) {
         G.flags[`BADGE:${tr.badge}`] = true;
         jingle('badge');
         await say(`★ 得到了「${tr.badge}」！ ★`);
       }
       const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * (tr.exp ?? 1.5));
-      await afterBattle(joined, exp);
+      await afterBattle(joined, exp, false, { brief: !!lift });
       if (tr.champion) await ending();
       return true;
     }
     if (st.winner === 1) {
-      await say(r ? `${tr.name}：「先把火關小。\n等你回來，再一起煮。」` : `${tr.name}：「下次再來挑戰吧！」`);
-      for (const s of TEXT.playerFainted.slice(2)) await say(fill(s, { animal: nameOf(G.animal) }));
-      return afterBattle(joined, 0, true);
+      await say(r ? `${tr.name}：「先把火關小。\n等你回來，再一起煮。」` : lift ? '全隊都倒下了……\n電梯把大家送回了一樓。' : `${tr.name}：「下次再來挑戰吧！」`);
+      if (!lift) for (const s of TEXT.playerFainted.slice(2)) await say(fill(s, { animal: nameOf(G.animal) }));
+      return afterBattle(joined, 0, true, { stay: !!lift });
     }
     if (st.need.length) {
       const mine = st.need.includes(0) ? await chooseMember({ forced: true }) : null;
@@ -2282,9 +2430,10 @@ async function ending() {
 
 /**
  * 戰鬥結束：體力和 PP 帶回個體（到便當店才補滿）；
- * 沒倒下的參戰者拿經驗值；全滅就回到最後休息的便當店。
+ * 沒倒下的參戰者拿經驗值；全滅就回到最後休息的便當店（stay：補滿之後留在原地）。
+ * 已經滿級的隊員不用念經驗值。brief：經驗值合成一句講完（101 層挑戰要連打很多場）
  */
-async function afterBattle(joined, exp, wiped = false) {
+async function afterBattle(joined, exp, wiped = false, { stay = false, brief = false } = {}) {
   scene = 'battle';
   for (const f of B.st.sides[0].team) {
     const ind = findInd(f.uid);
@@ -2295,12 +2444,14 @@ async function afterBattle(joined, exp, wiped = false) {
   if (exp > 0) {
     // 沒上場的隊員在旁邊看，也學到一半（救出蔥花之後是全部）；合成一句講完，隊伍變大才不用多按好幾次 A
     const alive = B.st.sides[0].team.filter((f) => f.hp > 0 && findInd(f.uid)), half = saved('COW') ? exp : Math.ceil(exp / 2);
-    const watched = alive.filter((f) => !joined.has(f.uid));
-    for (const f of [...alive.filter((x) => joined.has(x.uid)), ...watched]) {
+    const grows = (f) => findInd(f.uid).level < LEVEL_CAP;
+    const watched = alive.filter((f) => !joined.has(f.uid) && grows(f));
+    if (brief && alive.some(grows)) await say(`打贏了！上場的隊員\n各得到 ${exp} 點經驗值！`);
+    for (const f of [...alive.filter((x) => joined.has(x.uid) && grows(x)), ...watched]) {
       const ind = findInd(f.uid), got = joined.has(f.uid) ? exp : half;
       const oldMax = makeFighter(ind, 0, 0).stats.hp;
-      if (joined.has(f.uid) || watched.length === 1) await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
-      else if (f === watched[0]) await say(`在旁邊看的 ${watched.length} 隻隊員，\n每隻也得到了 ${half} 點經驗值！`);
+      if (!brief && (joined.has(f.uid) || watched.length === 1)) await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
+      else if (!brief && f === watched[0]) await say(`在旁邊看的 ${watched.length} 隻隊員，\n每隻也得到了 ${half} 點經驗值！`);
       for (const lv of gainExp(ind, got)) {
         jingle('levelup');
         await say(fill(TEXT.levelUp, { animal: f.name, level: lv }));
@@ -2312,7 +2463,7 @@ async function afterBattle(joined, exp, wiped = false) {
   }
   if (wiped) {
     healAll();
-    placeAt(G.respawn);
+    if (!stay) placeAt(G.respawn);
   } else soup(teamInds(), (ind) => makeFighter(ind, 0, 0).stats.hp);
   save();
   return wiped ? 'lose' : 'done';
@@ -2567,6 +2718,7 @@ async function pvpBattle(conn, mine, getOpp) {
 
 // ───────── 啟動 ─────────
 async function boot() {
+  try { sessionStorage.removeItem('cth-retry'); } catch {} // 程式都載到了（見 index.html 的自動重試）
   await Promise.all([loadFont(), loadArt(), loadScenes()]);
   loadFx(); // 特效圖在背景載入，不拖慢標題畫面
   requestAnimationFrame(render);

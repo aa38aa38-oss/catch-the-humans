@@ -7,7 +7,7 @@ const { MAPS } = await import('./data/maps/index.js');
 const { HUMANS, ANIMALS, GRADES } = await import('./data/index.js');
 const { LANDING, NODES, nodeOf } = await import('./data/stages.js');
 const { G, newGame, itemCount, addItem } = await import('./save.js');
-const { guests, cooking, saved, rescueTrainer, layBalls, soup, tableReady, TABLE_AT } = await import('./rescue.js');
+const { guests: everyone, cooking, saved, rescueTrainer, layBalls, soup, tableReady, TABLE_AT } = await import('./rescue.js');
 const { passable, npcsOf, npcAt, removeObject, objectAt } = await import('./field.js');
 const { QUESTS, currentQuest, claimQuest, questPoint } = await import('./quests.js');
 const { createIndividual } = await import('./individual.js');
@@ -15,6 +15,8 @@ const { createBattle, active, damageOf, hitMult, runTurn, rollWild, RADAR_LUCK, 
 const { AREAS } = await import('./data/areas.js');
 const { MOVES } = await import('./data/moves.js');
 const { ART } = await import('./sprites.js');
+
+const guests = (m) => everyone(m).filter((p) => p.action !== 'tower'); // 101 的電梯在 tower.test.mjs 檢查
 
 // ───── 資料：圖都做好了、文字放得下 ─────
 const len = (s) => [...s].reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 0.6 : 1), 0); // 數字和空格比較窄
@@ -124,7 +126,7 @@ assert(!tableReady() && at('TPE_PLAZA') === 'DEX', '天王還沒打完就不開�
 G.flags.CHAMPION = true;
 assert(tableReady() && at('GORGE') === 'TABLE' && questPoint(currentQuest()));
 G.flags.TABLE = true;
-assert(claimQuest().quest.id === 'TABLE' && currentQuest().id === 'DEX');
+assert(claimQuest().quest.id === 'TABLE' && currentQuest().id === 'LIFT');
 // 舊存檔：主線走到一半的人，前面幾站的牲畜還是等著他
 newGame('DOG'); delete G.flags.QUESTS; G.flags.RANCHED = true; G.flags['BADGE:列車徽章'] = G.flags['BADGE:火焰徽章'] = true;
 assert(at('HARBOR') === 'SAVE_DUCK' && at('TPE_HALL') === 'SAVE_PIG' && cooking('HEN') && !cooking('GOAT'));

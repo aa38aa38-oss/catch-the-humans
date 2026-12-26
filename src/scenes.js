@@ -1,5 +1,6 @@
 // 場景美術（Gemini 原圖 → scripts/process-scenes.py）：戰鬥背景和地圖圖塊。
 // 圖載入失敗或沒有圖的地方，畫面會退回用程式畫的版本。
+import { loadImage } from './images.js';
 
 /** 有戰鬥背景的地圖代號（art/bg/代號.png，384×192） */
 export const BATTLE_BG = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'RANCH', 'TRAIN_GYM',
@@ -11,7 +12,9 @@ export const FULL_ART = ['SYNTH'];
 /** 劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾）：開場、每一關開頭、台灣旅行地圖、救援劇情（煮飯、真相、結局） */
 export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5',
   'STAGE_TRAIN', 'STAGE_NIGHT', 'STAGE_HARBOR', 'STAGE_GORGE', 'STAGE_TOWER', 'TAIWAN',
-  ...['PIG', 'HEN', 'DUCK', 'GOAT', 'COW'].flatMap((id) => [`COOK_${id}`, `TRUTH_${id}`]), 'END_TABLE', 'END_DOOR'];
+  ...['PIG', 'HEN', 'DUCK', 'GOAT', 'COW'].flatMap((id) => [`COOK_${id}`, `TRUTH_${id}`]), 'END_TABLE', 'END_DOOR',
+  // 101 層挑戰：十種樓層的戰鬥背景、電梯裡面、頂樓
+  ...['LOBBY', 'FOOD', 'FREEZER', 'BUILD', 'FAN', 'OFFICE', 'CANTEEN', 'CLINIC', 'ARCHIVE', 'BALL', 'LIFT', 'TOP'].map((id) => `FLOOR_${id}`)];
 
 /** 整間畫成一張圖的地圖（art/rooms/代號.png，一格 32 像素）；true 是另外有前景圖（代號_FRONT.png），蓋在人物前面 */
 export const ROOMS = { RANCH: true };
@@ -44,25 +47,21 @@ let regions = null;
 let habitats = null;
 let objects = null;
 
-const load = (src) => new Promise((done) => {
-  const img = new Image();
-  img.onload = () => done(img);
-  img.onerror = () => done(null);
-  img.src = src;
-});
+const later = (id) => id.startsWith('FLOOR_'); // 破關之後才看得到的圖：標題畫面出來再慢慢載，開遊戲比較快
 
 export async function loadScenes() {
   await Promise.all([
-    ...[...BATTLE_BG, ...STORY_ART, ...FULL_ART].map(async (id) => { bgs[id] = await load(`art/bg/${id}.png`); }),
+    ...[...BATTLE_BG, ...STORY_ART, ...FULL_ART].filter((id) => !later(id)).map(async (id) => { bgs[id] = await loadImage(`art/bg/${id}.png`); }),
     ...Object.entries({ ...ROOMS, ...CLOSEUPS }).map(async ([id, hasFront]) => {
-      const [back, front] = await Promise.all([load(`art/rooms/${id}.png`), hasFront ? load(`art/rooms/${id}_FRONT.png`) : null]);
+      const [back, front] = await Promise.all([loadImage(`art/rooms/${id}.png`), hasFront ? loadImage(`art/rooms/${id}_FRONT.png`) : null]);
       rooms[id] = back && { back, front };
     }),
-    load('art/tiles/atlas.png').then((img) => { atlas = img; }),
-    load('art/tiles/regions.png').then((img) => { regions = img; }),
-    load('art/tiles/habitats.png').then((img) => { habitats = img; }),
-    load('art/tiles/objects.png').then((img) => { objects = img; }),
+    loadImage('art/tiles/atlas.png').then((img) => { atlas = img; }),
+    loadImage('art/tiles/regions.png').then((img) => { regions = img; }),
+    loadImage('art/tiles/habitats.png').then((img) => { habitats = img; }),
+    loadImage('art/tiles/objects.png').then((img) => { objects = img; }),
   ]);
+  for (const id of STORY_ART.filter(later)) loadImage(`art/bg/${id}.png`).then((img) => { bgs[id] = img; });
 }
 
 export const battleBg = (mapId) => bgs[mapId] ?? null;

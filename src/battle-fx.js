@@ -4,6 +4,7 @@ import { FX, TILT } from './data/fx.js';
 import { PROPS } from './data/fx-atlas.js';
 import { MOVES } from './data/moves.js';
 import { makeStage } from './fx-motions.js';
+import { loadImage } from './images.js';
 import { ctx, W, tween, sfx, waiters, aDown } from './ui.js';
 
 const VIEW_H = 192; // 文字框以上的戰鬥畫面
@@ -12,9 +13,9 @@ let sheets = [], bursts = null;
 let cur = null; // 目前這一格
 let shot = null; // 目前這一招（多段攻擊共用）
 
-const loadImg = (src) => new Promise((done) => { const i = new Image(); i.onload = () => done(i); i.onerror = () => done(null); i.src = src; });
+
 export async function loadFx() {
-  [bursts, ...sheets] = await Promise.all(['bursts', 'props1', 'props2', 'props3'].map((n) => loadImg(`art/fx/${n}.png`)));
+  [bursts, ...sheets] = await Promise.all(['bursts', 'props1', 'props2', 'props3'].map((n) => loadImage(`art/fx/${n}.png`)));
 }
 
 // ───────── 聲音 ─────────
@@ -42,13 +43,22 @@ function apply(part, k) {
   stand.user.fx = E.u;
   stand.foe.fx = E.f;
 }
-async function run(part, ms) {
+/** 進度從 0 走到 1。快轉時要馬上變快，所以自己累計；每一格都看真正過了多久，手機再慢也走得完 */
+function advance(ms, each) {
   const h = hurry();
-  let t = 0, last = 0;
-  // 快轉時要馬上變快，所以自己累計進度，不直接用 tween 的 k
-  while (t < 1) await tween(40, (k) => { const d = k < last ? k : k - last; last = k; t = Math.min(1, t + (d * 40) / (ms * h.rate)); apply(part, t); });
-  h.done();
+  return new Promise((done) => {
+    let t = 0, last = performance.now();
+    const step = (now) => {
+      t = Math.min(1, t + Math.max(0, now - last) / (ms * h.rate));
+      last = now;
+      each(t);
+      if (t < 1) requestAnimationFrame(step);
+      else { h.done(); done(); }
+    };
+    requestAnimationFrame(step);
+  });
 }
+const run = (part, ms) => advance(ms, (t) => apply(part, t));
 function clear() {
   if (shot) shot.stand.user.fx = shot.stand.foe.fx = null;
   cur = null;
@@ -75,16 +85,12 @@ export async function impact({ n = 0, mult = 1 }, onBoom = () => {}) {
   const { E } = shot, s = (mult > 1 ? 1.75 : mult < 1 ? 0.85 : 1.25) * (n ? 0.8 : 1);
   sfx(IMPACT[E.burst] ?? 'hit');
   onBoom();
-  const h = hurry();
-  let t = 0, last = 0;
-  while (t < 1) await tween(40, (k) => {
-    const d = k < last ? k : k - last; last = k; t = Math.min(1, t + (d * 40) / (E.after * h.rate));
+  await advance(E.after, (t) => {
     apply('hit', t);
     E.f.x += E.dir * 12 * Math.sin(Math.min(1, t * 1.6) * Math.PI); // 被打退一步
     cur.front.burst(E.burst, E.D.x, E.D.y, t * 1.15, s);
     if (mult > 1) cur.front.tint('#ffffff', 0.5 * (1 - t * 5));
   });
-  h.done();
   clear();
 }
 /** 這一招結束（換下一個人動作之前） */

@@ -1,7 +1,7 @@
 // 道具。商店賣的、背包裡裝的都在這裡。新增道具只要加一筆。
 // cat：商店分類。need：要有幾個徽章才買得到。
 // kind：ball 收服用 / heal 回體力 / revive 救回倒下的 / pp 回招式次數 / cure 解除異常 / stage 戰鬥中提升能力 /
-//       level 直接升 1 級 / repel 驅人噴霧
+//       level 直接升 1 級 / boost 強化 +1（101 層挑戰的獎品，非賣品）/ repel 驅人噴霧
 // use：'battle' 只能在戰鬥中用、'field' 只能在地圖上用、'both' 都可以
 export const ITEMS = {
   BALL: { name: '寶貝球', price: 20, cat: '球', kind: 'ball', use: 'battle', struggle: 1, desc: '彈力橡皮球。丟出去會變大，把人類整個包起來。' },
@@ -20,14 +20,15 @@ export const ITEMS = {
 
   REPEL: { name: '驅人噴霧', price: 80, cat: '其他', kind: 'repel', use: 'field', steps: 100, desc: '噴了之後 100 步內不會遇到野生人類。人類聞到就想走開。' },
   REPEL_BIG: { name: '濃縮驅人噴霧', price: 200, cat: '其他', need: 2, kind: 'repel', use: 'field', steps: 300, desc: '300 步內不會遇到野生人類。味道很難形容。' },
+  PREMIUM: { name: '特級飼料', cat: '其他', kind: 'boost', use: 'field', desc: '讓一隻人類的強化 +1，能力全部變強。只有 101 大樓的天王才有。' },
   FEED: { name: '增肥飼料', price: 250, cat: '其他', need: 1, kind: 'level', use: 'field', desc: '讓一隻隊員直接升 1 級。以前是人類拿來餵你的。' },
 };
 
 /** 商店分類（分頁順序） */
 export const SHOP_CATS = ['球', '回復', '戰鬥', '其他'];
 
-/** 商店的商品（依序排列） */
-export const SHOP = Object.keys(ITEMS);
+/** 商店的商品（依序排列）。沒有 price 的是非賣品：買不到，也不能賣掉 */
+export const SHOP = Object.keys(ITEMS).filter((id) => ITEMS[id].price);
 
 /** 買寶貝球（任何一種球）每滿 10 個，送 1 個寶貝球 */
 export const BONUS_EVERY = 10;

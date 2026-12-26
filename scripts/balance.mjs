@@ -1,5 +1,5 @@
 // 平衡檢查：用電腦自動對戰，看每一位訓練家的勝率，以及整趟玩下來的升級速度。
-// 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300]
+// 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300] [只看哪一部分：trainer、rescue、tower、exp]
 // 「玩家」的模擬：隊伍是目前走得到的地方抓得到的人類，八成時候會選傷害最高的招，屬性被剋時一半機會換人，不用道具。
 // 有合成的玩家，隊伍裡會有幾隻是目前材料湊得齊的進化人類（MADE）。
 import { MAPS } from '../src/data/maps/index.js';
@@ -13,8 +13,11 @@ import { teamPower, trainerLevels } from '../src/levels.js';
 import { TEAM_HUMANS } from '../src/save.js';
 import { RECIPES } from '../src/data/recipes.js';
 import { RESCUES } from '../src/data/rescues.js';
+import { ZONES } from '../src/data/tower.js';
+import { guardOf, guardTeam, mirrorTeam, nextFloor, isBoss } from '../src/tower.js';
 
-const N = Number(process.argv[2]) || 300;
+const N = Number(process.argv[2]) || 300, ONLY = process.argv[3];
+const part = (name) => !ONLY || ONLY === name;
 const ORDER = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'TRAIN_GYM', 'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
 const rnd = Math.random, one = (a) => a[Math.floor(rnd() * a.length)];
 const grade = () => { let g = rnd(); for (const x of GRADES) { if (g < x.rate) return x.id; g -= x.rate; } return GRADES[0].id; };
@@ -74,8 +77,8 @@ function fight(mine, foes) {
 
 // ── 每位訓練家的勝率 ──
 const TOP = { TRAIN_GYM: 13, NIGHT_MARKET: 20, HARBOR: 27, GORGE: 34, TOWER101: 41 };
-console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／隨便帶＋有合成／帶剋屬性的／剋屬性＋有合成／剋屬性但隊友落後 8 級`);
-for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
+if (part('trainer')) console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／隨便帶＋有合成／帶剋屬性的／剋屬性＋有合成／剋屬性但隊友落後 8 級`);
+if (part('trainer')) for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
   const tr = n.trainer; if (!tr) continue;
   const els = tr.team.map((t) => HUMANS[t.species].element), main = els.sort((a, b) => els.filter((x) => x === b).length - els.filter((x) => x === a).length)[0];
   const rate = (opt) => {
@@ -94,8 +97,8 @@ for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
 
 // ── 救援劇情：覺醒的人類。家畜先上場，打到一半鍋子翻倒會降一項能力 ──
 const EARLY = { TPE_HALL: 9, ...TOP };
-console.log('\n救援（家畜先上）：隊伍 6 隻／隊伍 3 隻／家畜落後 6 級／家畜不上場　（回合數）');
-for (const r of RESCUES) {
+if (part('rescue')) console.log('\n救援（家畜先上）：隊伍 6 隻／隊伍 3 隻／家畜落後 6 級／家畜不上場　（回合數）');
+if (part('rescue')) for (const r of RESCUES) {
   const n = ORDER.indexOf(r.at[0]), top = EARLY[r.at[0]];
   const rate = ({ size = 9, late = 0, bench = false }) => {
     let win = 0, turns = 0;
@@ -120,8 +123,39 @@ for (const r of RESCUES) {
   console.log(`${[rate({}), rate({ size: 3 }), rate({ late: 6 }), rate({ bench: true })].join(' ')}  ${HUMANS[r.who].name}`);
 }
 
+// ── 101 層挑戰：從每一區的第一層打到天王，體力和招式次數不會回復。強化是玩家隊伍平均 +幾 ──
+const carry = (st, mine) => st.sides[0].team.forEach((f) => { const x = mine.find((m) => m.uid === f.uid); x.hp = f.hp; x.pp = [...f.pp]; });
+const climber = (boost, el) => team(7, 50, { counter: el && fears(el), synth: 4, gaps: [0, 0, 1, 1, 2, 0] })
+  .map((x) => (x.kind === 'human' ? { ...x, boost, gradeId: rank(x.gradeId) ? x.gradeId : 'PRIME' } : x));
+/** 從 floor 開始打到這一區的天王，回傳 { win, fights } */
+function climb(floor, mine, power = 50) {
+  for (let fights = 1; ; fights++) {
+    const down = new Set(mine.filter((x) => x.hp === 0).map((x) => x.uid));
+    const st = fight(mine, guardTeam(guardOf(floor), power));
+    if (st.winner !== 0) return { win: false, fights, floor };
+    if (isBoss(floor)) return { win: true, fights, floor };
+    carry(st, mine);
+    floor = nextFloor(floor, mine.every((x) => x.hp !== 0 || down.has(x.uid)));
+  }
+}
+if (part('tower')) {
+  const BOOSTS = [0, 2, 4, 6, 8, 10];
+  console.log(`\n101 層：帶剋屬性的隊伍，不用道具，一口氣從第 1 層打到天王的機率。直排是隊伍強化 ${BOOSTS.map((b) => `+${b}`).join('、')}　（平均打幾場）`);
+  for (const [i, z] of ZONES.entries()) {
+    const out = BOOSTS.map((b) => {
+      let win = 0, n = 0;
+      for (let k = 0; k < N; k++) { const r = climb(i * 10 + 1, climber(b, z.element)); n += r.fights; win += r.win; }
+      return `${String(Math.round((win / N) * 100)).padStart(4)}%（${(n / N).toFixed(1)}）`;
+    });
+    console.log(`${String(i * 10 + 1).padStart(3)}～${String(i * 10 + 10).padEnd(3)} ${out.join(' ')}  ${z.name}`);
+  }
+  let win = 0;
+  for (let k = 0; k < N; k++) { const mine = climber(8, null); win += fight(mine, mirrorTeam(mine)).winner === 0; }
+  console.log(`101 層（玻璃裡的自己） ${Math.round((win / N) * 100)}%`);
+}
+
 // ── 整趟的升級速度：每張地圖打 WILDS 場野生 ──
-for (const WILDS of [6, 12, 20]) {
+if (part('exp')) for (const WILDS of [6, 12, 20]) {
   const mine = [createIndividual('animal', 'DOG', 5)], out = [];
   for (const [n, id] of ORDER.entries()) {
     const areas = Object.values(MAPS[id].encounters ?? {});
