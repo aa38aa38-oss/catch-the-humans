@@ -807,7 +807,7 @@ async function rescueTalk(r) {
   if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去便當店休息吧。');
   show(`要把${r.name}救出來嗎？`);
   if ((await menu(['救牠', '等一下'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return say('湯還沒滾。準備好再來吧。');
-  if (!(await trainerBattle(rescueTrainer(r, HUMANS[r.who].name)))) return;
+  if ((await trainerBattle(rescueTrainer(r, HUMANS[r.who].name))) !== true) return; // 打輸了：回到休息的地方，下次再來
   music('ranch');
   await playStory(r.truth.map((t) => [`TRUTH_${r.id}`, t]), title);
   jingle('capture');
