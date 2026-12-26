@@ -4,6 +4,7 @@ import { createIndividual, learnedMoves, gainMove, refillPp } from './individual
 import { START, FIRST_RESPAWN, MAPS } from './data/maps/index.js';
 import { ITEMS, STARTING_BAG, STARTING_MONEY } from './data/items.js';
 import { ANIMALS, HUMANS } from './data/index.js';
+import { recipeTo } from './data/recipes.js';
 
 const KEY = 'cth-save';
 export const SAVE_VERSION = 2;
@@ -178,7 +179,7 @@ export function load() {
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
     animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : ALWAYS_LAST,
     recipes: d.recipes ?? [],
-    radar: HUMANS[d.radar] ? d.radar : null,
+    radar: HUMANS[d.radar] && !recipeTo(d.radar) ? d.radar : null, // 進化後的人類要用合成的，雷達不找
   });
   G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);
   // 舊存檔第一次進來：家畜換到最後面。之後玩家自己調整的順序會保留

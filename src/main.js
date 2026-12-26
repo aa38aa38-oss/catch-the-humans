@@ -28,6 +28,7 @@ import { STAGES, LANDING, nodeOf } from './data/stages.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
 import { locate, radarNow } from './radar.js';
 import { radarScreen, drawRadar, recipeScreen, drawRecipes, drawEvolve, resetEvolve, callName } from './radar-screen.js';
+import { recipeTo } from './data/recipes.js';
 import { synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS } from './ranch.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
@@ -1172,19 +1173,23 @@ async function synthMenu() {
     clearText();
     if (i < 0 || i === 3) return false;
     if (i === 0) await doSynth();
-    if (i === 1) {
-      scene = 'recipes';
-      const r = await recipeScreen({ factory: true });
-      if (r?.synth) await doSynth(r.synth);
-      if (r?.find && (await hunt(r.find))) return true;
-    }
+    if (i === 1 && (await recipeBook({ factory: true }))) return true;
     if (i === 2) {
       await say('選 1 隻主體，再選 1～2 隻材料。材料會消失。');
       await say('同一種的材料強化 +2，同屬性 +1。兩隻材料肉質都不輸主體，肉質再升一級。');
       await say('材料的等級會變成主體的經驗值，還可以傳承一招給主體。');
-      await say('某些組合會進化成另一種人類。缺誰、去哪裡抓，「配方筆記」都寫好了。');
+      await say('湊到配方就會進化。進化後的人類很強，野外幾乎遇不到。');
+      await say('誰跟誰能合成、缺的去哪裡抓，「配方筆記」都寫好了。');
     }
   }
+}
+
+/** 配方筆記。選了缺的人類就打開雷達去找（回傳 true，要回到地圖）；在工廠裡材料齊了，直接開始合成 */
+async function recipeBook(opt) {
+  scene = 'recipes';
+  const r = await recipeScreen(opt);
+  if (r?.synth) await doSynth(r.synth);
+  return !!r?.find && hunt(r.find);
 }
 
 /** 選主體時的說明：這隻能不能進化、還缺誰 */
@@ -1284,9 +1289,10 @@ async function shipMenu() {
 
 /**
  * 用雷達找一種人類。去得了就打開雷達（會飛天的話可以直接飛過去），回傳 true 表示關掉選單回到地圖；
- * 還去不了就說明原因，回傳 false
+ * 還去不了就說明原因，回傳 false。進化後的人類要用合成的：改成打開牠的配方
  */
 async function hunt(id) {
+  if (recipeTo(id)) return recipeBook({ to: id });
   const spot = locate(id), name = callName(id);
   if (spot.locked) { await say(`${name}在${spot.name}。\n${spot.locked}`); return false; }
   let go = 1;
@@ -1325,11 +1331,12 @@ async function worldMenu() {
     if (pickd === '地圖' && (await openMap())) return null;
     if (pickd === '隊伍') await teamScreen();
     if (pickd === '背包') await fieldBag();
-    if (pickd === '雷達' || pickd === '配方筆記') {
-      scene = pickd === '雷達' ? 'radar' : 'recipes';
-      const id = pickd === '雷達' ? await radarScreen() : (await recipeScreen())?.find;
+    if (pickd === '雷達') {
+      scene = 'radar';
+      const id = await radarScreen();
       if (id && (await hunt(id))) return null;
     }
+    if (pickd === '配方筆記' && (await recipeBook())) return null;
     if (pickd === '人類圖鑑' && (await speciesDex())) return null;
     if (pickd === '屬性相剋') { scene = 'help'; await elementHelp(); }
     if (pickd === '連線對戰') await pvpLobby();
@@ -1859,10 +1866,11 @@ function drawDexSide(id) {
     text(gradeOf(G.best[id]).name, X + w, 143, GRADE_COL[G.best[id]]);
     text(`×${G.humans.filter((k) => k.species === id).length}`, W - 16, 143, C.ink, FONT, 'right');
   } else text(seen ? '還沒抓到' : '還沒遇過', X + w, 143, C.soft);
-  const where = habitatsOf(id);
-  if (isLocal(id)) text(`★限定 ${where[0].spot}`, X, 164, C.win);
+  const where = habitatsOf(id), make = recipeTo(id);
+  if (make) text('要用合成的', X, 164, C.radar);
+  else if (isLocal(id)) text(`★限定 ${where[0].spot}`, X, 164, C.win);
   else text(`${where[0].place}${where.length > 1 ? `等${where.length}處` : ''}`, X, 164, C.soft);
-  text(seen ? 'A 看介紹　B 返回' : 'A 用雷達找　B 返回', TEXT_X, 242);
+  text(`A ${seen ? '看介紹' : make ? '看配方' : '用雷達找'}　B 返回`, TEXT_X, 242);
 }
 
 /** 回傳 true 表示打開了雷達，要回到地圖 */
@@ -1885,7 +1893,7 @@ async function speciesDex() {
     CARD = { species: id, gradeId: G.best[id] ?? null, dex: true, owned: G.humans.filter((h) => h.species === id).length };
     scene = 'card';
     await say(G.best[id] ? HUMANS[id].dex : '只有遠遠看過。抓到之後才知道牠的肉質。', { wait: false });
-    if ((await menu(['返回', '用雷達找'], { x: 180, y: 0, w: 140, h: 86, rowH: 30 })) === 1 && (await hunt(id))) return true;
+    if ((await menu(['返回', recipeTo(id) ? '看配方' : '用雷達找'], { x: 180, y: 0, w: 140, h: 86, rowH: 30 })) === 1 && (await hunt(id))) return true;
   }
 }
 
@@ -1990,6 +1998,10 @@ async function wildBattle(areaId, force = null) {
     sfx('caught');
     for (let k = 0; k < 3; k++) await tween(140, (t) => (fx.flash = 0.9 * (1 - t)));
     await say('★ 閃閃發亮！這是稀有的「A5和牛」！ ★');
+  }
+  if (recipeTo(e.species) && !force) {
+    sfx('ping');
+    await say(`★ 真稀有！\n${e.name}平常要用合成的，野外很難遇到。`);
   }
   if (isLocal(e.species) && !G.best[e.species]) {
     sfx('ping');

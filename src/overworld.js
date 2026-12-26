@@ -329,7 +329,7 @@ export function drawWorld(now) {
     text(special ? `★ ${spot}` : spot, 22, 14, special ? C.win : C.ink);
     if (!special) chip(ELEMENT_NAMES[element], W - 54, 14, ELEMENT_COL[element]);
     if (nearby(OW.banner.area)) text(`${G.seen.includes(G.radar) ? HUMANS[G.radar].name : '你要找的人類'}就在這附近，多走幾步！`, 22, 34, C.radar);
-    else if (special) text('有別的地方抓不到的人類！', 22, 34, C.ink);
+    else if (special) text('這裡才有的人類，運氣好還會遇到稀有的！', 22, 34, C.ink);
     else {
       text(`會遇到${ELEMENT_NAMES[element]}屬性人類，派${ELEMENT_NAMES[fears(element)]}屬性最有利`, 22, 34, C.soft);
     }

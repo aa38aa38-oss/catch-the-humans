@@ -71,7 +71,7 @@ export function locate(species, memo = {}) {
     const trip = memo.trips.get(a.map);
     const tiles = trip && (memo[a.map] ??= new Set(walk(a.map, trip.x, trip.y).map((s) => MAPS[a.map].rows[s.y][s.x]))); // 那張地圖走得到哪些格子
     const locked = tiles?.has(a.tile) ? null : nodeOf(a.map).hint ?? '再往前走，就會到那裡。';
-    const share = a.encounters.find((e) => e.species === species).weight / a.encounters.reduce((s, e) => s + e.weight, 0);
+    const share = (a.encounters.find((e) => e.species === species)?.weight ?? 0) / a.encounters.reduce((s, e) => s + e.weight, 0);
     return { ...a, hops: trip?.hops ?? 90 + NODES.indexOf(nodeOf(a.map)), next: trip?.next, locked, share };
   }).sort((a, b) => !!a.locked - !!b.locked || a.hops - b.hops || (a.tile === '~') - (b.tile === '~') || b.share - a.share)[0];
 }

@@ -1,6 +1,7 @@
 // 平衡檢查：用電腦自動對戰，看每一位訓練家的勝率，以及整趟玩下來的升級速度。
 // 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300]
 // 「玩家」的模擬：隊伍是目前走得到的地方抓得到的人類，八成時候會選傷害最高的招，屬性被剋時一半機會換人，不用道具。
+// 有合成的玩家，隊伍裡會有幾隻是目前材料湊得齊的進化人類（MADE）。
 import { MAPS } from '../src/data/maps/index.js';
 import { AREAS } from '../src/data/areas.js';
 import { GRADES, HUMANS, MOVES } from '../src/data/index.js';
@@ -10,6 +11,7 @@ import { createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, dam
 import { getMultiplier, fears } from '../src/elements.js';
 import { teamPower, trainerLevels } from '../src/levels.js';
 import { TEAM_HUMANS } from '../src/save.js';
+import { RECIPES } from '../src/data/recipes.js';
 
 const N = Number(process.argv[2]) || 300;
 const ORDER = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'TRAIN_GYM', 'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
@@ -24,9 +26,19 @@ function pool(n) {
   ORDER.slice(0, n + 1).forEach((id, i) => { for (const a of Object.values(MAPS[id].encounters ?? {})) for (const e of AREAS[a].encounters) for (let k = 0; k < e.weight * (i >= n - 2 ? 3 : 1); k++) out.push(e.species); });
   return out;
 }
-/** counter：有準備的玩家會帶兩隻剋對方屬性的；gaps：每一隻比最高等級低幾級（最後一個是家畜） */
-function team(n, top, { counter = null, gaps = [0, 1, 2, 3, 4, 3] } = {}) {
-  const p = pool(n), good = counter ? p.filter((s) => HUMANS[s].element === counter) : p, seen = new Set();
+/** 走到第 n 張地圖時合成得出來的人類（材料抓得到，或材料自己也合成得出來） */
+function made(n) {
+  const have = new Set(pool(n)), out = [];
+  for (const r of [...RECIPES, ...RECIPES]) if (!out.includes(r.to) && have.has(r.a) && have.has(r.b)) { have.add(r.to); out.push(r.to); }
+  return out;
+}
+/** 玩家在這張地圖大概合成過幾隻 */
+const MADE = { TRAIN_GYM: 1, NIGHT_MARKET: 2, HARBOR: 3, GORGE: 3, TOWER101: 4 };
+/** counter：有準備的玩家會帶兩隻剋對方屬性的；synth：隊伍裡有幾隻進化人類；gaps：每一隻比最高等級低幾級（最後一個是家畜） */
+function team(n, top, { counter = null, synth = 0, gaps = [0, 1, 2, 3, 4, 3] } = {}) {
+  const p = pool(n), good = counter ? p.filter((s) => HUMANS[s].element === counter) : p, seen = new Set(), best = made(n);
+  if (synth && counter) for (const id of best.filter((s) => HUMANS[s].element === counter).slice(-2)) seen.add(id);
+  while (seen.size < synth) seen.add(one(best));
   while (seen.size < 2) seen.add(one(good));
   while (seen.size < TEAM_HUMANS) seen.add(one(p));
   return [...[...seen].map((s, i) => createIndividual('human', s, Math.max(3, top - gaps[i]), better())), createIndividual('animal', one(ANIMAL_ORDER), Math.max(3, top - gaps.at(-1)))];
@@ -61,7 +73,7 @@ function fight(mine, foes) {
 
 // ── 每位訓練家的勝率 ──
 const TOP = { TRAIN_GYM: 13, NIGHT_MARKET: 20, HARBOR: 27, GORGE: 34, TOWER101: 41 };
-console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／帶剋屬性的／有剋屬性但隊友落後 8 級`);
+console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／隨便帶＋有合成／帶剋屬性的／剋屬性＋有合成／剋屬性但隊友落後 8 級`);
 for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
   const tr = n.trainer; if (!tr) continue;
   const els = tr.team.map((t) => HUMANS[t.species].element), main = els.sort((a, b) => els.filter((x) => x === b).length - els.filter((x) => x === a).length)[0];
@@ -74,8 +86,9 @@ for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
     }
     return [Math.round((win / N) * 100), Math.round(turns / N)];
   };
-  const [a, turns] = rate({}), [b] = rate({ counter: fears(main) }), [c] = rate({ counter: fears(main), gaps: [0, 8, 8, 9, 9, 6] });
-  console.log(`${[a, b, c].map((x) => `${String(x).padStart(4)}%`).join(' ')}  ${String(turns).padStart(3)} 回合  ${tr.name}`);
+  const counter = fears(main), synth = MADE[id];
+  const [a, turns] = rate({}), [b] = rate({ synth }), [c] = rate({ counter }), [d] = rate({ counter, synth }), [e] = rate({ counter, gaps: [0, 8, 8, 9, 9, 6] });
+  console.log(`${[a, b, c, d, e].map((x) => `${String(x).padStart(4)}%`).join(' ')}  ${String(turns).padStart(3)} 回合  ${tr.name}`);
 }
 
 // ── 整趟的升級速度：每張地圖打 WILDS 場野生 ──

@@ -42,9 +42,18 @@ for (const [id, area] of Object.entries(AREAS)) for (const e of area.encounters)
 // ── 地形遇敵：水邊只有水屬性…；每張有遇敵區的地圖都有特殊地點和限定人類 ──
 for (const [id, a] of Object.entries(AREAS)) for (const e of a.encounters) assert.ok(!a.element || HUMANS[e.species].element === a.element, `${id} 的 ${e.species} 屬性不對`);
 for (const id of Object.keys(HUMANS)) assert.ok(habitatsOf(id).length, `${id} 哪裡都抓不到`);
+// ── 進化後的人類：普通地形沒有，每張地圖的特殊地點剛好藏三種，每一種只住一個地方 ──
+{
+  const hidden = Object.values(AREAS).flatMap((a) => a.rare), evolved = RECIPES.map((r) => r.to);
+  assert.deepEqual([...hidden].sort(), [...evolved].sort(), '藏在特殊地點的，要剛好是全部合成得出來的人類，不能重複');
+  for (const [id, a] of Object.entries(AREAS)) {
+    assert.equal(a.rare.length, a.special ? 3 : 0, `${id} 藏的進化人類數量不對`);
+    for (const e of a.encounters) assert.ok(!evolved.includes(e.species), `${HUMANS[e.species].name}要用合成的，不能在 ${id} 常常出現`);
+  }
+}
 for (const [id, m] of Object.entries(MAPS)) {
   if (!m.encounters) continue;
-  assert.ok(AREAS[m.encounters.X].encounters.filter((e) => isLocal(e.species)).length >= 2, `地圖 ${id} 沒有地區限定的人類`);
+  assert.ok(AREAS[m.encounters.X].encounters.some((e) => isLocal(e.species)), `地圖 ${id} 沒有地區限定的人類`);
   for (const t of 'WFEVX5') assert.ok(m.rows.some((r) => r.includes(t)) && m.look[t], `地圖 ${id} 缺少地形 ${t}`);
 }
 // ── 招式說明：每一招都講得出來，而且兩行放得下 ──
@@ -291,7 +300,12 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
     assert.ok(m.moves.length === 4 && fromWire(toWire(m), 50), '新招舊招混著帶也可以連線');
     assert.equal(gainMove(m, res.inherit[0]), 'stock', '滿 4 招就先存起來');
   }
-  for (const r of RECIPES) assert.ok(HUMANS[r.a] && HUMANS[r.b] && HUMANS[r.to] && r.hint, `配方 ${r.id} 有問題`);
+  const strong = (id) => Object.values(HUMANS[id].base).reduce((s, x) => s + x, 0);
+  for (const r of RECIPES) {
+    assert.ok(HUMANS[r.a] && HUMANS[r.b] && HUMANS[r.to] && r.hint, `配方 ${r.id} 有問題`);
+    assert.ok(strong(r.to) >= Math.max(strong(r.a), strong(r.b)) + 20, `配方 ${r.id}：合成出來的要比材料強`);
+  }
+  for (const id of Object.keys(HUMANS)) assert.ok(RECIPES.some((r) => [r.a, r.b, r.to].includes(id)), `${HUMANS[id].name}沒有用在任何配方裡`);
   // 傳承來的招式可以拿去連線
   const heir = human('ACE', 8);
   assert.ok(synthPlan(heir, [human('THING')]).inherit.includes('ROCK_PUNCH'));

@@ -363,11 +363,14 @@ export function gainExp(ind, amount) {
 
 /** 雷達正在找的人類就住在這一區時，直接遇到牠的機率 */
 const RADAR_LUCK = 0.5;
+/** 特殊地點裡，每次遇敵是「進化後的人類」的機率（三種平分）。牠們平常要用合成的 */
+export const RARE_LUCK = 0.05;
 
 /** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random）。want：雷達正在找誰 */
 export function rollWild(area, rand = Math.random, grades, power = 5, want = null) {
   let enc = area.encounters.find((e) => e.species === want);
-  if (!enc || rand() >= RADAR_LUCK) {
+  if (area.rare?.length && rand() < RARE_LUCK) enc = { species: area.rare[Math.floor(rand() * area.rare.length)] };
+  else if (!enc || rand() >= RADAR_LUCK) {
     let x = rand() * area.encounters.reduce((sum, e) => sum + e.weight, 0);
     enc = area.encounters[0];
     for (const e of area.encounters) {

@@ -75,7 +75,7 @@ export const NIGHT_MARKET = region({
   ],
   boss: {
     id: 'BOSS_BEAR', name: '天王・黑熊夜市老闆', sprite: 'BOSS_BEAR', reward: 1500, badge: '火焰徽章', leader: true,
-    team: [t('CHEF', -1, 'PRIME'), t('RAMSAY', 0), t('MUSTANG', -1), t('RENGOKU', 0, 'PRIME'), t('AKAINU', 1, 'PRIME')],
+    team: [t('CHEF', -1, 'PRIME'), t('RAMSAY', -2), t('MUSTANG', -2), t('RENGOKU', -2, 'PRIME'), t('AKAINU', 0, 'PRIME')],
     intro: ['黑熊老闆：「整條夜市的鐵板都是我的。」', '「四大天王，火之座。以前人類叫我保育類，現在換我保育他們。」', '「來，看是你的火大，還是我的火大！」'],
     win: ['黑熊老闆：「熄火了……收攤收攤。」', '「火焰徽章拿去。港口那隻企鵝很冷，多穿一點。」'],
     after: ['黑熊老闆：「最近改賣地瓜球。人類圓圓的，看了很有靈感。」'],
@@ -128,7 +128,7 @@ export const HARBOR = region({
   ],
   boss: {
     id: 'BOSS_PENGUIN', name: '天王・企鵝港口船長', sprite: 'BOSS_PENGUIN', reward: 2200, badge: '海潮徽章', leader: true,
-    team: [t('ELSA', -1, 'PRIME'), t('KISAME', -1, 'PRIME'), t('SANTA', -1), t('AQUAMAN', 0, 'PRIME'), t('AOKIJI', 1, 'A5')],
+    team: [t('ELSA', -2, 'PRIME'), t('KISAME', -1, 'PRIME'), t('SANTA', -1), t('AQUAMAN', -1, 'PRIME'), t('AOKIJI', 0, 'A5')],
     intro: ['企鵝船長：「這個港口每天進出三千個貨櫃。」', '「四大天王，水之座。人類以前把我關在水族館，隔著玻璃拍照。」', '「現在，換他們在魚缸裡游給我看。」'],
     win: ['企鵝船長：「退潮了啊……」', '「海潮徽章給你。山裡那隻山豬，不吃軟的。」'],
     after: ['企鵝船長：「下一班船載的是人類罐頭。開玩笑的……大概。」'],
@@ -182,7 +182,7 @@ export const GORGE = region({
   ],
   boss: {
     id: 'BOSS_BOAR', name: '天王・山豬工頭', sprite: 'BOSS_BOAR', reward: 3000, badge: '磐石徽章', leader: true,
-    team: [t('MASON', 0, 'PRIME'), t('MINER', 0), t('GAARA', 0, 'PRIME'), t('THE_ROCK', 1, 'PRIME'), t('BULL_KING', 2, 'A5')],
+    team: [t('MASON', 0, 'PRIME'), t('MINER', 0), t('GAARA', 0, 'PRIME'), t('THE_ROCK', 0, 'PRIME'), t('BULL_KING', 1, 'A5')],
     intro: ['山豬工頭：「安全帽戴好。這裡落石多，落人類更多。」', '「四大天王，土之座。我阿公被人類做成香腸，掛在老街上賣。」', '「今天就讓你看看，誰才是該被灌腸的那一邊。」'],
     win: ['山豬工頭：「停工……今天停工。」', '「磐石徽章拿好。最後那隻老鷹在101樓頂，看什麼都很小。」'],
     after: ['山豬工頭：「我在蓋新的養殖場，缺工人。你那裡有多的嗎？」'],
@@ -236,7 +236,7 @@ export const TOWER101 = region({
   ],
   boss: {
     id: 'BOSS_EAGLE', name: '天王・老鷹董事長', sprite: 'BOSS_EAGLE', reward: 5000, badge: '蒼空徽章', leader: true, champion: true,
-    team: [t('WINDOW_FLYER', 0, 'PRIME'), t('BATMAN', 0, 'PRIME'), t('STORM', 0, 'PRIME'), t('ZHUGE', 1, 'A5'), t('AKAINU', 0, 'PRIME'), t('SUPERMAN', 2, 'A5')],
+    team: [t('WINDOW_FLYER', -1, 'PRIME'), t('BATMAN', 0, 'PRIME'), t('STORM', -1, 'PRIME'), t('ZHUGE', -1, 'A5'), t('AKAINU', -1, 'PRIME'), t('SUPERMAN', 1, 'A5')],
     intro: ['老鷹董事長：「從這裡往下看，人類和飼料沒有分別。」', '「四大天王，風之座。前面三位只是我的部門主管。」', '「讓我看看，你值不值得接手這座牧場。」'],
     win: ['老鷹董事長：「……漂亮。」', '「蒼空徽章，還有整座城市，都是你的了。」'],
     after: ['老鷹董事長：「我退休了。記得，人類要定時餵食。」'],

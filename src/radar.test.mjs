@@ -5,15 +5,15 @@ const { G, newGame, save, load, SAVE_LOCK } = await import('./save.js');
 const { createIndividual } = await import('./individual.js');
 const { locate, radarNow, nearby } = await import('./radar.js');
 const { passable, objectAt, npcAt, pushRock, removeObject, resetRocks } = await import('./field.js');
-const { rollWild } = await import('./battle.js');
+const { rollWild, RARE_LUCK } = await import('./battle.js');
 const { recipeState, recipesOf, completedBy, owned } = await import('./ranch.js');
 const { HUMANS, GRADES } = await import('./data/index.js');
 const { AREAS } = await import('./data/areas.js');
-const { RECIPES } = await import('./data/recipes.js');
+const { RECIPES, recipeTo } = await import('./data/recipes.js');
 const { MAPS } = await import('./data/maps/index.js');
 const { LANDING } = await import('./data/stages.js');
 const assert = (c, m) => { if (!c) { console.error('✘ ' + m); process.exit(1); } };
-const ids = Object.keys(HUMANS);
+const ids = Object.keys(HUMANS).filter((id) => !recipeTo(id)); // 雷達只找野外抓得到的；進化後的人類要用合成的
 const stand = (map) => { const [x, y, dir] = LANDING[map]; G.pos = { map, x, y, dir }; resetRocks(); };
 const everywhere = () => { G.flags = Object.fromEntries([...Object.keys(MAPS).map((m) => `SEEN:${m}`), 'SKILL:CUT', 'SKILL:PUSH', 'SKILL:SWIM'].map((k) => [k, true])); };
 
@@ -54,7 +54,7 @@ function follow() {
   for (const id of ids) { go('TPE_PLAZA', id); go('TOWER101', id); }
   for (const map of Object.keys(MAPS)) for (const id of ids) if (Object.values(AREAS).some((a) => a.map === map && a.encounters.some((e) => e.species === id))) go(map, id);
   // 石頭推到角落卡死了，還是要指一個方向
-  everywhere(); stand('GORGE'); G.radar = 'PHARAOH';
+  everywhere(); stand('GORGE'); G.radar = 'GAARA';
   G.rocks = { map: 'GORGE', at: [[1, 12], [2, 12]] };
   assert(radarNow()?.path.length, '石頭卡住時雷達不能消失');
   console.log(`雷達帶路測試通過（${trips} 條路，最遠 ${far} 步）✔`);
@@ -65,10 +65,11 @@ function follow() {
   newGame('DOG');
   const at = (id) => locate(id);
   assert(at('ANGLER').map === 'TPE_PLAZA' && at('ANGLER').hops === 0 && !at('ANGLER').locked, '釣客就在廣場');
-  assert(at('ZHUGE').map === 'TPE_HALL' && at('ZHUGE').hops === 1 && !at('ZHUGE').locked, '大廳沒去過也能找，走進去就好');
+  assert(at('RYOTSU').map === 'TPE_HALL' && at('RYOTSU').hops === 1 && !at('RYOTSU').locked, '大廳沒去過也能找，走進去就好');
   assert(at('BATMAN').map === 'TPE_PLATFORM' && at('BATMAN').hops === 2, '月台要換兩張地圖');
-  assert(/鴿子/.test(at('TANG_KI').locked) && /黑熊/.test(at('ELSA').locked) && /山豬/.test(at('THOR').locked), '還去不了的，說明要先打贏誰');
-  assert(/企鵝/.test(at('HUO_YUANJIA').locked), '好幾個地方都去不了時，講最早能去的那個');
+  assert(/鴿子/.test(at('TANG_KI').locked) && /黑熊/.test(at('SANTA').locked) && /山豬/.test(at('WINDOW_FLYER').locked), '還去不了的，說明要先打贏誰');
+  assert(/企鵝/.test(at('THING').locked), '好幾個地方都去不了時，講最早能去的那個');
+  for (const r of RECIPES) assert(at(r.to).special && at(r.to).share === 0, `${HUMANS[r.to].name}也查得到牠藏在哪裡`);
   for (const id of ids) assert(at(id).locked === null || at(id).locked.length <= 18, `${id} 的說明太長`);
   G.radar = 'TANG_KI';
   assert(radarNow() === null, '還去不了的不會亂指路');
@@ -82,11 +83,18 @@ function follow() {
 
 // ───── 更容易遇到：至少一半是要找的那隻；沒開雷達、或牠不住這裡時，機率跟原本一樣
 {
-  const count = (area, want) => { let n = 0, k = 0; const rand = () => ((k = (k * 16807 + 11) % 2147483647) / 2147483647); for (let i = 0; i < 4000; i++) if (rollWild(AREAS[area], rand, GRADES, 10, want).species === 'AOKIJI') n++; return n / 4000; };
-  const base = count('TPE_PLATFORM_W', null), on = count('TPE_PLATFORM_W', 'AOKIJI');
-  assert(Math.abs(base - 1 / 9) < 0.03, `沒開雷達時剉冰大叔的機率 ${base}`);
-  assert(Math.abs(on - (0.5 + 0.5 / 9)) < 0.03, `開雷達後剉冰大叔的機率 ${on}`);
-  assert(Math.abs(count('TPE_PLATFORM_W', 'ACE') - base) < 0.03, '找的人不住這裡，機率不變');
+  /** 在 area 遇敵 6000 次，who 裡的人類佔多少 */
+  const count = (area, who, want) => { let n = 0, k = 0; const rand = () => ((k = (k * 16807 + 11) % 2147483647) / 2147483647); for (let i = 0; i < 6000; i++) if (who.includes(rollWild(AREAS[area], rand, GRADES, 10, want).species)) n++; return n / 6000; };
+  const W = 'TPE_PLATFORM_W', base = count(W, ['ANGLER'], null), on = count(W, ['ANGLER'], 'ANGLER');
+  assert(Math.abs(base - 2 / 7) < 0.03, `沒開雷達時釣客的機率 ${base}`);
+  assert(Math.abs(on - (0.5 + 0.5 * 2 / 7)) < 0.03, `開雷達後釣客的機率 ${on}`);
+  assert(Math.abs(count(W, ['ANGLER'], 'ACE') - base) < 0.03, '找的人不住這裡，機率不變');
+  // 進化後的人類：只在特殊地點偶爾出現，開雷達也不會變多
+  for (const [id, a] of Object.entries(AREAS).filter(([, x]) => x.special)) {
+    const rare = count(id, a.rare, null);
+    assert(Math.abs(rare - RARE_LUCK) < 0.015, `${id} 遇到進化人類的機率 ${rare}`);
+    for (const s of a.rare) assert(count(id, [s], s) < RARE_LUCK, `${HUMANS[s].name}不能靠雷達抓`);
+  }
 }
 
 // ───── 配方：缺誰、齊了沒、抓到誰就能合成
@@ -101,14 +109,17 @@ function follow() {
   G.humans = []; add('CHEF'); G.recipes = ['R_HELL'];
   assert(recipeState(r).found && !completedBy('ANGLER').length, '合成過的不再提醒');
   assert(recipesOf('ACE').length === 2 && recipesOf('ACE').every((x) => x.partner !== 'ACE') && !recipesOf('THOR').length, '每種人類用得到的配方');
+  assert(recipeTo('THOR').id === 'R_THUNDER' && !recipeTo('ACE'), '查得到是哪個配方合成的');
   for (const x of RECIPES) assert(x.hint.length <= 21, `${x.id} 的提示一行放不下`);
 }
 
 // ───── 存檔
 {
   newGame('PIG');
-  G.radar = 'ELSA'; save(); G.radar = null; load();
-  assert(G.radar === 'ELSA', '雷達要存檔');
+  G.radar = 'SANTA'; save(); G.radar = null; load();
+  assert(G.radar === 'SANTA', '雷達要存檔');
+  G.radar = 'ELSA'; save(); load();
+  assert(G.radar === null, '舊存檔正在找進化後的人類：關掉，改用合成的');
   const old = JSON.parse(JSON.stringify(G)); delete old.radar; Object.assign(G, old, { radar: undefined }); save(); load();
   assert(G.radar === null, '舊存檔沒有雷達也讀得進來');
   G.radar = '不存在'; save(); load();
