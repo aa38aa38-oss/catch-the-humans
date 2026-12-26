@@ -8,9 +8,10 @@ export const BATTLE_BG = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'RANCH', 'TRA
 /** 整個畫面大小的場景（art/bg/代號.png，384×288）：合成機 */
 export const FULL_ART = ['SYNTH'];
 
-/** 劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾）：開場、每一關開頭、台灣旅行地圖 */
+/** 劇情的畫面（跟戰鬥背景同尺寸，放同一個資料夾）：開場、每一關開頭、台灣旅行地圖、救援劇情（煮飯、真相、結局） */
 export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5',
-  'STAGE_TRAIN', 'STAGE_NIGHT', 'STAGE_HARBOR', 'STAGE_GORGE', 'STAGE_TOWER', 'TAIWAN'];
+  'STAGE_TRAIN', 'STAGE_NIGHT', 'STAGE_HARBOR', 'STAGE_GORGE', 'STAGE_TOWER', 'TAIWAN',
+  ...['PIG', 'HEN', 'DUCK', 'GOAT', 'COW'].flatMap((id) => [`COOK_${id}`, `TRUTH_${id}`]), 'END_TABLE', 'END_DOOR'];
 
 /** 整間畫成一張圖的地圖（art/rooms/代號.png，一格 32 像素）；true 是另外有前景圖（代號_FRONT.png），蓋在人物前面 */
 export const ROOMS = { RANCH: true };
@@ -32,8 +33,8 @@ const HABITAT = [
   'meadow', 'vent', 'fan', 'pinwheel', 'storm', 'rod', 'silvergrass', 'stream'];
 export const HABITAT_SIZE = 64;
 
-/** art/tiles/objects.png：地圖上的機關、工廠和交通工具，4×3，一個 64×64，靠下置中。交通工具都朝右 */
-const OBJECTS = ['tree', 'rock', 'stump', 'loot', 'factory', 'lantern', 'buoy', 'sign', 'train', 'truck', 'ship', 'crate'];
+/** art/tiles/objects.png：地圖上的機關、工廠、交通工具和劇情道具，一排 4 個，一個 64×64，靠下置中。交通工具都朝右 */
+const OBJECTS = ['tree', 'rock', 'stump', 'loot', 'factory', 'lantern', 'buoy', 'sign', 'train', 'truck', 'ship', 'crate', 'pot', 'table', 'elevator'];
 const OBJECT_SIZE = 64;
 
 const bgs = {};

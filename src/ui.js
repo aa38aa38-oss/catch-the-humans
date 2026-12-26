@@ -461,6 +461,23 @@ export function shadow(id, x, y, size) {
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(solid(id, '#4a4858'), x, y, size, size);
 }
+/** 覺醒的人類身上的紅光，火星一直往上飄。(x, y) 是身體中心，r 是光有多大 */
+export function aura(x, y, r, now) {
+  ctx.save();
+  const glow = ctx.createRadialGradient(x, y, r * 0.15, x, y, r);
+  glow.addColorStop(0, `rgba(255,64,24,${0.62 + 0.18 * Math.sin(now / 240)})`);
+  glow.addColorStop(0.55, `rgba(255,56,20,${0.24 + 0.08 * Math.sin(now / 240)})`);
+  glow.addColorStop(1, 'rgba(255,40,16,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  for (let i = 0; i < 9; i++) {
+    const p = (now / 1100 + i * 0.37) % 1, s = Math.max(1.5, r * 0.07 * (1.3 - p));
+    ctx.globalAlpha = 1 - p;
+    ctx.fillStyle = i % 2 ? '#ff5a2a' : '#ffb63c';
+    ctx.fillRect(x + Math.sin(i * 2.6) * r * 0.75 + Math.sin(now / 300 + i) * 2, y + r * 0.65 - p * r * 1.5, s, s * 2);
+  }
+  ctx.restore();
+}
 /** 指路箭頭：尖端在 (x, y) 上方，angle 是轉多少（0 是朝下） */
 export function arrow(x, y, angle, col, now) {
   ctx.save();

@@ -8,6 +8,7 @@ import { TILES } from './data/tiles.js';
 import { SKILLS } from './data/skills.js';
 import { HUMANS } from './data/humans.js';
 import { G, findHuman, badgeCount } from './save.js';
+import { guests } from './rescue.js';
 
 export const hasSkill = (id) => !!G.flags[`SKILL:${id}`];
 export const isSeen = (id) => !!G.flags[`SEEN:${id}`];
@@ -58,7 +59,9 @@ export const removeObject = (o) => { G.flags[o.flag] = true; };
 // ───────── 哪裡能走 ─────────
 /** 訓練家被打敗後會坐到旁邊（sit），讓出走道 */
 export const npcPos = (n) => (n.trainer && n.sit && G.flags[n.trainer.id] ? n.sit : n);
-export const npcAt = (m, x, y) => m.npcs?.find((n) => npcPos(n).x === x && npcPos(n).y === y);
+/** 地圖上現在有哪些人：一直都在的，加上劇情裡來來去去的（救援劇情的廚師和鍋子、救出來的牲畜） */
+export const npcsOf = (m) => [...(m.npcs ?? []), ...guests(m)];
+export const npcAt = (m, x, y) => npcsOf(m).find((n) => npcPos(n).x === x && npcPos(n).y === y);
 
 /** 這一格的地面能不能站（不管上面有沒有東西）。~ 是要會游泳才能下去的水 */
 export function ground(m, x, y, swim = hasSkill('SWIM')) {

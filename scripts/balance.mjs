@@ -12,6 +12,7 @@ import { getMultiplier, fears } from '../src/elements.js';
 import { teamPower, trainerLevels } from '../src/levels.js';
 import { TEAM_HUMANS } from '../src/save.js';
 import { RECIPES } from '../src/data/recipes.js';
+import { RESCUES } from '../src/data/rescues.js';
 
 const N = Number(process.argv[2]) || 300;
 const ORDER = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'TRAIN_GYM', 'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
@@ -50,7 +51,7 @@ const bestMove = (st, s) => {
 };
 function player(st) {
   const me = active(st, 0), foe = active(st, 1);
-  const bad = getMultiplier(foe.element, me.element) > 1;
+  const bad = getMultiplier(foe.element, me.element) > 1 && !foe.awake;
   if (bad && rnd() < 0.5) {
     const to = aliveSlots(st, 0).find((i) => i !== st.sides[0].active && getMultiplier(st.sides[0].team[i].element, foe.element) > 1);
     if (to !== undefined) return { type: 'switch', slot: to };
@@ -89,6 +90,34 @@ for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
   const counter = fears(main), synth = MADE[id];
   const [a, turns] = rate({}), [b] = rate({ synth }), [c] = rate({ counter }), [d] = rate({ counter, synth }), [e] = rate({ counter, gaps: [0, 8, 8, 9, 9, 6] });
   console.log(`${[a, b, c, d, e].map((x) => `${String(x).padStart(4)}%`).join(' ')}  ${String(turns).padStart(3)} 回合  ${tr.name}`);
+}
+
+// ── 救援劇情：覺醒的人類。家畜先上場，打到一半鍋子翻倒會降一項能力 ──
+const EARLY = { TPE_HALL: 9, ...TOP };
+console.log('\n救援（家畜先上）：隊伍 6 隻／隊伍 3 隻／家畜落後 6 級／家畜不上場　（回合數）');
+for (const r of RESCUES) {
+  const n = ORDER.indexOf(r.at[0]), top = EARLY[r.at[0]];
+  const rate = ({ size = 9, late = 0, bench = false }) => {
+    let win = 0, turns = 0;
+    for (let i = 0; i < N; i++) {
+      const all = team(n, top), pet = all.pop(), mine = [...all.slice(0, size - 1), pet];
+      pet.level = Math.max(3, top - late);
+      const lv = trainerLevels([r], teamPower(mine.map((x) => x.level)));
+      const foe = createIndividual('human', r.who, lv[0], 'A5', { awake: true });
+      const st = createBattle({ mode: 'trainer', seed: (rnd() * 2 ** 32) >>> 0, teams: [bench ? all : mine, [foe]] });
+      if (!bench) st.sides[0].active = mine.length - 1;
+      let dropped = false;
+      for (let k = 0; st.winner === null && k < 400; k++) {
+        runTurn(st, [player(st), chooseAiAction(st, 1)]);
+        const f = active(st, 1), m = r.mid.find((x) => x.drop);
+        if (!dropped && f.hp / f.stats.hp <= m.hp) { dropped = true; f.stages[m.drop]--; }
+        if (st.need.length) replace(st, [aliveSlots(st, 0)[0], null]);
+      }
+      turns += st.turn; if (st.winner === 0) win++;
+    }
+    return `${String(Math.round((win / N) * 100)).padStart(4)}%（${Math.round(turns / N)}）`;
+  };
+  console.log(`${[rate({}), rate({ size: 3 }), rate({ late: 6 }), rate({ bench: true })].join(' ')}  ${HUMANS[r.who].name}`);
 }
 
 // ── 整趟的升級速度：每張地圖打 WILDS 場野生 ──

@@ -7,6 +7,8 @@ import { AREAS } from './data/areas.js';
 import { G, teamInds } from './save.js';
 import { teamPower, wildRange } from './levels.js';
 import { objects, isSeen, hasSkill, worker, npcPos } from './field.js';
+import { RESCUES } from './data/rescues.js';
+import { cooking } from './rescue.js';
 import { battleBg, drawObject } from './scenes.js';
 import { mapImage, drawFlight, TILE } from './overworld.js';
 import { W, H, ctx, C, box, text, textWidth, sprite, menu, waitKey, waiters, sfx, say, sleep, drawText, drawMenu, clearText } from './ui.js';
@@ -14,6 +16,8 @@ import { W, H, ctx, C, box, text, textWidth, sprite, menu, waitKey, waiters, sfx
 let V = null; // 現在畫什麼：{ page: 'taiwan', sel } / { page: 'place', id, list, img, marks } / { page: 'ride', by, path, k }
 
 const placeSeen = (node) => node.maps.some(isSeen);
+/** 這些地圖上，還有哪些牲畜等著救 */
+const waiting = (maps) => RESCUES.filter((r) => maps.includes(r.at[0]) && cooking(r.id));
 /** 這張地圖有幾種野生人類、抓到幾種、等級範圍 */
 function wild(id) {
   const areas = Object.values(MAPS[id].encounters ?? {}).map((a) => AREAS[a]);
@@ -38,6 +42,7 @@ function marksOf(id) {
   const boss = m.npcs?.find((n) => n.trainer?.leader);
   const beaten = boss && G.flags[boss.trainer.id];
   if (boss) add(beaten ? '✔' : '王', beaten ? '#8a8c98' : '#e04848', boss.trainer.name.replace('天王・', ''), [npcPos(boss)]);
+  for (const r of waiting([id])) add('救', '#c02828', `救${r.name}`, [{ x: r.at[1] + 0.5, y: r.at[2] }]);
   const special = [];
   m.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === 'X') special.push({ x, y }); }));
   add('★', '#d09a10', AREAS[m.encounters?.X]?.spot, special);
@@ -176,7 +181,8 @@ function drawTaiwan(now) {
       ctx.strokeStyle = `rgba(255,255,255,${1 - p})`; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(n.x, n.y, 9 + p * 12, 0, Math.PI * 2); ctx.stroke();
     }
-    if (placeSeen(n)) badge('', n.x, n.y, n === sel ? C.hpR : C.ball, n === sel ? 9 : 7);
+    if (placeSeen(n) && waiting(n.maps).length) badge('救', n.x, n.y, '#c02828', n === sel ? 11 : 10);
+    else if (placeSeen(n)) badge('', n.x, n.y, n === sel ? C.hpR : C.ball, n === sel ? 9 : 7);
     else badge('？', n.x, n.y, n === sel ? '#5a5c68' : '#7a7c88', n === sel ? 11 : 9);
   }
   if (here) sprite(G.animal.species, here.x - 12, here.y - 32 + Math.sin(now / 200) * 2, 0.86);

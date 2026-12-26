@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """把 Gemini 畫的場景原圖轉成遊戲用的圖。
-用法：python3 scripts/process-scenes.py [bg tiles rooms habitats full objects]（不寫就全部重做）
+用法：python3 scripts/process-scenes.py [story bg tiles rooms habitats full objects]（不寫就全部重做）
+- art/source/sheets/rescue_scenes*.png（2×2 分鏡）→ art/source/bg/代號.png → art/bg/代號.png（救援劇情）
 - art/source/bg/地圖代號.png → art/bg/地圖代號.png（戰鬥背景 384×192）
 - art/source/rooms/地圖代號.png（16:9，一格 84 像素）→ art/rooms/地圖代號.png（整張地圖一張圖，一格 32 像素）
   有 代號_FRONT.png（同一張圖多畫了前景，例如鐵欄杆）的話，比對兩張圖，把前景單獨取出來蓋在人物前面
@@ -15,12 +16,13 @@ from PIL import Image, ImageChops, ImageEnhance, ImageFilter
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 T = 32
 
-def background(path):
+TOP = {'TRUTH_GOAT': 1, 'TRUTH_COW': 1}   # 裁成 2:1 時多餘的高度從上面切掉幾成；1 = 全切上面，地上的鑿子、蹄印才看得到
+def background(path, colors=96):
     im = Image.open(path).convert('RGB'); w, h = im.size
-    ch = min(h, w // 2); top = int((h - ch) * 0.6)          # 裁成 2:1（下面那一截是對話框，用不到）
+    ch = min(h, w // 2); top = int((h - ch) * TOP.get(os.path.basename(path)[:-4], 0.6))   # 裁成 2:1（下面那一截是對話框，用不到）
     im = im.crop((0, top, w, top + ch)).resize((384, 192), Image.LANCZOS)
     im = ImageEnhance.Brightness(im).enhance(1.04)           # 稍微打亮，讓角色跳出來
-    im = im.quantize(96, method=Image.MEDIANCUT)
+    im = im.quantize(colors, method=Image.MEDIANCUT)
     name = os.path.basename(path)
     im.save(os.path.join(ROOT, 'art/bg', name), optimize=True)
     print(name, '→ 384×192')
@@ -167,46 +169,67 @@ def room(path):
 
 # 地圖物件：在遊戲裡的寬、高上限（像素），照這個大小縮，靠下置中放進 64×64 的格子
 OBJECT_SIZE = [(38, 40), (30, 29), (26, 22), (27, 26), (64, 64), (44, 52), (14, 16), (28, 32), (60, 30), (50, 32), (58, 30), (30, 32)]
+PROP_SIZE = [(42, 41), (64, 47), (36, 58)]   # 救援劇情的道具（sheets/rescue_cast.png 第二排後三格）：湯鍋、大圓桌、電梯
 
-def objects(path, S=64):
+def cut_object(cell, limit, clear=0):
+    """去背、縮小一個物件。clear：上面幾成高度的白底整片去掉（樹枝之間、吊環裡面圍起來的地方）"""
+    cell = cell.convert('RGBA'); cw, ch = cell.size
+    # 從四個角落往內倒水，碰到深色描邊就停，物件裡面的白色會留著
+    px = cell.load(); todo = [(0, 0), (cw - 1, 0), (0, ch - 1), (cw - 1, ch - 1)]; seen = set(todo)
+    while todo:
+        x, y = todo.pop()
+        if min(px[x, y][:3]) < 222: continue
+        px[x, y] = (0, 0, 0, 0)
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= n[0] < cw and 0 <= n[1] < ch and n not in seen: seen.add(n); todo.append(n)
+    for y in range(int(ch * clear)):
+        for x in range(cw):
+            if min(px[x, y][:3]) > 226: px[x, y] = (0, 0, 0, 0)
+    # 圖塊之間偶爾有零星雜點：只看成片的地方
+    box = cell.getchannel('A').filter(ImageFilter.MinFilter(5)).getbbox()
+    cell = cell.crop((max(0, box[0] - 3), max(0, box[1] - 3), min(cw, box[2] + 3), min(ch, box[3] + 3)))
+    k = min(limit[0] / cell.width, limit[1] / cell.height); size = (max(1, round(cell.width * k)), max(1, round(cell.height * k)))
+    small = cell.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')   # 先乘透明度再縮，邊緣才不會泛白
+    a = small.getchannel('A').point(lambda v: 0 if v < 70 else min(255, int(v * 1.25)))
+    small = ImageEnhance.Contrast(ImageEnhance.Color(small).enhance(1.08)).enhance(1.06); small.putalpha(a)
+    return small
+
+def objects(path, props, S=64):
     im = Image.open(path).convert('RGB'); w, h = im.size; cw, ch = w // 4, h // 3
-    out = Image.new('RGBA', (S * 4, S * 3))
-    for i, (mw, mh) in enumerate(OBJECT_SIZE):
+    out = Image.new('RGBA', (S * 4, S * 4))
+    def put(i, small): out.alpha_composite(small, ((i % 4) * S + (S - small.width) // 2, i // 4 * S + S - small.height))
+    for i, size in enumerate(OBJECT_SIZE):
         c, r = i % 4, i // 4
-        cell = im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)).convert('RGBA')
-        # 去背：從四個角落往內倒水，碰到深色描邊就停，物件裡面的白色會留著
-        px = cell.load(); todo = [(0, 0), (cw - 1, 0), (0, ch - 1), (cw - 1, ch - 1)]; seen = set(todo)
-        while todo:
-            x, y = todo.pop()
-            if min(px[x, y][:3]) < 222: continue
-            px[x, y] = (0, 0, 0, 0)
-            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-                if 0 <= n[0] < cw and 0 <= n[1] < ch and n not in seen: seen.add(n); todo.append(n)
-        # 樹枝之間、管線旁邊、吊環裡面圍起來的白底：這幾個物件本身沒有白色，直接整片去掉
-        if i in (0, 4, 6):
-            for y in range(ch if i != 6 else int(ch * 0.32)):
-                for x in range(cw):
-                    if min(px[x, y][:3]) > 226: px[x, y] = (0, 0, 0, 0)
-        # 圖塊之間偶爾有零星雜點：只看成片的地方
-        box = cell.getchannel('A').filter(ImageFilter.MinFilter(5)).getbbox()
-        cell = cell.crop((max(0, box[0] - 3), max(0, box[1] - 3), min(cw, box[2] + 3), min(ch, box[3] + 3)))
-        k = min(mw / cell.width, mh / cell.height); size = (max(1, round(cell.width * k)), max(1, round(cell.height * k)))
-        small = cell.convert('RGBa').resize(size, Image.LANCZOS).convert('RGBA')   # 先乘透明度再縮，邊緣才不會泛白
-        a = small.getchannel('A').point(lambda v: 0 if v < 70 else min(255, int(v * 1.25)))
-        small = ImageEnhance.Contrast(ImageEnhance.Color(small).enhance(1.08)).enhance(1.06); small.putalpha(a)
-        out.alpha_composite(small, (c * S + (S - size[0]) // 2, r * S + S - size[1]))
-    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：12 個物件')
+        put(i, cut_object(im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)), size, {0: 1, 4: 1, 6: 0.32}.get(i, 0)))
+    im = Image.open(props).convert('RGB'); w, h = im.size; cw, ch = w // 4, h // 2
+    for i, size in enumerate(PROP_SIZE): put(12 + i, cut_object(im.crop(((i + 1) * cw, ch, (i + 2) * cw, h)), size, 1 if i == 1 else 0))
+    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：15 個物件')
+
+# 救援劇情的分鏡：一張大圖 2×2 格（白線分開）→ 切成一格一張放進 art/source/bg/，再照戰鬥背景的做法縮小
+STORY = {'rescue_scenes1': ['COOK_PIG', 'COOK_HEN', 'COOK_DUCK', 'COOK_GOAT'],
+         'rescue_scenes2': ['COOK_COW', 'TRUTH_PIG', 'TRUTH_HEN', 'TRUTH_DUCK'],
+         'rescue_scenes3': ['TRUTH_GOAT', 'TRUTH_COW', 'END_TABLE', 'END_DOOR']}
+def story():
+    for sheet, names in STORY.items():
+        im = Image.open(os.path.join(SRC, 'sheets', sheet + '.png')).convert('RGB'); w, h = im.size
+        for i, name in enumerate(names):
+            c, r = i % 2, i // 2; cell = im.crop((c * w // 2, r * h // 2, (c + 1) * w // 2, (r + 1) * h // 2))
+            # 切掉四周的白線和外框
+            box = cell.convert('L').point(lambda v: 255 if v < 215 else 0).filter(ImageFilter.MinFilter(9)).getbbox()
+            path = os.path.join(SRC, 'bg', name + '.png')
+            cell.crop(box).save(path); background(path, 256)
 
 for d in ('art/bg', 'art/tiles', 'art/rooms'): os.makedirs(os.path.join(ROOT, d), exist_ok=True)
 SRC = os.path.join(ROOT, 'art/source')
-want = sys.argv[1:] or ['bg', 'tiles', 'rooms', 'habitats', 'full', 'objects']
+want = sys.argv[1:] or ['story', 'bg', 'tiles', 'rooms', 'habitats', 'full', 'objects']
+if 'story' in want: story()
 if 'bg' in want:
-    for f in sorted(glob.glob(os.path.join(SRC, 'bg/*.png'))): background(f)
+    for f in sorted(glob.glob(os.path.join(SRC, 'bg/*.png'))): background(f, 256 if os.path.basename(f).split('_')[0] in ('COOK', 'TRUTH', 'END') else 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
 if 'tiles' in want:
     tiles(os.path.join(SRC, 'tiles/taipei.png'))
     region_tiles(os.path.join(SRC, 'tiles/regions.png'))
 if 'habitats' in want: habitats([os.path.join(SRC, 'tiles', n + '.png') for n in ('habitats', 'specials')])
-if 'objects' in want: objects(os.path.join(SRC, 'tiles/objects.png'))
+if 'objects' in want: objects(os.path.join(SRC, 'tiles/objects.png'), os.path.join(SRC, 'sheets/rescue_cast.png'))
 if 'full' in want:
     for f in sorted(glob.glob(os.path.join(SRC, 'full/*.png'))): full(f)
 if 'rooms' in want:

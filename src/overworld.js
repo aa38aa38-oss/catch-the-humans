@@ -9,9 +9,9 @@ import { drawAtlasTile, drawRegionTile, drawObject, roomArt } from './scenes.js'
 import { G, save } from './save.js';
 import { radarNow, nearby, RADAR_RATE } from './radar.js';
 import { HUMANS } from './data/humans.js';
-import { objects, objectAt, removeObject, npcPos, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
+import { objects, objectAt, removeObject, npcPos, npcsOf, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
 import { SKILLS } from './data/skills.js';
-import { W, H, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
+import { W, H, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, aura, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
 import { hasArt, SIZE } from './sprites.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
@@ -298,9 +298,13 @@ export function drawWorld(now) {
   drawTrail(camX, camY, now);
   // 人和東西照前後順序畫：越下面的越後畫，樹才會擋住站在後面的人
   const layers = objects().map((o) => [o.y * TILE, () => drawThing(o, camX, camY, now)]);
-  for (const n of m.npcs ?? []) {
-    const p = npcPos(n);
-    layers.push([p.y * TILE, () => sprite(n.sprite, p.x * TILE - camX + 2, p.y * TILE - camY + 2, 1, { flip: n.trainer && p.x > G.pos.x })]);
+  for (const n of npcsOf(m)) {
+    const p = npcPos(n), x = p.x * TILE - camX, y = p.y * TILE - camY;
+    layers.push([p.y * TILE, () => {
+      if (n.awake) aura(x + 16, y + 14, 26, now);
+      if (n.prop) drawProp(n.prop, n.sprite, n.sprite ? x + 16 : x + 32, y + 31, now); // 沒有坐著誰的圓桌佔兩格
+      else if (n.sprite) sprite(n.sprite, x + 2, y + 2, 1, { flip: n.trainer && p.x > G.pos.x });
+    }]);
   }
   layers.push([OW.py + 0.5, () => drawHero(m, OW.px - camX, OW.py - camY, now)]);
   if (OW.helper) layers.push([OW.helper.y + 0.6, () => sprite(OW.helper.id, OW.helper.x - camX + 2, OW.helper.y - camY + 2, 1, { flip: OW.helper.flip })]);
@@ -337,6 +341,33 @@ export function drawWorld(now) {
   if (OW.fade > 0) {
     ctx.fillStyle = `rgba(0,0,0,${OW.fade})`;
     ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/** 救援劇情的道具。who 坐在鍋子裡，或是桌子後面，只露出上半身。(x, y) 是底部中間，k 放大幾倍，over 翻倒了多少（0～1） */
+export function drawProp(name, who, x, y, now, k = 1, over = 0) {
+  const pot = name === 'pot', size = SIZE * k;
+  const seat = y - (pot ? 33 : 21) * k; // 湯的表面、桌面的高度：以下的身體看不到
+  const pet = () => {
+    if (!who) return;
+    ctx.save();
+    if (!over) { ctx.beginPath(); ctx.rect(x - size, 0, size * 2, seat); ctx.clip(); }
+    const bob = over ? 0 : Math.sin(now / 420) * k;
+    sprite(who, x - size / 2 - over * 14 * k, (over ? y - size : seat - size * 0.66 + bob), k);
+    ctx.restore();
+  };
+  if (!pot || over) pet();
+  ctx.save();
+  ctx.translate(x + over * 12 * k, y);
+  ctx.rotate(over * 1.45);
+  drawObject(ctx, name, 0, 0, who && !pot ? k * 0.66 : k);
+  ctx.restore();
+  if (pot && !over) pet();
+  if (!pot || over) return;
+  for (let i = 0; i < 4; i++) { // 熱氣
+    const p = (now / 1500 + i / 4) % 1;
+    ctx.fillStyle = `rgba(255,255,255,${0.5 * (1 - p)})`;
+    ctx.beginPath(); ctx.arc(x + (Math.sin(i * 2.3) * 13 + Math.sin(now / 500 + i) * 3) * k, seat - p * 24 * k, (2 + p * 4) * k, 0, Math.PI * 2); ctx.fill();
   }
 }
 

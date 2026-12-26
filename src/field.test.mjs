@@ -127,6 +127,8 @@ Object.assign(G, { flags: { QUESTS: true, ...done, TRAIN_LEADER: true, BOSS_BEAR
 markVisited();
 assert(['TPE_PLAZA', 'TRAIN_GYM', 'NIGHT_MARKET'].every(isSeen) && !isSeen('HARBOR'), '舊存檔去過的地方');
 assert(learnSkills().join() === 'CUT,PUSH,FLY' && !hasSkill('SWIM'), '舊存檔該會的能力');
+assert(currentQuest().id === 'SAVE_HEN', '夜市的老母雞還等著救');
+G.flags['Q:SAVE_HEN'] = true;
 assert(currentQuest().id === 'PENGUIN', '後來才加的任務不會跑出來擋住進度');
 G.pos.map = 'HARBOR'; markVisited();
 assert(learnSkills().join() === 'SWIM', '到港口學會游泳');

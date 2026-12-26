@@ -9,12 +9,15 @@ EL = {'FIRE': '火系', 'WATER': '水系', 'EARTH': '土系', 'WIND': '風系'}
 ANIMAL = {'COW': '牛', 'PIG': '豬', 'SHEEP': '羊', 'CHICKEN': '雞', 'DOG': '奇異果（柯基）'}
 NPC = {'BOSS_BEAR': '天王・黑熊夜市老闆', 'BOSS_PENGUIN': '天王・企鵝港口船長', 'BOSS_BOAR': '天王・山豬工頭', 'BOSS_EAGLE': '天王・老鷹董事長',
        'NPC_STUDENT': '路人・學生', 'NPC_DUCK': '路人・鴨子', 'NPC_RABBIT': '路人・兔子', 'NPC_MONKEY': '路人・猴子', 'NPC_TURTLE': '路人・烏龜',
-       'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子'}
+       'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子',
+       'RES_PIG': '救援・松露豬滷蛋', 'RES_HEN': '救援・老母雞九層塔', 'RES_DUCK': '救援・番鴨薑母', 'RES_GOAT': '救援・黑山羊當歸', 'RES_COW': '救援・老乳牛蔥花'}
 BG = {'GORGE': '太魯閣峽谷', 'HARBOR': '高雄港', 'NIGHT_MARKET': '士林夜市', 'RANCH': '牧場', 'TOWER101': '台北101樓頂',
       'TPE_HALL': '台北車站大廳', 'TPE_PLATFORM': '台北車站月台', 'TPE_PLAZA': '台北車站廣場', 'TRAIN_GYM': '列車道館',
       'TAIWAN': '旅行地圖_台灣', 'STAGE_TRAIN': '關卡劇情1_自強號', 'STAGE_NIGHT': '關卡劇情2_士林夜市', 'STAGE_HARBOR': '關卡劇情3_高雄港',
       'STAGE_GORGE': '關卡劇情4_太魯閣', 'STAGE_TOWER': '關卡劇情5_台北101',
       **{f'INTRO{i}': f'開場{i}_{n}' for i, n in enumerate(('牧場生活', '半夜偷聽', '台北車站跳車', '四大天王', '出發'), 1)}}
+for k, n in (('PIG', '滷蛋'), ('HEN', '九層塔'), ('DUCK', '薑母'), ('GOAT', '當歸'), ('COW', '蔥花')): BG[f'COOK_{k}'] = f'救援_{n}_煮飯'; BG[f'TRUTH_{k}'] = f'救援_{n}_真相'
+BG['END_TABLE'] = '結局_圓桌'; BG['END_DOOR'] = '結局_門開了'
 ROOM = {'RANCH': '人類養殖場', 'RANCH_FRONT': '人類養殖場_加柵欄'}
 TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊', 'habitats': '遇敵區圖塊', 'specials': '特殊地點圖塊', 'objects': '石頭小樹寶箱工廠天燈'}
 

@@ -2,13 +2,15 @@
 // 規則在 battle.js / capture.js / pvp.js，資料在 data/，畫面工具在 ui.js。
 import {
   createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expReward, expToNext, calcStats, LEVEL_CAP,
-  fill, pick, tag, rollWild, hasPp, STRUGGLE, makeFighter,
+  fill, pick, tag, rollWild, RADAR_LUCK, hasPp, STRUGGLE, makeFighter,
 } from './battle.js';
 import { createCapture, press, update, ring, quickChance, QUICK_AFTER } from './capture.js';
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
 import { TEXT, INTRO } from './data/text.js';
+import { RESCUES, TABLE } from './data/rescues.js';
+import { rescueTrainer, saved, allSaved, tableReady, layBalls, soup, CALM } from './rescue.js';
 import { ELEMENT_NAMES, beats, fears, getMultiplier } from './elements.js';
 import { drawMoveInfo, drawMark, elementHelp, drawHelp } from './help.js';
 import { createIndividual, nameOf, movesLearnedAt, knownMoves, refillPp } from './individual.js';
@@ -19,7 +21,7 @@ import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS, ALWAYS_LAST } from './save.js';
-import { explore, drawWorld, placeAt, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
+import { explore, drawWorld, drawProp, placeAt, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
 import { teamPower, trainerPower, trainerLevels } from './levels.js';
 import { hasSkill, isSeen, learnSkills, markVisited, removeObject, resetRocks } from './field.js';
@@ -45,7 +47,7 @@ import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, aDown, say, show, clearText, menu, box, text, chip, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
-  panel, copyText, wrap, textWidth, chain, shadow, arrow,
+  panel, copyText, wrap, textWidth, chain, shadow, aura, arrow,
 } from './ui.js';
 
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -104,6 +106,7 @@ function drawFighter(s, now) {
   const sz = SIZE * 4 * sc;
   const cx = p.x + 56 + v.x + wobble, y = grow < 1 ? p.y + 112 - sz : p.y + 56 - sz / 2;
   const flip = posOf(s) === 'top' && f.kind === 'animal';
+  if (f.awake && !v.drop) aura(cx, y + sz * 0.5, sz * 0.72, now);
   if (!v.blink || Math.floor(now / 70) % 2) sprite(fighterArt(s, f), cx - sz / 2, y + v.drop * 112, 4 * sc, { flip, white: Math.max(v.white ?? 0, m.w) });
   ctx.restore();
 }
@@ -133,9 +136,11 @@ function drawInfo(s, now) {
     box(6, 8, 178, 76);
     text(f.name, 20, 20);
     ctx.font = FONT;
-    if (f.element) chip(ELEMENT_NAMES[f.element], 22 + ctx.measureText(f.name).width, 19, ELEMENT_COL[f.element]);
+    if (f.awake) chip('覺醒', 22 + textWidth(f.name), 19, AWAKE_COL);
+    else if (f.element) chip(ELEMENT_NAMES[f.element], 22 + ctx.measureText(f.name).width, 19, ELEMENT_COL[f.element]);
     text(`Lv.${f.level}`, 20, 42);
-    if (f.kind === 'human') {
+    if (f.awake) text('不怕屬性', 76, 42, AWAKE_COL);
+    else if (f.kind === 'human') {
       const g = gradeOf(f.gradeId);
       text(g.name, 76, 42, GRADE_COL[g.id]);
       if (g.id === 'A5' && Math.floor(now / 300) % 2) {
@@ -145,18 +150,19 @@ function drawInfo(s, now) {
     }
     statusChip(150, 42);
     hpBar(22, 66, 148, v.hp, f.stats.hp);
-    if (f.element) {
+    if (f.element || f.awake) {
       // 弱點：掛在資訊框右邊
+      const weak = f.awake ? ['家畜', C.hpG] : [ELEMENT_NAMES[fears(f.element)], ELEMENT_COL[fears(f.element)]];
       ctx.fillStyle = 'rgba(32,32,40,0.85)';
-      ctx.beginPath(); ctx.roundRect(188, 56, 72, 25, 5); ctx.fill();
+      ctx.beginPath(); ctx.roundRect(188, 56, 48 + textWidth(weak[0]), 25, 5); ctx.fill();
       text('弱點', 194, 61, '#f6f4ea');
-      const weak = fears(f.element);
-      chip(ELEMENT_NAMES[weak], 230, 60, ELEMENT_COL[weak]);
+      chip(weak[0], 230, 60, weak[1]);
     }
   } else {
     box(210, 108, 168, 82);
     text(f.name, 224, 120);
-    text(`Lv.${f.level}`, 362, 120, C.ink, FONT, 'right');
+    if (textWidth(f.name) + (f.element ? 26 : 0) > 91) text(`Lv.${f.level}`, 224, 152); // 名字太長：等級改寫在下一行，才不會疊在一起
+    else text(`Lv.${f.level}`, 362, 120, C.ink, FONT, 'right');
     ctx.font = FONT;
     if (f.element) chip(ELEMENT_NAMES[f.element], 226 + ctx.measureText(f.name).width, 119, ELEMENT_COL[f.element]);
     else statusChip(250, 120);
@@ -171,6 +177,8 @@ function drawInfo(s, now) {
     }
   }
 }
+
+const AWAKE_COL = '#c02828'; // 覺醒的人類
 
 const JUDGE = { perfect: ['完美！', '#ffe14a'], good: ['不錯！', '#b8f08a'], early: ['太早了', '#ffffff'], late: ['太晚了', '#ffffff'] };
 
@@ -224,6 +232,7 @@ function drawBattle(now) {
   drawFx('back');
   drawFighter(foe, now);
   drawThrower(foe);
+  if (B.pet) drawProp(B.pet.prop ?? 'pot', B.pet.pet, 350, 108, now, 1.25, B.pet.over);
   drawThrower(B.me);
   if (B.ball) {
     const k = B.ball;
@@ -363,7 +372,14 @@ function drawStory(now) {
     if (STORY.prev) ctx.drawImage(STORY.prev, 0, 0, W, 192);
     ctx.globalAlpha = Math.min(1, (now - STORY.t0) / 450);
     if (STORY.img) ctx.drawImage(STORY.img, 0, 0, W, 192);
-    for (const [id, x, k] of STORY.cast ?? []) { // 腳底對齊畫面下緣，慢慢滑進來
+    for (const [id, x, k, sit] of STORY.cast ?? []) { // 腳底對齊畫面下緣，慢慢滑進來
+      if (sit) { // 坐在椅子上：椅背（sit.back）以下的身體看不到
+        ctx.save();
+        ctx.beginPath(); ctx.rect(0, 0, W, sit.back); ctx.clip();
+        sprite(id, x - 14 * k, sit.feet - 28 * k, k, { smooth: true });
+        ctx.restore();
+        continue;
+      }
       const feet = 187, sx = x + (1 - ease(Math.min(1, (now - STORY.t0) / 380))) * 90;
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath(); ctx.ellipse(sx, feet - 2, 11 * k, 2.6 * k, 0, 0, Math.PI * 2); ctx.fill();
@@ -379,7 +395,8 @@ function drawStory(now) {
   } else if (G.animal) sprite(G.animal.species, W / 2 - 56, 50, 4);
   box(0, 192, W, 96);
   drawText();
-  if (STORY) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
+  if (STORY && !UI.menu) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
+  drawMenu();
 }
 
 /** 養殖場選單的背景：隊伍裡的人類拴在柵欄後面，主角站在冷藏庫門口 */
@@ -751,6 +768,8 @@ async function useObject({ kind, object: o }) {
 async function talk(thing) {
   if (thing.trainer) return trainerTalk(thing.trainer);
   if (thing.object) return useObject(thing);
+  if (thing.rescue) return rescueTalk(thing.rescue);
+  if (thing.action === 'table') return tableTalk();
   for (const line of thing.lines ?? []) await say(withAnimal(line));
   if (thing.shop) return shopMenu();
   if (thing.action === 'reset') { resetRocks(); sfx('drop'); return say('轟隆轟隆……石頭都滾回原位了。'); }
@@ -764,12 +783,76 @@ async function talk(thing) {
     return;
   }
   healAll();
+  const laid = layBalls();
   G.respawn = { ...G.pos };
   if (!SAVE_LOCK.on) G.flags.RESTED = true;
   save();
   jingle('rest');
   await say('大家點了素食便當。排骨的部分，誰都沒有碰。');
   await say('隊伍的體力和招式次數全部回滿了！');
+  if (laid) await say(`九層塔咯咯叫了兩聲，下了 ${laid} 顆寶貝球。`);
+}
+
+// ───────── 救援劇情（文字在 data/rescues.js，規則在 rescue.js）─────────
+/** 覺醒的人類正在煮牲畜：看劇情 → 打一場 → 他說出真相 → 牲畜住進養殖場 */
+async function rescueTalk(r) {
+  const title = `救援　${r.kind}「${r.name}」`;
+  if (!G.flags[`MET:${r.id}`]) {
+    music('boss');
+    await playStory(r.before.map((t) => [`COOK_${r.id}`, t]), title);
+    G.flags[`MET:${r.id}`] = true;
+    save();
+    scene = 'world';
+  }
+  if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去便當店休息吧。');
+  show(`要把${r.name}救出來嗎？`);
+  if ((await menu(['救牠', '等一下'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return say('湯還沒滾。準備好再來吧。');
+  if (!(await trainerBattle(rescueTrainer(r, HUMANS[r.who].name)))) return;
+  music('ranch');
+  await playStory(r.truth.map((t) => [`TRUTH_${r.id}`, t]), title);
+  jingle('capture');
+  await playStory([r.join, r.perk].map((t) => ['RANCH', t, [[r.pet, W / 2, 4.4]]]), title);
+  scene = 'world';
+}
+
+/** 打到一半的劇情：他的體力掉到某個程度時各發生一次 */
+async function rescueScene(r, played) {
+  const e = active(B.st, 1);
+  for (const m of r.mid) {
+    if (played.has(m) || e.hp / e.stats.hp > m.hp) continue;
+    played.add(m);
+    for (const [i, line] of m.lines.entries()) {
+      if (m.drop && i === m.lines.length - 1) {
+        e.stages[m.drop] = Math.max(-2, e.stages[m.drop] - 1);
+        sfx('clank');
+        tween(420, (k) => { B.shake = 7 * (1 - k); if (m.kick) B.pet.over = ease(k); });
+      }
+      await say(withAnimal(line));
+    }
+  }
+}
+
+/** 養殖場的圓桌：五隻到齊、打完四大天王之後開飯，最後選一個結局。看過了還可以再坐一次 */
+async function tableTalk() {
+  if (!tableReady()) {
+    const n = RESCUES.filter((r) => saved(r.id)).length;
+    await say('一張鋪著紅布的大圓桌。主位空著，沒有誰去坐。');
+    return say(allSaved() ? '大家都到齊了。牠們說，\n等你打完最後一場再開飯。' : `桌邊坐了 ${n} 隻，還空著 ${RESCUES.length - n} 個位子。\n外面還有牲畜等著你去救。`);
+  }
+  const title = '晚餐';
+  music('ranch');
+  await playStory(TABLE.before, title);
+  STORY = { img: battleBg('END_TABLE'), prev: null, t0: performance.now(), title };
+  show('主位空著。要怎麼做？');
+  const i = await menu(TABLE.choices.map((c) => c.pick), { x: 196, y: 98, w: 180, h: 88, rowH: 32 }, { cancel: false });
+  const end = TABLE.choices[i], hero = i === 0 ? [[`${G.animal.species}_UP`, W / 2, 3.5, { feet: 160, back: 135 }]] : [];
+  await playStory([...end.pages, [end.pages[0][0], TABLE.last]].map(([art, t]) => [art, t, hero]), title);
+  G.flags.TABLE = G.flags[`END:${i}`] = true;
+  save();
+  jingle('badge');
+  await say(`★ 結局 ${i + 1}／${TABLE.choices.length}「${end.name}」 ★`);
+  if (!TABLE.choices.every((_, k) => G.flags[`END:${k}`])) await say('（再到圓桌坐一次，可以看另一個結局。）');
+  scene = 'world';
 }
 
 /** 用方向鍵輸入數字（不用叫出手機鍵盤）：◀▶ 換位數、▲▼ 改數字、A 確定、B 取消 */
@@ -1658,8 +1741,9 @@ async function chooseMove() {
       x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 170,
       extra: (idx) => {
         box(132, 88, W - 132, 104);
-        drawMoveInfo(f.moves[idx], 146, 100, W - 160, { pp: f.pp[idx], foe: foe.element });
-        f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * 34));
+        const note = !foe.awake || MOVES[f.moves[idx]].kind !== 'attack' ? undefined : f.kind === 'animal' ? ['▲ 家畜打他最痛！傷害 ×2', C.hpG] : ['屬性對他沒有用，換家畜上！', AWAKE_COL];
+        drawMoveInfo(f.moves[idx], 146, 100, W - 160, { pp: f.pp[idx], foe: foe.element, note });
+        if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * 34));
       },
     }, { start });
     if (i < 0) return null;
@@ -1679,16 +1763,15 @@ async function chooseMember({ forced = false } = {}) {
     const items = side.team.map((f, i) =>
       `${f.name} Lv${f.level} ${f.hp > 0 ? `${f.hp}/${f.stats.hp}` : '倒下'}${i === side.active ? ' 出場中' : ''}`);
     const foe = active(B.st, 1 - B.me);
-    const tip = foe.element ? `\n對方是${ELEMENT_NAMES[foe.element]}屬性，派${ELEMENT_NAMES[fears(foe.element)]}屬性最有利。` : '';
+    const tip = foe.awake ? '\n他不怕屬性，派家畜打他最痛。' : foe.element ? `\n對方是${ELEMENT_NAMES[foe.element]}屬性，派${ELEMENT_NAMES[fears(foe.element)]}屬性最有利。` : '';
     show(`要${forced ? '派' : '換'}誰上場？${tip}`);
     const start = Math.max(0, side.team.findIndex((f, j) => f.hp > 0 && j !== side.active));
     const area = teamBox(items.length);
     const i = await menu(items, {
       ...area,
       extra: () => side.team.forEach((f, k) => {
-        if (!f.element) return;
-        const k2 = getMultiplier(f.element, foe.element), y = 14 + k * area.rowH;
-        chip(ELEMENT_NAMES[f.element], 332, y, ELEMENT_COL[f.element]);
+        const k2 = foe.awake ? (f.element ? 1 : 2) : f.element ? getMultiplier(f.element, foe.element) : 1, y = 14 + k * area.rowH;
+        if (f.element) chip(ELEMENT_NAMES[f.element], 332, y, ELEMENT_COL[f.element]);
         if (k2 !== 1) text(k2 > 1 ? '▲' : '▼', 314, y, k2 > 1 ? C.hpG : C.hpR);
       }),
     }, { cancel: !forced, start });
@@ -1779,13 +1862,13 @@ async function fieldBag() {
  *   'used'        用了回復道具（這回合換對方出手）
  *   null          取消
  */
-async function battleBag(canCatch) {
+async function battleBag(canCatch, why = '不能收服別人養的人類！') {
   for (;;) {
     const id = await chooseItem('要用什麼？', (it) => it.use !== 'field');
     if (!id) return null;
     const it = ITEMS[id];
     if (it.kind === 'ball') {
-      if (!canCatch) { await say('不能收服別人養的人類！'); continue; }
+      if (!canCatch) { await say(why); continue; }
       return { ball: id };
     }
     const side = B.st.sides[0];
@@ -1975,7 +2058,7 @@ const ACTION_BOX = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 
 const power = () => teamPower(teamInds().map((x) => x.level));
 
 async function wildBattle(areaId, force = null) {
-  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, power(), G.radar);
+  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, power(), G.radar, RADAR_LUCK[saved('PIG') ? 'sharp' : 'normal']);
   const wild = createIndividual('human', w.species, w.level, w.gradeId);
   const st = createBattle({ mode: 'wild', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), [wild]] });
   startBattleView(st, 0);
@@ -2102,22 +2185,34 @@ async function trainerTalk(tr) {
   await trainerBattle(tr);
 }
 
+/** 打贏回傳 true。tr.rescue：救援劇情的小 Boss（覺醒的人類） */
 async function trainerBattle(tr) {
   // 等級看隊伍決定。第一次挑戰時記下來：打輸回去練功再來，對手不會馬上跟著變強
   const key = `LV:${tr.id}`, base = trainerPower(power(), G.flags[key] ?? null);
   G.flags[key] ??= base;
   const levels = trainerLevels(tr.team, base);
-  const foes = tr.team.map((t, i) => createIndividual('human', t.species, levels[i], t.gradeId));
+  const r = tr.rescue, played = new Set(); // 救援劇情的小 Boss
+  const foes = tr.team.map((t, i) => createIndividual('human', t.species, levels[i], t.gradeId, t.awake ? { awake: true } : {}));
   const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes] });
-  startBattleView(st, 0, tr.sprite);
+  const pet = st.sides[0].team.findIndex((f) => f.kind === 'animal' && f.hp > 0);
+  if (r && pet >= 0) st.sides[0].active = pet; // 覺醒的人類只怕家畜，自己先上
+  startBattleView(st, 0, r ? null : tr.sprite);
+  if (r) B.pet = { ...r, over: 0 };
   const joined = new Set([active(st, 0).uid]);
   B.onSwitch = (s, f) => (s === 0 ? joined.add(f.uid) : markSeen(f.species));
-  music(tr.leader && tr.reward >= 1000 ? 'boss' : 'trainer');
+  music(r || (tr.leader && tr.reward >= 1000) ? 'boss' : 'trainer');
   // 雙方先亮相，再各自丟球派人類上場
   await battleIntro();
-  await say(`${tr.name}向你挑戰！`);
-  const sent = `${tr.name}派出了${active(st, 1).name}！`;
-  if (B.thrower[1]) await summon(1, sent); else await say(sent);
+  if (r) {
+    await say(`${tr.name}擋在${r.name}前面！`);
+    if (!G.flags.AWAKE) await say('★ 他是「覺醒的人類」！\n屬性對他沒有用，只有家畜打他才會痛。');
+    G.flags.AWAKE = true;
+    if (pet >= 0) await say(`這一場，${active(st, 0).name}自己上！`);
+  } else {
+    await say(`${tr.name}向你挑戰！`);
+    const sent = `${tr.name}派出了${active(st, 1).name}！`;
+    if (B.thrower[1]) await summon(1, sent); else await say(sent);
+  }
   B.view[1].info = true;
   markSeen(active(st, 1).species);
   await summon(0, `就決定是你了，${active(st, 0).name}！`);
@@ -2133,11 +2228,12 @@ async function trainerBattle(tr) {
       const slot = await chooseMember();
       if (slot !== null) action = { type: 'switch', slot };
     } else if (act === 2) {
-      if ((await battleBag(false)) === 'used') action = { type: 'pass' };
-    } else await say('不能從訓練家的對戰中逃跑！');
+      if ((await battleBag(false, r && '他是醒著的，寶貝球關不住他！')) === 'used') action = { type: 'pass' };
+    } else await say(r ? `${r.name}還在他手上，現在不能逃！` : '不能從訓練家的對戰中逃跑！');
     if (!action) continue;
 
     await play(runTurn(st, [action, chooseAiAction(st, 1)]));
+    if (r && st.winner === null) await rescueScene(r, played);
     if (st.winner === 0) {
       music(null);
       jingle('victory');
@@ -2151,13 +2247,13 @@ async function trainerBattle(tr) {
         jingle('badge');
         await say(`★ 得到了「${tr.badge}」！ ★`);
       }
-      const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * 1.5);
+      const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * (tr.exp ?? 1.5));
       await afterBattle(joined, exp);
       if (tr.champion) await ending();
-      return;
+      return true;
     }
     if (st.winner === 1) {
-      await say(`${tr.name}：「下次再來挑戰吧！」`);
+      await say(r ? `${tr.name}：「先把火關小。\n等你回來，再一起煮。」` : `${tr.name}：「下次再來挑戰吧！」`);
       for (const s of TEXT.playerFainted.slice(2)) await say(fill(s, { animal: nameOf(G.animal) }));
       return afterBattle(joined, 0, true);
     }
@@ -2197,8 +2293,8 @@ async function afterBattle(joined, exp, wiped = false) {
     ind.pp = [...f.pp];
   }
   if (exp > 0) {
-    // 沒上場的隊員在旁邊看，也學到一半；合成一句講完，隊伍變大才不用多按好幾次 A
-    const alive = B.st.sides[0].team.filter((f) => f.hp > 0 && findInd(f.uid)), half = Math.ceil(exp / 2);
+    // 沒上場的隊員在旁邊看，也學到一半（救出蔥花之後是全部）；合成一句講完，隊伍變大才不用多按好幾次 A
+    const alive = B.st.sides[0].team.filter((f) => f.hp > 0 && findInd(f.uid)), half = saved('COW') ? exp : Math.ceil(exp / 2);
     const watched = alive.filter((f) => !joined.has(f.uid));
     for (const f of [...alive.filter((x) => joined.has(x.uid)), ...watched]) {
       const ind = findInd(f.uid), got = joined.has(f.uid) ? exp : half;
@@ -2217,7 +2313,7 @@ async function afterBattle(joined, exp, wiped = false) {
   if (wiped) {
     healAll();
     placeAt(G.respawn);
-  }
+  } else soup(teamInds(), (ind) => makeFighter(ind, 0, 0).stats.hp);
   save();
   return wiped ? 'lose' : 'done';
 }
@@ -2248,7 +2344,7 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
     asleep: e.status === 'sleep',
     strength: HUMANS[e.species].strength,
     gradeStruggle: gradeOf(e.gradeId).struggle,
-    ball: ballItem.struggle,
+    ball: ballItem.struggle * (saved('GOAT') ? CALM : 1),
   };
   const cap = createCapture(capOpts);
   let result;

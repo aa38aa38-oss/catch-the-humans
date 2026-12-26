@@ -5,22 +5,36 @@ import { MAPS } from './data/maps/index.js';
 import { ITEMS } from './data/items.js';
 import { HUMANS } from './data/humans.js';
 import { G, addItem, SAVE_LOCK } from './save.js';
+import { nodeOf } from './data/stages.js';
+import { RESCUES } from './data/rescues.js';
+import { saved, rescueOpen, tableReady, TABLE_AT } from './rescue.js';
 
 const kinds = () => Object.keys(G.best).length;
 const badge = (b) => () => !!G.flags[`BADGE:${b}`];
 const q = (id, title, tip, at, done, reward = {}, count = null) => ({ id, title, tip, at, done, reward, count });
+/** 救援任務：不擋主線，人在附近才會提示，所以不會跟著主線自動完成 */
+const save = (id, reward) => {
+  const r = RESCUES.find((x) => x.id === id);
+  return { ...q(`SAVE_${id}`, r.title, r.tip, r.at, () => saved(id), reward), side: true, open: () => rescueOpen(r) };
+};
 
 export const QUESTS = [
   q('CATCH', '抓第一個人類', '走進水池、草皮、工地都會遇到人類。打到快倒，再丟寶貝球。', ['TPE_PLAZA', 6, 9], () => kinds() > 0, { BALL: 5 }),
   q('REST', '去便當店休息', '往上走進台北車站，左上角的便當店能補滿體力。', ['TPE_HALL', 3, 1], () => !!G.flags.RESTED, { ESSENCE: 2 }),
   q('CREW', '抓滿 3 種人類', '打開選單的「雷達」，選一隻想抓的，跟著地上的腳印走就會遇到。', ['TPE_HALL', 3, 9], () => kinds() >= 3, { BALL: 5 }, () => `${Math.min(3, kinds())}/3`),
   q('RANCH', '參觀人類養殖場', '在廣場右邊。厲害的人類野外很難遇到，要在這裡照「配方筆記」合成。', ['RANCH', 4, 4], () => !!G.flags.RANCHED, { money: 200 }),
+  save('PIG', { BALL: 5 }),
   q('CUT', '砍掉一棵小樹', '廣場右上角有棵樹擋著寶箱。面對它按 A，叫人類去砍。', ['TPE_PLAZA', 18, 4], () => Object.keys(G.flags).some((k) => k.startsWith('CUT:')), { ESSENCE: 2 }),
   q('TRAIN', '打贏鴿子列車長', '大廳右邊通往月台，自強號就是道館。先把隊伍湊滿再上車。', ['TRAIN_GYM', 20, 2], badge('列車徽章'), { GLUE_BALL: 2 }),
+  save('HEN', { GLUE_BALL: 2 }),
   q('BEAR', '打倒夜市天王黑熊', '從自強號車尾下車就是夜市。他用火，帶水屬性去澆熄他。', ['NIGHT_MARKET', 9, 3], badge('火焰徽章'), { ESSENCE_BIG: 1 }),
+  save('DUCK', { ESSENCE_BIG: 1 }),
   q('PENGUIN', '打倒港口天王企鵝', '夜市的下一站是高雄港。他用水，帶風屬性去吹翻他。', ['HARBOR', 9, 3], badge('海潮徽章'), { REVIVE: 1 }),
+  save('GOAT', { REVIVE: 1 }),
   q('BOAR', '打倒峽谷天王山豬', '港口的下一站是太魯閣。他用土，帶火屬性去烤他。', ['GORGE', 9, 3], badge('磐石徽章'), { GOLD_BALL: 1 }),
+  save('COW', { GOLD_BALL: 1 }),
   q('EAGLE', '打倒 101 天王老鷹', '最後一站，101 頂樓。他用風，帶土屬性去壓扁他。', ['TOWER101', 9, 3], badge('蒼空徽章'), { GOLD_BALL: 1 }),
+  { ...q('TABLE', '回養殖場吃飯', '五隻牲畜在養殖場的圓桌等你。主位是空的。', [TABLE_AT.map, TABLE_AT.x, TABLE_AT.y], () => !!G.flags.TABLE, { GOLD_BALL: 3 }), side: true, open: tableReady },
   q('DEX', '抓齊所有人類', '你已經是牧場之王了。剩下的人類，一個都別放過。', null, () => kinds() >= Object.keys(HUMANS).length, { money: 9999 },
     () => `${kinds()}/${Object.keys(HUMANS).length}`),
 ];
@@ -29,16 +43,20 @@ const key = (x) => `Q:${x.id}`;
 
 /** 舊存檔第一次進來：已經做過的任務直接算完成，不重新引導。後來才加的任務，如果更後面的已經做完了，也直接跳過 */
 function settle() {
-  const last = QUESTS.findLastIndex((x) => G.flags[key(x)] || (!G.flags.QUESTS && x.done()));
+  const main = QUESTS.filter((x) => !x.side);
+  const last = main.findLastIndex((x) => G.flags[key(x)] || (!G.flags.QUESTS && x.done()));
   G.flags.QUESTS = true;
-  QUESTS.slice(0, last + 1).forEach((x) => { G.flags[key(x)] = true; });
+  main.slice(0, last + 1).forEach((x) => { G.flags[key(x)] = true; });
 }
 
-/** 現在的任務；全部完成就是 null。測試室裡沒有任務 */
+const placeOf = (map) => (map === 'RANCH' ? 'TPE' : nodeOf(map)?.id); // 養殖場就在台北車站旁邊
+
+/** 現在的任務；全部完成就是 null。這一站有牲畜等著救就先去救，不然走主線；打完四大天王再回頭找漏掉的。測試室裡沒有任務 */
 export function currentQuest() {
   if (SAVE_LOCK.on) return null;
   settle();
-  return QUESTS.find((x) => !G.flags[key(x)]) ?? null;
+  const left = QUESTS.filter((x) => !G.flags[key(x)]), side = left.filter((x) => x.side && x.open());
+  return side.find((x) => placeOf(x.at[0]) === placeOf(G.pos.map)) ?? left.find((x) => !x.side && x.id !== 'DEX') ?? side[0] ?? left.find((x) => !x.side) ?? null;
 }
 
 export const questLabel = (x) => x.title + (x.count ? `　${x.count()}` : '');

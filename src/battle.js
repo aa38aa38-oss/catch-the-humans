@@ -31,6 +31,9 @@ export function calcStats(base, level, bonus = 1) {
   };
 }
 
+/** 覺醒的人類（救援劇情的小 Boss）：體力是平常的幾倍；沒有屬性弱點，只有家畜打他特別痛 */
+export const AWAKE_HP = 1.8, AWAKE_WEAK = 2;
+
 /** 從個體做出一個上場用的戰鬥角色。levelOverride：PK 統一等級用 */
 export function makeFighter(ind, side, slot, levelOverride) {
   const sp = speciesOf(ind.kind, ind.species);
@@ -38,13 +41,14 @@ export function makeFighter(ind, side, slot, levelOverride) {
   const level = levelOverride ?? ind.level;
   const moves = ind.moves?.length ? ind.moves : sp.moves;
   const stats = calcStats(sp.base, level, ind.kind === 'animal' ? 1 : grade.statBonus * boostMult(ind.boost));
+  if (ind.awake) stats.hp = Math.round(stats.hp * AWAKE_HP);
   // 野生戰鬥：沿用個體上一場剩下的體力與 PP（null = 全滿）。PK（有 levelOverride）一律全滿
   const keep = levelOverride === undefined;
   const hp = keep && ind.hp != null ? Math.max(0, Math.min(ind.hp, stats.hp)) : stats.hp;
   const pp = moves.map((id, i) => (keep && ind.pp?.length === moves.length ? Math.min(ind.pp[i], MOVES[id].pp) : MOVES[id].pp));
   return {
     uid: ind.uid, kind: ind.kind, species: ind.species, name: boostedName(sp.name, ind.boost), gradeId: grade.id, boost: ind.boost ?? 0,
-    element: ind.kind === 'animal' ? null : sp.element,
+    element: ind.kind === 'animal' || ind.awake ? null : sp.element, awake: !!ind.awake,
     moves: [...moves], pp, level, stats, hp,
     stages: { atk: 0, def: 0, acc: 0 }, status: null, sleepTurns: 0, healsUsed: 0,
     side, slot,
@@ -86,10 +90,13 @@ const firstUsable = (f) => {
 const stageMult = (s) => (s >= 0 ? (2 + s) / 2 : 2 / (2 - s));
 const accMult = (s) => (s >= 0 ? (3 + s) / 3 : 3 / (3 - s));
 
+/** 這個人用這種屬性的招打對方，傷害幾倍 */
+export const hitMult = (user, target, element) => (target.awake ? (user.kind === 'animal' ? AWAKE_WEAK : 1) : getMultiplier(element, target.element));
+
 export function damageOf(user, target, move, r) {
   const atk = user.stats.atk * stageMult(user.stages.atk);
   const def = target.stats.def * stageMult(target.stages.def);
-  const mult = getMultiplier(move.element, target.element);
+  const mult = hitMult(user, target, move.element);
   const raw = Math.floor((((2 * user.level) / 5 + 2) * move.power * atk) / def / 50) + 2;
   const dmg = Math.max(1, Math.floor(raw * mult * (0.85 + r() * 0.15)));
   return { dmg, mult };
@@ -361,16 +368,16 @@ export function gainExp(ind, amount) {
   return ups;
 }
 
-/** 雷達正在找的人類就住在這一區時，直接遇到牠的機率 */
-const RADAR_LUCK = 0.5;
+/** 雷達正在找的人類就住在這一區時，直接遇到牠的機率。sharp：救出松露豬之後 */
+export const RADAR_LUCK = { normal: 0.5, sharp: 0.75 };
 /** 特殊地點裡，每次遇敵是「進化後的人類」的機率（三種平分）。牠們平常要用合成的 */
 export const RARE_LUCK = 0.05;
 
-/** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random）。want：雷達正在找誰 */
-export function rollWild(area, rand = Math.random, grades, power = 5, want = null) {
+/** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random）。want：雷達正在找誰，luck：直接遇到牠的機率 */
+export function rollWild(area, rand = Math.random, grades, power = 5, want = null, luck = RADAR_LUCK.normal) {
   let enc = area.encounters.find((e) => e.species === want);
   if (area.rare?.length && rand() < RARE_LUCK) enc = { species: area.rare[Math.floor(rand() * area.rare.length)] };
-  else if (!enc || rand() >= RADAR_LUCK) {
+  else if (!enc || rand() >= luck) {
     let x = rand() * area.encounters.reduce((sum, e) => sum + e.weight, 0);
     enc = area.encounters[0];
     for (const e of area.encounters) {

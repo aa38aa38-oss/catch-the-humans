@@ -28,7 +28,7 @@ const { HUMANS, ANIMALS } = await import('./data/index.js');
 const src = fs.readFileSync(new URL('./sprites.js', import.meta.url), 'utf8');
 const art = JSON.parse(src.match(/export const ART = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
 for (const id of art) {
-  assert(HUMANS[id] || ANIMALS[id.replace(/_(BACK|UP|SIDE1|SIDE2)$/, '')] || /^(NPC|BOSS)_/.test(id) || ['RAT', 'PIGEON', 'STAFF', 'CAT_STAFF', 'SALES'].includes(id), `ART 裡的 ${id} 不是人類或家畜代號`);
+  assert(HUMANS[id] || ANIMALS[id.replace(/_(BACK|UP|SIDE1|SIDE2)$/, '')] || /^(NPC|BOSS|RES)_/.test(id) || ['RAT', 'PIGEON', 'STAFF', 'CAT_STAFF', 'SALES'].includes(id), `ART 裡的 ${id} 不是人類或家畜代號`);
   assert(fs.existsSync(new URL(`../art/humans/${id}.png`, import.meta.url)), `少了 art/humans/${id}.png`);
 }
 const { BATTLE_BG, STORY_ART, ROOMS, CLOSEUPS } = await import('./scenes.js');
@@ -122,6 +122,7 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
   assert(claimQuest().quest.id === 'CATCH' && G.bag.BALL === 5 && currentQuest().id === 'REST', '完成後換下一個');
   // 舊存檔：打贏過夜市天王的，直接從下一位開始
   Object.assign(G, { flags: { 'BADGE:列車徽章': true, 'BADGE:火焰徽章': true }, best: { ACE: 'CHOICE' } });
+  G.pos.map = 'TRAIN_GYM'; // 這一站沒有牲畜要救
   assert(currentQuest().id === 'PENGUIN', '舊存檔接續');
   Object.assign(G, JSON.parse(keep));
   console.log(`任務引導測試通過（${QUESTS.length} 個任務）✔`);

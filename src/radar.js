@@ -6,7 +6,7 @@ import { AREAS, habitatsOf } from './data/areas.js';
 import { NODES, nodeOf } from './data/stages.js';
 
 import { G, SAVE_LOCK } from './save.js';
-import { ground, objects, npcPos, isSeen, hasSkill } from './field.js';
+import { ground, objects, npcPos, npcsOf, isSeen, hasSkill } from './field.js';
 
 /** 在牠的地盤，每走一步遇到人類的機率（平常是 8%）。遇到時有一半的機會就是牠：battle.js 的 rollWild */
 export const RADAR_RATE = 0.15;
@@ -25,7 +25,7 @@ const EFFORT = { tree: 6, rock: 12, trainer: 40, zone: 3 };
 function walk(id, x, y, { fight = true, strict = false } = {}) {
   const m = MAPS[id], things = new Map(), exits = new Set((m.warps ?? []).map((w) => at(w.x, w.y)));
   for (const o of objects(id)) things.set(at(o.x, o.y), hasSkill({ tree: 'CUT', rock: 'PUSH' }[o.kind]) ? o.kind : 'wall');
-  for (const n of m.npcs ?? []) {
+  for (const n of npcsOf(m)) {
     const p = npcPos(n);
     things.set(at(p.x, p.y), fight && n.trainer && !G.flags[n.trainer.id] ? 'trainer' : 'wall');
   }
