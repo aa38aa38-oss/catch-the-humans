@@ -3026,16 +3026,18 @@ async function afterBattle(joined, exp, wiped = false, { stay = false, brief = f
   }
   const grew = new Set(); // 這一場升級的隊員
   if (exp > 0) {
-    // 沒上場的隊員在旁邊看，也學到一半（救出蔥花之後是全部）；合成一句講完，隊伍變大才不用多按好幾次 A
-    const alive = B.st.sides[0].team.filter((f) => f.hp > 0 && findInd(f.uid)), half = saved('COW') ? exp : Math.ceil(exp / 2);
+    // 沒上場的隊員在旁邊看、倒下的躺著看，也學到一半（救出蔥花之後是全部）；合成一句講完，隊伍變大才不用多按好幾次 A。
+    // 倒下的也有份：不然常常倒下的隊員會越落後越打不動，對手卻一直跟著最強的那隻變強
+    const mine = B.st.sides[0].team.filter((f) => findInd(f.uid)), half = saved('COW') ? exp : Math.ceil(exp / 2);
     const grows = (f) => findInd(f.uid).level < LEVEL_CAP;
-    const watched = alive.filter((f) => !joined.has(f.uid) && grows(f));
-    if (brief && alive.some(grows)) await say(`打贏了！上場的隊員\n各得到 ${exp} 點經驗值！`);
-    for (const f of [...alive.filter((x) => joined.has(x.uid) && grows(x)), ...watched]) {
-      const ind = findInd(f.uid), got = joined.has(f.uid) ? exp : half;
+    const fought = mine.filter((f) => f.hp > 0 && joined.has(f.uid) && grows(f)), watched = mine.filter((f) => !(f.hp > 0 && joined.has(f.uid)) && grows(f));
+    const lying = watched.filter((f) => f.hp <= 0).length, how = !lying ? '在旁邊看' : lying === watched.length ? '躺著看' : '站著和躺著看';
+    if (brief && mine.some(grows)) await say(`打贏了！上場的隊員\n各得到 ${exp} 點經驗值！`);
+    for (const f of [...fought, ...watched]) {
+      const ind = findInd(f.uid), got = fought.includes(f) ? exp : half;
       const oldMax = makeFighter(ind, 0, 0).stats.hp;
-      if (!brief && (joined.has(f.uid) || watched.length === 1)) await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
-      else if (!brief && f === watched[0]) await say(`在旁邊看的 ${watched.length} 隻隊員，\n每隻也得到了 ${half} 點經驗值！`);
+      if (!brief && (fought.includes(f) || watched.length === 1)) await say(fill(TEXT.expGain, { animal: f.name, exp: got }));
+      else if (!brief && f === watched[0]) await say(`${how}的 ${watched.length} 隻隊員，\n每隻也得到了 ${half} 點經驗值！`);
       for (const lv of gainExp(ind, got)) {
         grew.add(ind.uid);
         jingle('levelup');
@@ -3043,7 +3045,7 @@ async function afterBattle(joined, exp, wiped = false, { stay = false, brief = f
         for (const m of movesLearnedAt(ind.kind, ind.species, lv)) await learnMove(ind, m);
       }
       const newMax = makeFighter(ind, 0, 0).stats.hp;
-      if (ind.hp != null) ind.hp = Math.min(newMax, ind.hp + newMax - oldMax); // 升級多出來的體力直接加上去
+      if (ind.hp) ind.hp = Math.min(newMax, ind.hp + newMax - oldMax); // 升級多出來的體力直接加上去（倒下的還是倒下）
     }
     if (upgraded('FEEDER')) for (const ind of benchHumans()) gainExp(ind, Math.ceil(exp * FEED_SHARE)); // 自動餵食機：養殖場裡的也在長大，不用多按 A
   }

@@ -63,10 +63,11 @@ export const QUESTS = [
   q('FINAL', '去樓下倒垃圾', '活了一千年的人類還在樓下。跟老鷹說一聲，電梯直接下去。', ['TOWER101', 8, 2], () => !!G.flags.FINAL, { REVIVE: 2 }),
   { ...q('TABLE', '回養殖場吃飯', '五隻牲畜在養殖場的圓桌等你。主位是空的。', [TABLE_AT.map, TABLE_AT.x, TABLE_AT.y], () => !!G.flags.TABLE, { GOLD_BALL: 3 }), side: true, open: tableReady },
   { ...q('LIFT', '搭 101 大樓的電梯', '老鷹的電梯可以搭了，就在台北101 入口的右邊。先打到第 10 層看看。', LIFT, () => G.tower >= 10, { GOLD_BALL: 2 }), side: true, open: () => !!G.flags.CHAMPION },
-  { ...q('TOP', '登上第 101 層', '樓層越高，對手強化越多。用合成把隊伍養強，才上得去。', LIFT, () => G.tower >= 101, { money: 9999 }, () => `${G.tower}/101`), side: true, local: true, open: () => G.tower >= 10 },
   ...Object.entries(GODS).map(god),
   medal(1, 'SILVER', '把徽章鑲上銀框', '打贏過的天王，過一陣子回去找他聊聊，可以再比一場。', { REVIVE: 3 }),
   medal(2, 'GOLD', '把徽章鑲上金框', '天王這次會拿出全力。先把隊伍合成強一點再去。', { GOLD_BALL: 5 }),
+  // 要打很久，排在同一站的其他任務後面，才不會一直擋住它們
+  { ...q('TOP', '登上第 101 層', '樓層越高，對手強化越多。用合成把隊伍養強，才上得去。', LIFT, () => G.tower >= 101, { money: 9999 }, () => `${G.tower}/101`), side: true, local: true, open: () => G.tower >= 10 },
   ...TRIP_IDS.map(stamp),
   ALL_STAMPS,
   q('DEX', '抓齊所有人類', '你已經是牧場之王了。剩下的人類，一個都別放過。', null, () => kinds() >= Object.keys(HUMANS).length, { money: 9999 },
@@ -85,12 +86,13 @@ function settle() {
 
 const placeOf = (map) => (map === 'RANCH' ? 'TPE' : nodeOf(map)?.id); // 養殖場就在台北車站旁邊
 
-/** 現在的任務；全部完成就是 null。這一站有牲畜等著救就先去救，不然走主線；打完四大天王再回頭找漏掉的。local 的只在那一站提示。測試室裡沒有任務 */
+/** 現在的任務；全部完成就是 null。做完的先領獎；這一站有牲畜等著救就先去救，不然走主線；打完四大天王再回頭找漏掉的。local 的只在那一站提示。測試室裡沒有任務 */
 export function currentQuest() {
   if (SAVE_LOCK.on) return null;
   settle();
   const left = QUESTS.filter((x) => !G.flags[key(x)]), side = left.filter((x) => x.side && x.open());
-  return side.find((x) => placeOf(x.at[0]) === placeOf(G.pos.map)) ?? left.find((x) => !x.side && x.id !== 'DEX') ?? side.find((x) => !x.local) ?? left.find((x) => !x.side) ?? side[0] ?? null;
+  // 做完的先領獎，不用回到特定的地方
+  return side.find((x) => x.done()) ?? side.find((x) => placeOf(x.at[0]) === placeOf(G.pos.map)) ?? left.find((x) => !x.side && x.id !== 'DEX') ?? side.find((x) => !x.local) ?? left.find((x) => !x.side) ?? side[0] ?? null;
 }
 
 export const questLabel = (x) => x.title + (x.count ? `　${x.count()}` : '');
