@@ -7,10 +7,12 @@ import { G, SAVE_LOCK } from './save.js';
 import { guest } from './rescue.js';
 
 /** 勁敵是誰：平常是奇異果，主角自己是奇異果時換成羊 */
-export const rivalId = (hero = G.animal?.species) => (hero === 'DOG' ? 'SHEEP' : 'DOG');
+/** 一開始選的主角（之後可以換養殖場的牲畜上場，勁敵不會跟著變） */
+export const heroId = () => G.hero ?? G.animal?.species;
+export const rivalId = (hero = heroId()) => (hero === 'DOG' ? 'SHEEP' : 'DOG');
 export const rivalOf = (hero) => RIVALS[rivalId(hero)];
 /** 故事文字要填的名字 */
-export const storyVars = (hero = G.animal?.species) => ({ rival: ANIMALS[rivalId(hero)].name });
+export const storyVars = (hero = heroId()) => ({ rival: ANIMALS[rivalId(hero)].name });
 
 /** 新遊戲的開場 */
 export const opening = (hero = G.animal.species) => [...OPENING, ...poster(hero)];

@@ -14,6 +14,8 @@ import { nameOf } from './individual.js';
 import { hasSkill, isSeen } from './field.js';
 import { locate } from './radar.js';
 import { habitatsOf } from './data/areas.js';
+import { NEWBIE } from './data/careers.js';
+import { careerPaths } from './careers.js';
 import { owned, recipeState, recipesOf, completedBy } from './ranch.js';
 
 let V = null; // 現在畫什麼。雷達：{ list, index, top }；配方筆記：{ list, i, factory }
@@ -211,6 +213,7 @@ export function drawEvolve(ind) {
   const { list } = evolve;
   text(nameOf(ind), 18, 13);
   text(`Lv.${ind.level}`, W - 18, 13, C.ink, FONT, 'right');
+  if (ind.species === NEWBIE) return drawCareers(ind);
   text(list.length > 1 ? '合成時餵牠其中一隻，就會進化：' : list.length ? '合成時餵牠這一隻，就會進化：' : '牠已經進化到最後了。', 18, 34, C.soft);
   if (!list.length) text('再餵同一種或同屬性的人類，還能強化。', 18, 56, C.soft);
   list.forEach(({ recipe, partner, spot }, k) => {
@@ -224,6 +227,18 @@ export function drawEvolve(ind) {
     text(n ? `有 ${n} 隻` : '還缺', X + 30, y + 22, n ? C.good : C.hpR);
     text(n ? '★ 材料齊了！' : make ? '要先合成牠' : spot.place, X, y + 44, n ? C.win : C.soft);
     text(n ? '去合成吧' : make ? '看配方筆記' : spot.spot, X, y + 64, C.soft);
+  });
+}
+/** 社會新鮮人：四種出路 */
+function drawCareers(ind) {
+  text('不用合成。帶他過什麼日子，就會變成什麼人：', 18, 34, C.soft);
+  careerPaths(ind).forEach(({ id, hint, note }, k) => {
+    const y = 60 + k * 47;
+    portrait(id, 22, y, 1.36);
+    const w = elementChip(id, 76, y - 1);
+    text(nameIf(id), 82 + w, y);
+    text(note, W - 18, y, C.win, FONT, 'right');
+    text(hint, 76, y + 20, C.soft);
   });
 }
 /** 打開能力畫面時重查一次 */

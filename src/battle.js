@@ -13,6 +13,7 @@ import { TEXT } from './data/text.js';
 import { nextRandom } from './rng.js';
 import { boostMult, boostedName } from './ranch.js';
 import { wildLevel } from './levels.js';
+import { starsOf } from './stars.js';
 import { startTrick, trickSwitch, trickDamage, trickAim, trickHit, trickUsed, trickTurn } from './tricks.js';
 
 export const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
@@ -384,17 +385,19 @@ export function gainExp(ind, amount) {
 export const RADAR_LUCK = { normal: 0.5, sharp: 0.75 };
 /** 特殊地點裡，每次遇敵是「進化後的人類」的機率（三種平分）。牠們平常要用合成的 */
 export const RARE_LUCK = 0.05;
+export const LURE = 3; // 免費 Wi-Fi 機：★★ 以上的人類多幾倍
 
 /** 依地區的出現表，隨機產生一隻野生人類個體（遇敵不需要可重現，用 Math.random）。want：雷達正在找誰，luck：直接遇到牠的機率 */
-export function rollWild(area, rand = Math.random, grades, power = 5, want = null, luck = RADAR_LUCK.normal) {
+export function rollWild(area, rand = Math.random, grades, power = 5, want = null, luck = RADAR_LUCK.normal, lure = false) {
+  const heavy = (e) => e.weight * (lure && starsOf(e.species) > 1 ? LURE : 1);
   let enc = area.encounters.find((e) => e.species === want);
-  if (area.rare?.length && rand() < RARE_LUCK) enc = { species: area.rare[Math.floor(rand() * area.rare.length)] };
+  if (area.rare?.length && rand() < RARE_LUCK * (lure ? LURE : 1)) enc = { species: area.rare[Math.floor(rand() * area.rare.length)] };
   else if (!enc || rand() >= luck) {
-    let x = rand() * area.encounters.reduce((sum, e) => sum + e.weight, 0);
+    let x = rand() * area.encounters.reduce((sum, e) => sum + heavy(e), 0);
     enc = area.encounters[0];
     for (const e of area.encounters) {
-      if (x < e.weight) { enc = e; break; }
-      x -= e.weight;
+      if (x < heavy(e)) { enc = e; break; }
+      x -= heavy(e);
     }
   }
   // 等級跟著隊伍強度走；levels 只有測試用的假地區才有

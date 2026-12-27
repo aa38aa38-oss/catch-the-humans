@@ -2,7 +2,8 @@
 // cat：商店分類。need：要有幾個徽章才買得到。
 // star：這顆球壓得住幾星的人類；人類的星星比較多，收服的節奏就會亂（見 src/capture.js）
 // kind：ball 收服用 / heal 回體力 / revive 救回倒下的 / pp 回招式次數 / cure 解除異常 / stage 戰鬥中提升能力 /
-//       level 直接升 1 級 / boost 強化 +1（101 層挑戰的獎品，非賣品）/ repel 驅人噴霧
+//       level 直接升 1 級 / boost 強化 +1（非賣品）/ repel 驅人噴霧 /
+//       誘餌：queue 馬上遇到人類 / lure 難抓的比較常來 / bogo 下一隻多送一隻
 // use：'battle' 只能在戰鬥中用、'field' 只能在地圖上用、'both' 都可以、'none' 不能直接用
 // once：全店只有一個，買走就沒了，也不能賣回去（記在 G.flags 的 BOUGHT:代號）
 // fix：這是修理服務，要有它寫的那個壞掉的東西才會出現，修好變成神級寶貝球
@@ -27,6 +28,9 @@ export const ITEMS = {
 
   REPEL: { name: '驅人噴霧', price: 80, cat: '其他', kind: 'repel', use: 'field', steps: 100, desc: '噴了之後 100 步內不會遇到野生人類。人類聞到就想走開。' },
   REPEL_BIG: { name: '濃縮驅人噴霧', price: 200, cat: '其他', need: 2, kind: 'repel', use: 'field', steps: 300, desc: '300 步內不會遇到野生人類。味道很難形容。' },
+  QUEUE_ROPE: { name: '排隊繩', price: 50, cat: '其他', kind: 'queue', use: 'field', desc: '在會遇到人類的地方拉開，馬上就有人來排。沒有人會問在排什麼。' },
+  WIFI_BOX: { name: '免費 Wi-Fi 機', price: 200, cat: '其他', kind: 'lure', use: 'field', steps: 100, desc: '打開之後 100 步內，★★ 以上的人類比較常靠過來。不用密碼。' },
+  BOGO: { name: '買一送一券', price: 500, cat: '其他', need: 1, kind: 'bogo', use: 'field', desc: '貼在球上。下一個抓到的人類，會自己揪一個同事過來。' },
   PREMIUM: { name: '特級飼料', cat: '其他', kind: 'boost', use: 'field', desc: '讓一隻人類的強化 +1，能力全部變強。天王認真打的時候才會給。' },
   FEED: { name: '增肥飼料', price: 250, cat: '其他', need: 1, kind: 'level', use: 'field', desc: '讓一隻隊員直接升 1 級。以前是人類拿來餵你的。' },
 };

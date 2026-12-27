@@ -11,6 +11,7 @@ import { G, save } from './save.js';
 import { radarNow, nearby, RADAR_RATE } from './radar.js';
 import { HUMANS } from './data/humans.js';
 import { objects, objectAt, removeObject, npcPos, npcsOf, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
+import { sideStep } from './sides.js';
 import { SKILLS } from './data/skills.js';
 import { W, H, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, aura, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
 import { hasArt, SIZE } from './sprites.js';
@@ -336,6 +337,7 @@ export function drawWorld(now) {
   if (room) for (const t of m.tall ?? []) layers.push([(t.at(-1) - 1) * TILE, () => drawTall(room.back, t, camX, camY)]);
   layers.push([OW.py + 0.5, () => drawHero(m, OW.px - camX, OW.py - camY, now)]);
   if (OW.helper) layers.push([OW.helper.y + 0.6, () => sprite(OW.helper.id, OW.helper.x - camX + 2, OW.helper.y - camY + 2, 1, { flip: OW.helper.flip })]);
+  if (OW.visitor) layers.push([OW.visitor.y + 0.4, () => { const v = OW.visitor; sprite(v.id, v.x - camX + 16 - 14 * v.big, v.y - camY + 30 - 28 * v.big - v.hop, v.big, { flip: v.flip }); }]);
   if (OW.chop?.stump) layers.push([OW.chop.o.y * TILE, () => {
     ctx.globalAlpha = OW.chop.stump;
     drawObject(ctx, 'stump', OW.chop.o.x * TILE - camX + 16, OW.chop.o.y * TILE - camY + 30);
@@ -533,6 +535,31 @@ export async function cutTree(o) {
   OW.chop = OW.helper = OW.bubble = null;
 }
 
+/** 主角旁邊哪個方向比較空，路人可以從那裡跑過來；太擠就回傳 null */
+function roomFor() {
+  const m = currentMap(), free = (dx, dy) => { let n = 0; while (n < 6 && passable(m, G.pos.x + dx * (n + 1), G.pos.y + dy * (n + 1)) && tileAt(m, G.pos.x + dx * (n + 1), G.pos.y + dy * (n + 1)) !== '~') n++; return n; };
+  const best = Object.entries(DIR).map(([dir, [dx, dy]]) => ({ dir, dx, dy, n: free(dx, dy) + (dy ? 0 : 0.5) })).sort((a, b) => b.n - a.n)[0];
+  return best.n >= 2 ? best : null;
+}
+/** 路人跑過來、講完再跑掉。come：跑過來（主角轉頭看他） */
+export async function visit(id, big = 1, come = true) {
+  if (come) {
+    const { dir, dx, dy, n } = roomFor() ?? { dir: 'DOWN', dx: 0, dy: 1, n: 1 };
+    G.pos.dir = dir;
+    OW.visitor = { id, big, dx, dy, far: Math.floor(n), flip: dx > 0, x: 0, y: 0, hop: 0 };
+    speak('！', 900);
+    sfx('ping');
+  }
+  const v = OW.visitor, near = v.big > 1 ? Math.min(v.far, 1.35) : 1; // 一群人比較寬，站遠一點
+  if (!come) v.flip = !v.flip;
+  await tween(Math.max(260, (v.far - 1) * 170), (k) => {
+    const d = come ? v.far + (near - v.far) * k : near + (v.far - near) * k;
+    Object.assign(v, { x: OW.px + v.dx * d * TILE, y: OW.py + v.dy * d * TILE, hop: Math.abs(Math.sin(k * v.far * 4)) * 4 });
+  });
+  v.hop = 0;
+  if (!come) OW.visitor = null;
+}
+
 /** 把石頭往前推一格；推不動就只有悶響一聲 */
 async function push(rock, dx, dy) {
   if (!pushRock(rock, dx, dy)) {
@@ -705,6 +732,9 @@ export async function explore() {
         G.repel--;
         if (G.repel === 0) return { type: 'notice', text: '驅人噴霧的效果消失了。人類的味道又回來了。' };
       }
+      if (G.count.lure > 0 && --G.count.lure === 0) return { type: 'notice', text: '免費 Wi-Fi 機沒電了。\n附近的人類嘆了一口氣，慢慢散開。' };
+      const side = wet ? null : sideStep(); // 有人跑過來找主角
+      if (side && roomFor()) return { type: 'side', side };
       const area = zoneArea(m, nx, ny), marked = inZone(m, nx, ny);
       if (area && marked && area !== wasZone) showZoneBanner(area);
       const rate = !area ? 0 : !marked ? RATE.floor : nearby(area) ? RADAR_RATE : AREAS[area].special ? RATE.special : RATE.zone;

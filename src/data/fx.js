@@ -158,6 +158,16 @@ export const FX = {
   SQUEEGEE_SLASH: ['slash', 'squeegee'],
 
   // ── 神級人類 ──
+  SEND_RESUME: ['volley', 'resume', { kind: 'smoke', burst: 'star', spin: 0.5 }],
+  CAN_LEARN: ['aura', 'diploma', { kind: 'magic', color: '#fff0a0' }],
+  OVERTIME_FIRE: ['smash', 'firelaptop', { burst: 'fire', kind: 'fire' }],
+  COFFEE_8: ['aura', 'coffee', { kind: 'smoke', color: '#c08850' }],
+  PEARL_SHOT: ['volley', 'boba', { kind: 'water', burst: 'water', spin: 1 }],
+  SEAL_FILM: ['drop', 'sealcup', { big: 1.4, burst: 'water', dust: 'water' }],
+  CASH_RAIN: ['rain', 'cash'],
+  BUY_STREET: ['wall', 'goldbrick', { kind: 'smoke', big: 1.3 }],
+  SPIN_WIND: ['spin', 'vane', { kind: 'wind', burst: 'wind' }],
+  CANCEL_YOU: ['rain', 'unlike'],
   ERUPTION: ['drop', 'volcano', { big: 1.5, burst: 'fire', dust: 'fire' }],
   SELFIE_FLASH: ['flash', 'cameraflash'],
   PLASTIC_WAVE: ['wave', 'trashwave', { kind: 'water', burst: 'water' }],

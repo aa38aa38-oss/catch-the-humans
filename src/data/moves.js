@@ -431,6 +431,18 @@ export const MOVES = {
   ROPE_SWING: { name: '盪繩飛踢', kind: 'attack', element: 'WIND', pp: 20, power: 50, accuracy: 100, priority: 1, },
   SQUEEGEE_SLASH: { name: '玻璃刮刀斬', kind: 'attack', element: 'WIND', pp: 10, power: 70, accuracy: 95, },
   // ── 神級人類的招式 ──
+  // ── 社會新鮮人和他的四種出路 ──
+  SEND_RESUME: { name: '海投履歷', kind: 'attack', element: 'WIND', pp: 20, power: 16, accuracy: 95, hits: [2, 5] },
+  CAN_LEARN: { name: '我可以學', kind: 'status', element: 'WIND', pp: 15, effect: { stat: 'atk', stages: 1, target: 'self' }, text: '{user}拿出筆記本：「這個我可以學！」' },
+  OVERTIME_FIRE: { name: '爆肝趕工', kind: 'attack', element: 'FIRE', pp: 8, power: 100, accuracy: 90, recoil: 0.12 },
+  COFFEE_8: { name: '第八杯咖啡', kind: 'status', element: 'FIRE', pp: 10, effect: { stat: 'atk', stages: 2, target: 'self' }, text: '{user}一口喝乾第八杯咖啡，手開始抖，眼睛開始發光。' },
+  PEARL_SHOT: { name: '珍珠連射', kind: 'attack', element: 'WATER', pp: 15, power: 20, accuracy: 95, hits: [3, 5] },
+  SEAL_FILM: { name: '封膜', kind: 'status', element: 'WATER', pp: 15, accuracy: 100, effect: { stat: 'atk', stages: -1, target: 'foe' }, text: '喀噠！{foe}被封得緊緊的，還插了一根吸管。' },
+  CASH_RAIN: { name: '撒幣', kind: 'attack', element: 'EARTH', pp: 12, power: 80, accuracy: 95 },
+  BUY_STREET: { name: '這條街我買了', kind: 'status', element: 'EARTH', pp: 10, effect: { stat: 'def', stages: 2, target: 'self' }, text: '{user}掏出一疊地契：「從這裡到那裡，都是我的牆。」' },
+  SPIN_WIND: { name: '帶風向', kind: 'attack', element: 'WIND', pp: 12, power: 75, accuracy: 95, effect: { stat: 'acc', stages: -1, target: 'foe', chance: 0.4 } },
+  CANCEL_YOU: { name: '大家退讚', kind: 'status', element: 'WIND', pp: 15, accuracy: 100, effect: { stat: 'def', stages: -1, target: 'foe' }, text: '{foe}的追蹤人數一直往下掉，心也跟著掉。' },
+
   ERUPTION: { name: '火山大噴發', kind: 'attack', element: 'FIRE', pp: 8, power: 95, accuracy: 85, effect: { status: 'burn', target: 'foe', chance: 0.3 }, },
   SELFIE_FLASH: { name: '先拍再說', kind: 'status', element: 'FIRE', pp: 15, accuracy: 100, effect: { stat: 'acc', stages: -1, target: 'foe', limit: 2 }, text: '喀嚓喀嚓喀嚓！{foe}的眼前只剩下一片白光。', },
   PLASTIC_WAVE: { name: '微塑膠海嘯', kind: 'attack', element: 'WATER', pp: 8, power: 95, accuracy: 85, effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.3 }, },

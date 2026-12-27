@@ -28,8 +28,7 @@ for (const [id, m] of Object.entries(MOVES)) {
   }
 }
 for (const id of Object.keys(FX)) assert.ok(MOVES[id], `動畫 ${id} 沒有這一招`);
-const SOON = ['resume', 'diploma', 'firelaptop', 'coffee', 'boba', 'sealcup', 'cash', 'goldbrick', 'vane', 'unlike']; // 第四批（社會新鮮人）才會用到
-const idle = Object.keys(PROPS).filter((p) => !used.has(p) && !SOON.includes(p));
+const idle = Object.keys(PROPS).filter((p) => !used.has(p));
 assert.deepEqual(idle, [], '這些道具圖沒有招式在用');
 for (const n of ['props1', 'props2', 'props3', 'props4', 'bursts']) assert.ok(readFileSync(new URL(`../art/fx/${n}.png`, import.meta.url)).length > 5000, `${n}.png 不見了`);
 // ───── 手機很慢（一格 100 毫秒）的時候，動畫也要走得完；以前會停在原地，整場戰鬥卡死 ─────

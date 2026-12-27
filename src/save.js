@@ -45,6 +45,8 @@ export const G = {
   radar: null, // 雷達正在找哪一種人類（沒開就是 null）
   count: {}, // 各種次數：battles 打完幾場、lotAt 拍賣場打到第幾場才有下一批
   lot: null, // 拍賣場現在的拍品（src/auction.js）
+  barn: [], // 住進養殖場的牲畜，可以換牠當主角（src/pets.js）
+  hero: null, // 一開始選的主角（換過主角才記）
 };
 
 /** 開新遊戲，存在第 n 格 */
@@ -53,7 +55,7 @@ export function newGame(animalId, n = slot) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
-    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null, tower: 0, count: {}, lot: null,
+    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null, tower: 0, count: {}, lot: null, barn: [], hero: null,
   });
   save();
 }
@@ -69,6 +71,7 @@ export function healAll() {
   for (const ind of [G.animal, ...G.humans]) {
     ind.hp = null;
     refillPp(ind);
+    if (ind.work) ind.work = 0; // 社會新鮮人：休息過了，連續加班重新算（careers.js）
   }
 }
 /** 隊伍（照上場順序）：家畜可以排在任何位置，第一個就是戰鬥時先上場的 */
@@ -229,6 +232,7 @@ export function load(n = slot) {
     tower: Number.isInteger(d.tower) ? Math.max(0, Math.min(101, d.tower)) : 0,
     radar: HUMANS[d.radar] && !recipeTo(d.radar) ? d.radar : null, // 進化後的人類要用合成的，雷達不找
     count: { ...d.count }, lot: d.lot ?? null,
+    barn: (d.barn ?? []).filter((x) => ANIMALS[x?.species]), hero: ANIMALS[d.hero] ? d.hero : null,
   });
   const gods = G.team.filter((uid) => isGod(findHuman(uid)?.species)); // 一隊只能有一位神（諸葛孔明後來才變成神級）
   G.team = G.team.filter((uid) => findHuman(uid) && !gods.slice(1).includes(uid)).slice(0, TEAM_HUMANS);
