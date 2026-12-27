@@ -34,7 +34,7 @@ const ALL_STAMPS = {
 };
 
 export const QUESTS = [
-  q('CATCH', '抓第一個人類', '走進水池、草皮、工地都會遇到人類。打到快倒，再丟寶貝球。', ['TPE_PLAZA', 6, 9], () => kinds() > 0, { BALL: 5 }),
+  q('CATCH', '抓第一個人類', '離開綠色的牲畜專用道，走到哪都會遇到人類。打到快倒，再丟寶貝球。', ['TPE_PLAZA', 6, 9], () => kinds() > 0, { BALL: 5 }),
   q('REST', '去便當店休息', '往上走進台北車站，左上角的便當店能補滿體力。', ['TPE_HALL', 3, 1], () => !!G.flags.RESTED, { ESSENCE: 2 }),
   q('CREW', '抓滿 3 種人類', '打開選單的「雷達」，選一隻想抓的，跟著地上的腳印走就會遇到。', ['TPE_HALL', 3, 9], () => kinds() >= 3, { BALL: 5 }, () => `${Math.min(3, kinds())}/3`),
   q('RANCH', '參觀人類養殖場', '在廣場右邊。厲害的人類野外很難遇到，要在這裡照「配方筆記」合成。', ['RANCH', 4, 4], () => !!G.flags.RANCHED, { money: 200 }),

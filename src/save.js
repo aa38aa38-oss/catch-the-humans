@@ -6,7 +6,16 @@ import { ITEMS, STARTING_BAG, STARTING_MONEY } from './data/items.js';
 import { ANIMALS, HUMANS } from './data/index.js';
 import { recipeTo } from './data/recipes.js';
 
-const KEY = 'cth-save';
+/** 存檔格：一共 5 格。第 1 格沿用以前的名字，所以舊的進度自動就是第 1 格 */
+export const SLOTS = 5;
+const keyOf = (n) => (n === 1 ? 'cth-save' : `cth-save-${n}`);
+let slot = 1; // 現在玩的是第幾格
+try { const n = Number(localStorage.getItem('cth-slot')); if (n >= 1 && n <= SLOTS) slot = n; } catch {}
+export const currentSlot = () => slot;
+function useSlot(n) {
+  slot = n;
+  try { localStorage.setItem('cth-slot', String(n)); } catch {}
+}
 export const SAVE_VERSION = 2;
 export const TEAM_HUMANS = 5; // 隊伍：家畜 1 + 人類 5
 export const ALWAYS_LAST = 99; // animalSlot 的特別值：家畜永遠排最後，之後加入的人類都在牠前面
@@ -35,7 +44,9 @@ export const G = {
   radar: null, // 雷達正在找哪一種人類（沒開就是 null）
 };
 
-export function newGame(animalId) {
+/** 開新遊戲，存在第 n 格 */
+export function newGame(animalId, n = slot) {
+  useSlot(n);
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
@@ -102,10 +113,13 @@ export function addItem(id, n = 1) {
 /** 暗門測試室裡設成 true：在裡面做的事不會寫進存檔 */
 export const SAVE_LOCK = { on: false };
 
+/** 寫進存檔格的內容：多記一個存檔時間（at） */
+const pack = (d) => JSON.stringify({ ...d, at: Date.now() });
+
 export function save() {
   if (SAVE_LOCK.on) return;
   try {
-    localStorage.setItem(KEY, JSON.stringify(G));
+    localStorage.setItem(keyOf(slot), pack(G));
   } catch {}
 }
 
@@ -120,16 +134,43 @@ function migrate(d) {
   return d;
 }
 
-function read() {
+function read(n = slot) {
   try {
-    const raw = localStorage.getItem(KEY) ?? localStorage.getItem('cth-save-v1');
+    const raw = localStorage.getItem(keyOf(n)) ?? (n === 1 ? localStorage.getItem('cth-save-v1') : null);
     return raw ? migrate(JSON.parse(raw)) : null;
   } catch {
     return null;
   }
 }
 
-export const hasSave = () => !!read()?.animal;
+const ALL_SLOTS = Array.from({ length: SLOTS }, (_, i) => i + 1);
+/** 第 n 格的內容摘要（存檔畫面用）；空的回傳 null */
+export function slotInfo(n) {
+  const d = read(n);
+  if (!d?.animal || !ANIMALS[d.animal.species]) return null;
+  const flags = Object.keys(d.flags ?? {});
+  return {
+    n, species: d.animal.species, level: d.animal.level, map: MAPS[d.pos?.map]?.name ?? '', money: d.money ?? 0, at: d.at ?? 0,
+    kinds: Object.keys(d.best ?? bestOf(d.humans ?? [])).length, badges: flags.filter((k) => k.startsWith('BADGE:')).map((k) => k.slice(6)),
+  };
+}
+/** 有沒有任何一格有進度 */
+export const hasSave = () => ALL_SLOTS.some((n) => slotInfo(n));
+/** 第一個空的存檔格；全滿就是 0 */
+export const freeSlot = () => ALL_SLOTS.find((n) => !slotInfo(n)) ?? 0;
+/** 「繼續」要讀哪一格：上次玩的那格；那格空了就找最近存過的 */
+export const lastSlot = () => (slotInfo(slot) ? slot : ALL_SLOTS.map(slotInfo).filter(Boolean).sort((a, b) => b.at - a.at)[0]?.n ?? 0);
+/** 把現在的進度另外存一份到第 n 格（接著還是玩原本那一格） */
+export function saveCopy(n) {
+  try { localStorage.setItem(keyOf(n), pack(G)); return true; } catch { return false; }
+}
+/** 第 a 格複製到第 b 格 */
+export function copySlot(a, b) {
+  try { localStorage.setItem(keyOf(b), localStorage.getItem(keyOf(a))); return true; } catch { return false; }
+}
+export function removeSlot(n) {
+  try { localStorage.removeItem(keyOf(n)); if (n === 1) localStorage.removeItem('cth-save-v1'); } catch {}
+}
 
 // ───────── 匯出／匯入存檔（換手機用）─────────
 // 存檔碼 = 「CTH1-」+ 存檔內容（JSON）轉成 base64。整串複製到新手機貼上就能接著玩。
@@ -143,23 +184,25 @@ export function exportCode() {
   return CODE_HEAD + toB64(JSON.stringify(G));
 }
 
-/** 讀入存檔碼。成功回傳 true，碼不對回傳 false（原本的存檔不會被動到） */
-export function importCode(code) {
+/** 讀入存檔碼，存在第 n 格。成功回傳 true，碼不對回傳 false（原本的存檔不會被動到） */
+export function importCode(code, n = slot) {
   const raw = String(code ?? '').replace(/\s+/g, '');
   if (!raw.startsWith(CODE_HEAD)) return false;
   let d;
   try { d = migrate(JSON.parse(fromB64(raw.slice(CODE_HEAD.length)))); } catch { return false; }
   if (!d?.animal || !ANIMALS[d.animal.species]) return false;
   let old = null;
-  try { old = localStorage.getItem(KEY); localStorage.setItem(KEY, JSON.stringify(d)); } catch { return false; }
-  if (load()) return true;
-  try { if (old) localStorage.setItem(KEY, old); else localStorage.removeItem(KEY); } catch {}
+  try { old = localStorage.getItem(keyOf(n)); localStorage.setItem(keyOf(n), JSON.stringify(d)); } catch { return false; }
+  if (load(n)) return true;
+  try { if (old) localStorage.setItem(keyOf(n), old); else localStorage.removeItem(keyOf(n)); } catch {}
   return false;
 }
 
-export function load() {
-  const d = read();
+/** 讀第 n 格，之後就存在這一格 */
+export function load(n = slot) {
+  const d = read(n);
   if (!d?.animal || !ANIMALS[d.animal.species]) return false;
+  useSlot(n);
   Object.assign(G, {
     v: SAVE_VERSION,
     animal: d.animal,

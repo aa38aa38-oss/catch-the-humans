@@ -127,3 +127,23 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
   Object.assign(G, JSON.parse(keep));
   console.log(`任務引導測試通過（${QUESTS.length} 個任務）✔`);
 }
+
+// 存檔格：5 格各存各的；舊的進度就是第 1 格；新遊戲、匯入都不會動到別格
+{
+  const m = await import('./save.js');
+  store.clear();
+  newGame('PIG', 1); G.money = 111; m.save();
+  assert(store.has('cth-save') && m.slotInfo(1).money === 111 && m.lastSlot() === 1 && m.freeSlot() === 2, '第 1 格沿用以前的名字');
+  newGame('COW', m.freeSlot()); G.money = 222; m.save();
+  assert(m.currentSlot() === 2 && m.slotInfo(1).money === 111 && m.slotInfo(1).species === 'PIG', '開新遊戲不會動到第 1 格');
+  assert(m.saveCopy(5) && m.currentSlot() === 2 && m.slotInfo(5).money === 222, '另存一份，繼續玩原本那格');
+  assert(m.load(1) && G.money === 111 && G.animal.species === 'PIG' && m.currentSlot() === 1, '讀第 1 格');
+  G.money = 112; m.save();
+  assert(m.slotInfo(2).money === 222 && m.slotInfo(1).money === 112, '各存各的');
+  m.copySlot(1, 3); m.removeSlot(1);
+  assert(!m.slotInfo(1) && m.slotInfo(3).money === 112 && [2, 3, 5].includes(m.lastSlot()), '刪掉第 1 格之後，「繼續」改讀最近存過的那格');
+  const code = exportCode(); // 存檔碼不含存檔時間，匯到別格之後內容一樣
+  assert(importCode(code, 4) && m.currentSlot() === 4 && m.slotInfo(4).money === G.money, '匯入到指定的格子');
+  assert(!importCode('CTH1-abc', 5) && m.slotInfo(5).money === 222, '碼不對，那一格不變');
+  console.log('存檔格測試全部通過 ✔');
+}

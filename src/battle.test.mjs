@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expToNext, rollWild } from './battle.js';
 import { teamPower, wildRange, wildLevel, trainerPower, trainerLevels, AHEAD } from './levels.js';
-import { createCapture, press, update, quickChance, BEAT, HIT_AT } from './capture.js';
+import { createCapture, press, update, ring, quickChance, chaosOf, BEAT, HIT_AT } from './capture.js';
+import { starsOf } from './stars.js';
 import { describeMove, moveStats } from './move-text.js';
 import { habitatsOf, isLocal } from './data/areas.js';
 import { ANIMALS, HUMANS, MOVES, GRADES, AREAS, DATA_VERSION } from './data/index.js';
@@ -420,4 +421,29 @@ for (const [r, a] of table) assert.ok(Math.abs(quickChance({ hpRatio: r }) - a) 
 assert.equal(quickChance({ hpRatio: 1 }), 0, '快速收服：滿血抓不到');
 assert.equal(quickChance({ hpRatio: 0.1 }), 1, '快速收服：剩 10% 一定抓到');
 assert.ok(quickChance({ hpRatio: 0.3, ball: 0.7 }) > quickChance({ hpRatio: 0.3 }), '黏膠球比較好抓');
+// 星級：球的星星比人類少，節奏就會亂；比較難，但是看準圈圈還是抓得到
+assert.deepEqual([[1, 1], [2, 1], [1, 2], [1, 3], [1, 4], [3, 4]].map(([b, s]) => chaosOf(b, s)), [0, 0, 1, 2, 2, 1]);
+for (const id in HUMANS) assert.ok(starsOf(id) >= 1 && starsOf(id) <= 4, `${id} 沒有星級`);
+for (const it of Object.values(ITEMS)) if (it.kind === 'ball') assert.ok(it.star >= 1 && it.star <= 4, `${it.name} 沒有星級`);
+const chaosRate = (hpRatio, chaos) => {
+  let ok = 0;
+  for (let i = 0; i < 500; i++) {
+    const c = createCapture({ hpRatio, chaos }), miss = () => gauss() * (0.1 + chaos * 0.025); // 節奏越亂，按得越不準
+    let beat = -1, aim = 0;
+    while (!c.result) {
+      if (c.beat !== beat) { beat = c.beat; aim = c.now.start + c.now.hit + miss(); }
+      update(c, 1 / 60);
+      const { gap } = ring(c);
+      assert.ok(gap <= 1.0001 && Number.isFinite(gap), '圈圈的大小算錯了');
+      if (c.t >= aim) { press(c); aim = Infinity; }
+    }
+    if (c.result === 'caught') ok++;
+  }
+  return ok / 500;
+};
+for (const chaos of [1, 2]) {
+  const rates = [0.6, 0.4, 0.25, 0.1].map((r) => [chaosRate(r, chaos), quickChance({ hpRatio: r, chaos })]);
+  console.log(`節奏${chaos === 1 ? '有點亂' : '很亂'}（血量 60、40、25、10%）：${rates.map(([a, q]) => `${(a * 100).toFixed(0)}%（快速 ${(q * 100).toFixed(0)}%）`).join('、')}`);
+  assert.ok(rates[3][0] > 0.75, '節奏亂的時候，剩 10% 血也要抓得到');
+}
 console.log('戰鬥、連線與收服測試全部通過 ✔');

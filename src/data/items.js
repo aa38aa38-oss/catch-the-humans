@@ -1,12 +1,13 @@
 // 道具。商店賣的、背包裡裝的都在這裡。新增道具只要加一筆。
 // cat：商店分類。need：要有幾個徽章才買得到。
+// star：這顆球壓得住幾星的人類；人類的星星比較多，收服的節奏就會亂（見 src/capture.js）
 // kind：ball 收服用 / heal 回體力 / revive 救回倒下的 / pp 回招式次數 / cure 解除異常 / stage 戰鬥中提升能力 /
 //       level 直接升 1 級 / boost 強化 +1（101 層挑戰的獎品，非賣品）/ repel 驅人噴霧
 // use：'battle' 只能在戰鬥中用、'field' 只能在地圖上用、'both' 都可以
 export const ITEMS = {
-  BALL: { name: '寶貝球', price: 20, cat: '球', kind: 'ball', use: 'battle', struggle: 1, desc: '彈力橡皮球。丟出去會變大，把人類整個包起來。' },
-  GLUE_BALL: { name: '黏膠球', price: 60, cat: '球', kind: 'ball', use: 'battle', struggle: 0.7, desc: '表面黏黏的寶貝球。人類的掙扎力道打七折。' },
-  GOLD_BALL: { name: '黃金球', price: 300, cat: '球', need: 2, kind: 'ball', use: 'battle', struggle: 0.4, desc: '鍍金的高級球。人類看到金子就不太想掙扎，力道只剩四成。' },
+  BALL: { name: '寶貝球', price: 20, cat: '球', kind: 'ball', use: 'battle', struggle: 1, star: 1, desc: '彈力橡皮球。★ 的人類節奏很穩，星星越多越亂。' },
+  GLUE_BALL: { name: '黏膠球', price: 60, cat: '球', kind: 'ball', use: 'battle', struggle: 0.7, star: 2, desc: '黏黏的，掙扎力道打七折。★★ 以下節奏都很穩。' },
+  GOLD_BALL: { name: '黃金球', price: 300, cat: '球', need: 2, kind: 'ball', use: 'battle', struggle: 0.4, star: 3, desc: '鍍金的，掙扎力道剩四成。★★★ 以下節奏都很穩。' },
 
   ESSENCE: { name: '滴雞精', price: 40, cat: '回復', kind: 'heal', use: 'both', heal: 0.5, desc: '回復一隻隊員一半的體力。雞喝的時候請不要多想。' },
   ESSENCE_BIG: { name: '大滴雞精', price: 120, cat: '回復', need: 1, kind: 'heal', use: 'both', heal: 1, desc: '回復一隻隊員全部的體力。濃縮了很多不該問的東西。' },

@@ -87,6 +87,31 @@ export function drawZone(ctx, m, t, x, y, tx, ty, now) {
   fx(ctx, t, X, Y, now, noise(tx, ty));
 }
 
+/** 牲畜專用道：漆成綠色的一條路，靠外面的邊描白線。lane(x, y)：那一格是不是專用道 */
+export function drawLane(ctx, lane, x, y, tx, ty) {
+  const X = Math.round(x), Y = Math.round(y);
+  ctx.fillStyle = 'rgba(46,142,90,0.56)';
+  ctx.fillRect(X, Y, T, T);
+  ctx.fillStyle = 'rgba(246,250,240,0.8)';
+  if (!lane(tx - 1, ty)) ctx.fillRect(X + 1, Y, 2, T);
+  if (!lane(tx + 1, ty)) ctx.fillRect(X + T - 3, Y, 2, T);
+  if (!lane(tx, ty - 1)) ctx.fillRect(X, Y + 1, T, 2);
+  if (!lane(tx, ty + 1)) ctx.fillRect(X, Y + T - 3, T, 2);
+}
+/** 專用道地上漆的字，一格一個字；直的路段字拉長一點，跟真的路面標線一樣 */
+export function drawLaneMark(ctx, font, { flat }, x, y) {
+  ctx.save();
+  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(248,252,242,0.82)';
+  [...'牲畜專用'].forEach((ch, i) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.translate(Math.round(x + (flat ? i * T + T / 2 : T)), Math.round(y + (flat ? T : i * T + T / 2)));
+    ctx.scale(1.4, flat ? 1.8 : 1.6);
+    ctx.fillText(ch, 0, 0);
+  });
+  ctx.restore();
+}
+
 /** 跟著格子位置固定的亂數，小特效才不會每格都一樣、也不會亂跳 */
 const noise = (tx, ty) => (k) => { const v = Math.sin((tx + k) * 12.9898 + (ty - k) * 78.233) * 43758.5453; return v - Math.floor(v); };
 

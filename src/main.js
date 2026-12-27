@@ -4,7 +4,8 @@ import {
   createBattle, runTurn, replace, chooseAiAction, active, aliveSlots, gainExp, expReward, expToNext, calcStats, LEVEL_CAP,
   fill, pick, tag, rollWild, RADAR_LUCK, hasPp, STRUGGLE, makeFighter,
 } from './battle.js';
-import { createCapture, press, update, ring, quickChance, QUICK_AFTER } from './capture.js';
+import { createCapture, press, update, ring, quickChance, chaosOf, RHYTHM, QUICK_AFTER } from './capture.js';
+import { starsOf } from './stars.js';
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
@@ -23,7 +24,9 @@ import { myPresence, checkOpponent, setupBattle, encodeAct, mustChoose, stepActi
 import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
-import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS, ALWAYS_LAST } from './save.js';
+import { slotScreen, drawSlots } from './slots-screen.js';
+import { BADGES } from './data/badges.js';
+import { G, save, load, newGame, currentSlot, freeSlot, lastSlot, saveCopy, teamInds, findHuman, findInd, healAll, TEAM_HUMANS, ALWAYS_LAST } from './save.js';
 import { explore, drawWorld, drawProp, placeAt, appear, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
 import { teamPower, trainerPower, trainerLevels } from './levels.js';
@@ -52,7 +55,7 @@ import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, aDown, say, show, clearText, menu, box, text, chip, button, hot, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
-  panel, copyText, wrap, textWidth, chain, shadow, aura, arrow,
+  panel, copyText, wrap, textWidth, chain, shadow, aura, arrow, starTag,
 } from './ui.js';
 
 const pad3 = (n) => String(n).padStart(3, '0');
@@ -162,6 +165,7 @@ function drawInfo(s, now) {
     else if (f.kind === 'human') grade(76, 42, 161);
     statusChip(150, 42);
     hpBar(22, 66, 148, v.hp, f.stats.hp);
+    if (f.kind === 'human' && !f.awake) starTag(starsOf(f.species), 188, 32);
     if (f.element || f.awake) {
       // 弱點：掛在資訊框右邊
       const weak = f.awake ? ['家畜', C.hpG] : [ELEMENT_NAMES[fears(f.element)], ELEMENT_COL[fears(f.element)]];
@@ -291,7 +295,7 @@ function drawBattle(now) {
   if (B.news) drawNews(B.news);
   box(0, 192, W, 96);
   if (B.cap) {
-    text('圈圈縮到球上的時候，按一下 A！', TEXT_X, 206);
+    text(['圈圈縮到球上的時候，按一下 A！', '節奏有點亂，看準圈圈再按 A！', '節奏很亂，小心假動作！'][B.cap.chaos], TEXT_X, 206, B.cap.chaos ? C.struggle : C.ink);
     const bar = (label, y, v, col) => {
       text(label, TEXT_X, y);
       ctx.fillStyle = C.ink;
@@ -591,7 +595,7 @@ function drawWorldScene(now) {
 function render(now) {
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
-  const draw = { lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { slots: drawSlots, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
@@ -608,8 +612,8 @@ async function titleScreen() {
   await waitKey(['A']);
   sfx('blip');
   for (;;) {
-    const saved = hasSave();
-    const items = [...(saved ? ['繼續', '重新開始'] : ['新遊戲']), '匯入存檔', '配樂版本'];
+    const last = lastSlot();
+    const items = [...(last ? ['繼續', '選存檔', '重新開始'] : ['新遊戲']), '匯入存檔', '配樂版本'];
     const i = await menu(items, { x: 128, y: 128, w: 128, h: items.length * 26 + 20, rowH: 26 }, { cancel: false });
     if (items[i] === '配樂版本') {
       scene = 'jukebox';
@@ -617,17 +621,34 @@ async function titleScreen() {
       scene = 'title';
       continue;
     }
-    if (items[i] === '繼續' && load()) return world();
+    if (items[i] === '繼續' && load(last)) return world();
+    if (items[i] === '選存檔') {
+      const n = await pickSlot('load');
+      if (n && load(n)) return world();
+      continue;
+    }
     if (items[i] === '匯入存檔') {
       if (await importSave()) return world();
       continue;
     }
-    if (items[i] === '重新開始' && (await menu(['重新開始', '算了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 }, { cancel: false })) !== 0) continue;
-    return selectAnimal();
+    // 新遊戲放進空的存檔格，原本的進度都還在；全滿了才問要蓋掉哪一格
+    const n = freeSlot() || (await pickSlot('new'));
+    if (!n) continue;
+    if (last) await say(`新的遊戲會存在第 ${n} 格。`);
+    return selectAnimal(n);
   }
 }
 
-async function selectAnimal() {
+/** 選存檔格（畫面在 slots-screen.js），選完回到原本的畫面。沒選回傳 0 */
+async function pickSlot(mode) {
+  const back = scene;
+  scene = 'slots';
+  const n = await slotScreen(mode);
+  scene = back;
+  return n;
+}
+
+async function selectAnimal(slot) {
   scene = 'select';
   SEL = 0;
   for (;;) {
@@ -641,7 +662,7 @@ async function selectAnimal() {
     SEL = (SEL + (k === 'LEFT' || k === 'UP' ? -1 : 1) + ANIMAL_ORDER.length) % ANIMAL_ORDER.length;
     sfx('move');
   }
-  newGame(ANIMAL_ORDER[SEL]);
+  newGame(ANIMAL_ORDER[SEL], slot);
   QUEST = null;
   TOASTS.length = 0;
   await intro();
@@ -741,6 +762,10 @@ async function arrive() {
 /** 旁邊有景點可以逛：第一次來到這張主線地圖時提一次，不用按鍵。剛開始玩的時候先不要分心 */
 function tripTip() {
   const id = G.pos.map;
+  if (MAPS[id].encounters && !G.flags['TIP:LANE'] && Object.keys(G.best).length) {
+    G.flags['TIP:LANE'] = true;
+    toast('牲畜專用道', '人類很守法，不敢踏上綠色的路。離開那條路，走到哪都會遇到人類。', C.win, id);
+  }
   if (!NEARBY[id] || G.flags[`NEAR:${id}`] || Object.keys(G.best).length < 3) return;
   G.flags[`NEAR:${id}`] = true;
   toast('附近的景點', NEARBY[id], C.win, id);
@@ -1111,6 +1136,7 @@ function drawStats() {
   ctx.fillStyle = C.grass;
   ctx.beginPath(); ctx.roundRect(14, 14, 120, 120, 6); ctx.fill();
   sprite(ind.species, 18, 18, 4);
+  if (ind.kind === 'human') starTag(starsOf(ind.species), 18, 111);
   text(f.name, 14, 142);
   text(`Lv.${ind.level}`, 14, 166);
   if (f.element) {
@@ -1210,7 +1236,7 @@ const TOUR = [
   ['NIGHT_MARKET', 18, 1], ['HARBOR', 24, 2], ['GORGE', 30, 3], ['TOWER101', 35, 4],
   ...TRIP_IDS.map((id, i) => [id, [12, 18, 24, 30, 35][i >> 1], i >> 1]), // 景點大地圖，一關兩個
 ];
-const BADGES = ['列車徽章', '火焰徽章', '海潮徽章', '磐石徽章'];
+const TOUR_BADGES = BADGES.slice(0, 4).map((b) => b.name);
 
 /** 挑主角、等級、夥伴和地圖，直接走進去看。一樣不會存檔 */
 async function secretTour() {
@@ -1253,7 +1279,7 @@ async function secretTour() {
   const t = await menu(['全部讓路（自由逛）', '照常擋路（可以打打看）'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
   if (t < 0) return;
   G.flags = {};
-  BADGES.slice(0, t === 0 ? BADGES.length : badges).forEach((b) => (G.flags[`BADGE:${b}`] = true));
+  TOUR_BADGES.slice(0, t === 0 ? TOUR_BADGES.length : badges).forEach((b) => (G.flags[`BADGE:${b}`] = true));
   if (t === 0) for (const map of Object.values(MAPS)) for (const n of map.npcs ?? []) if (n.trainer) G.flags[n.trainer.id] = true;
   for (const k of [...Object.keys(SKILLS).map((s) => `SKILL:${s}`), ...Object.keys(MAPS).map((s) => `SEEN:${s}`)]) G.flags[k] = true; // 能力全會、哪裡都能飛
   G.animalSlot = ALWAYS_LAST;
@@ -1636,9 +1662,9 @@ async function worldMenu() {
     if (pickd === '連線對戰') await pvpLobby();
     if (pickd === '設定' && (await settings()) === 'imported') { placeAt(G.pos); return null; }
     if (pickd === '存檔') {
-      save();
-      scene = 'world';
-      await say('存檔完成。');
+      const n = await pickSlot('save');
+      if (n === currentSlot()) save();
+      if (n) await say(n === currentSlot() ? '存檔完成。' : saveCopy(n) ? `另外存了一份在第 ${n} 格。\n現在玩的還是第 ${currentSlot()} 格。` : '手機的空間不夠，沒有存成功。');
     }
     if (pickd === '回標題') {
       save();
@@ -2003,14 +2029,14 @@ async function chooseMember({ forced = false } = {}) {
 const bagList = (filter) => Object.entries(G.bag).filter(([id, n]) => n > 0 && ITEMS[id] && filter(ITEMS[id])).map(([id, n]) => ({ id, n }));
 
 /** 從背包選一個道具，回傳道具 id 或 null */
-async function chooseItem(prompt, filter) {
+async function chooseItem(prompt, filter, note = () => '') {
   const list = bagList(filter);
   if (!list.length) {
     await say('背包裡沒有可以用的道具。');
     return null;
   }
   show(prompt);
-  const i = await menu(list.map((x) => `${ITEMS[x.id].name}　×${x.n}`), LIST_BOX);
+  const i = await menu(list.map((x) => `${ITEMS[x.id].name}　×${x.n}${note(ITEMS[x.id])}`), LIST_BOX);
   return i < 0 ? null : list[i].id;
 }
 
@@ -2095,7 +2121,8 @@ async function fieldBag(at = 'world') {
  */
 async function battleBag(canCatch, why = '不能收服別人養的人類！') {
   for (;;) {
-    const id = await chooseItem('要用什麼？', (it) => it.use !== 'field');
+    const foe = canCatch && active(B.st, 1).species; // 選球的時候，旁邊寫這顆球的節奏會不會亂
+    const id = await chooseItem('要用什麼？', (it) => it.use !== 'field', (it) => (foe && it.kind === 'ball' ? `　${RHYTHM[chaosOf(it.star, starsOf(foe))]}` : ''));
     if (!id) return null;
     const it = ITEMS[id];
     if (it.kind === 'ball') {
@@ -2176,6 +2203,7 @@ function drawDexSide(id) {
   ctx.fillStyle = seen ? C.grass : C.line;
   ctx.beginPath(); ctx.roundRect(X, 14, 170, 122, 6); ctx.fill();
   if (seen) sprite(id, X + 29, 19, 4); else shadow(id, X + 29, 19, 112);
+  starTag(starsOf(id), X + 6, 112);
   const w = chip(ELEMENT_NAMES[h.element], X, 142, ELEMENT_COL[h.element]) + 6;
   if (G.best[id]) {
     text(gradeOf(G.best[id]).name, X + w, 143, GRADE_COL[G.best[id]]);
@@ -2250,17 +2278,15 @@ async function exportSave() {
 /** 成功匯入回傳 true（G 已經換成匯入的進度） */
 async function importSave() {
   clearText();
-  if (hasSave()) {
-    await say('注意：匯入後，這支手機上原本的進度會被蓋掉。');
-    if ((await menu(['繼續匯入', '算了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return false;
-  }
+  const slot = freeSlot() || (await pickSlot('import')); // 放進空的格子；全滿才問要蓋掉哪一格
+  if (!slot) return false;
   const r = await panel({
     title: '匯入存檔',
     note: '長按下面的白色框框，選「貼上」，把舊手機匯出的整串文字貼進來。',
     noKeyboard: true,
     buttons: [
       { label: '匯入', onClick: async (ta, say) => {
-        if (importCode(ta.value)) return false;
+        if (importCode(ta.value, slot)) return false;
         say('這串文字讀不出來。請確認有整串複製（開頭是 CTH1-），沒有少字。');
         return true;
       } },
@@ -2268,7 +2294,7 @@ async function importSave() {
     ],
   });
   if (r.i < 0) return false;
-  await say(`匯入成功！歡迎回來，${nameOf(G.animal)}。`);
+  await say(`匯入成功！存在第 ${slot} 格。\n歡迎回來，${nameOf(G.animal)}。`);
   return true;
 }
 
@@ -2321,6 +2347,10 @@ async function wildBattle(areaId, force = null) {
   if (isLocal(e.species) && !G.best[e.species]) {
     sfx('ping');
     await say(`★ 地區限定！\n${e.name}只有「${habitatsOf(e.species)[0].spot}」才抓得到。`);
+  }
+  if (starsOf(e.species) > 1 && !G.flags['TIP:STAR']) {
+    G.flags['TIP:STAR'] = true;
+    await say('星星越多的人類，在球裡越會亂動。\n背包裡每一顆球旁邊，會寫節奏亂不亂。');
   }
   await summon(0, `就決定是你了，${active(st, 0).name}！`);
   B.view[0].info = true;
@@ -2590,6 +2620,7 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
     strength: HUMANS[e.species].strength,
     gradeStruggle: gradeOf(e.gradeId).struggle,
     ball: ballItem.struggle * (saved('GOAT') ? CALM : 1),
+    chaos: chaosOf(ballItem.star, starsOf(e.species)),
   };
   const cap = createCapture(capOpts);
   let result;
@@ -2837,5 +2868,8 @@ if (location.hash === '#debug') {
     get menu() { return UI.menu?.items; },
     get text() { return UI.text?.lines.join(''); },
     get battle() { return B; },
+    // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
+    fn: { wildBattle, speciesDex },
+    go: async (f) => { await f(); scene = 'world'; },
   };
 }

@@ -541,6 +541,20 @@ export function chip(label, x, y, col) {
   return w;
 }
 /** 畫面上的按鈕：手指點，或按 key 那個鍵都可以。right：右邊對齊哪裡；點得到的範圍比看起來大一圈 */
+/** 星級：深色底的一排黃星星。回傳寬度 */
+export function starTag(n, x, y) {
+  const w = n * 13 + 9;
+  ctx.fillStyle = 'rgba(32,32,40,0.85)';
+  ctx.beginPath(); ctx.roundRect(x, y, w, 19, 5); ctx.fill();
+  ctx.fillStyle = n >= 4 ? '#ff9a5c' : '#ffd84c';
+  for (let i = 0; i < n; i++) {
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const a = (k * Math.PI) / 5 - Math.PI / 2, r = k % 2 ? 2.7 : 6; ctx.lineTo(x + 11 + i * 13 + Math.cos(a) * r, y + 10 + Math.sin(a) * r); }
+    ctx.fill();
+  }
+  return w;
+}
+
 export function button(label, right, y, key) {
   const w = textWidth(label) + 14, x = right - w;
   ctx.fillStyle = C.ink;

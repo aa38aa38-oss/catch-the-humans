@@ -7,6 +7,7 @@ import { NODES, nodeOf } from './data/stages.js';
 
 import { G, SAVE_LOCK } from './save.js';
 import { ground, objects, npcPos, npcsOf, isSeen, hasSkill } from './field.js';
+import { zoneArea, inZone } from './wild.js';
 
 /** 在牠的地盤，每走一步遇到人類的機率（平常是 8%）。遇到時有一半的機會就是牠：battle.js 的 rollWild */
 export const RADAR_RATE = 0.15;
@@ -15,8 +16,8 @@ const WAYS = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 const at = (x, y) => y * 100 + x;
 
 
-/** 路上的麻煩要花多少力氣（走一步是 1）。有別的路就會繞開，沒有才砍樹、推石頭、打訓練家；遇敵區也盡量繞開，路上才不會一直被打斷 */
-const EFFORT = { tree: 6, rock: 12, trainer: 40, zone: 3 };
+/** 路上的麻煩要花多少力氣（走一步是 1）。有別的路就會繞開，沒有才砍樹、推石頭、打訓練家；會遇敵的地方也盡量繞開，先走牲畜專用道，路上才不會一直被打斷 */
+const EFFORT = { tree: 6, rock: 12, trainer: 40, zone: 4, wild: 2 };
 
 /**
  * 從 (x, y) 往外走，回傳走得到的格子 [{ x, y, d 多費力, from 從哪一格來 }]，由輕鬆到費力。
@@ -41,7 +42,7 @@ function walk(id, x, y, { fight = true, strict = false } = {}) {
       const nx = s.x + dx, ny = s.y + dy, thing = s.push === w ? 'rock' : things.get(at(nx, ny));
       if (thing === 'wall' || !ground(m, nx, ny)) return;
       if (thing === 'rock' && strict && !free(nx + dx, ny + dy)) return;
-      const cost = d + (EFFORT[thing] ?? (m.encounters?.[m.rows[ny][nx]] ? EFFORT.zone : 1));
+      const cost = d + (EFFORT[thing] ?? (inZone(m, nx, ny) ? EFFORT.zone : zoneArea(m, nx, ny) ? EFFORT.wild : 1));
       (todo[cost] ??= []).push({ x: nx, y: ny, d: cost, from: s, push: thing === 'rock' && strict ? w : -1 });
     });
   }

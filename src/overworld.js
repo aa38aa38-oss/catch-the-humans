@@ -4,7 +4,8 @@ import { MAPS } from './data/maps/index.js';
 
 import { AREAS } from './data/areas.js';
 import { ELEMENT_NAMES, fears } from './elements.js';
-import { isHabitat, drawHabitat, drawZone, drawFeet, drawAir } from './habitat.js';
+import { isHabitat, drawHabitat, drawZone, drawLane, drawLaneMark, drawFeet, drawAir } from './habitat.js';
+import { zoneArea, inZone, onLane, laneMarks, RATE } from './wild.js';
 import { drawAtlasTile, drawRegionTile, drawObject, roomArt, needRoom } from './scenes.js';
 import { G, save } from './save.js';
 import { radarNow, nearby, RADAR_RATE } from './radar.js';
@@ -16,8 +17,6 @@ import { hasArt, SIZE } from './sprites.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
 const STEP_MS = 170;
-export const ENCOUNTER_RATE = 0.08; // 在遇敵區每走一步遇到人類的機率
-const SPECIAL_RATE = 0.12; // 特殊地點比較小，機率高一點
 const DIR = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] };
 
 /**
@@ -28,7 +27,7 @@ export const OW = { px: 0, py: 0, walking: false, banner: null, title: null, fad
 
 export const currentMap = () => MAPS[G.pos.map];
 const tileAt = (m, x, y) => m.rows[y]?.[x] ?? '#';
-export const zoneArea = (m, x, y) => m.encounters?.[tileAt(m, x, y)] ?? null;
+export { zoneArea };
 
 /** 鏡頭左上角在地圖上的位置：主角固定在畫面中間；整張圖的房間不會拍到圖外面 */
 export function camera() {
@@ -284,6 +283,11 @@ export function drawWorld(now) {
     const inside = (v, n) => (m.edge ? Math.max(0, Math.min(n - 1, v)) : v); // 戶外的地圖：外面照最邊邊那一格繼續鋪
     for (let ty = y0; ty <= y0 + 10; ty++)
       for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) drawCell(ctx, m, inside(tx, m.rows[0].length), inside(ty, m.rows.length), tx * TILE - camX, ty * TILE - camY, now);
+  }
+  if (m.encounters) {
+    const lane = (x, y) => onLane(m, x, y);
+    for (let ty = y0; ty <= y0 + 10; ty++) for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) if (lane(tx, ty)) drawLane(ctx, lane, tx * TILE - camX, ty * TILE - camY, tx, ty);
+    for (const p of laneMarks(m)) drawLaneMark(ctx, FONT, p, p.x * TILE - camX, p.y * TILE - camY);
   }
   drawFixtures(ctx, m, camX, camY, now);
   for (const [name, fx, fy] of m.floats ?? []) drawObject(ctx, name, fx * TILE - camX + 16, fy * TILE - camY + 31 + Math.sin(now / 700 + fy) * 3); // 飄在旁邊的東西
@@ -657,7 +661,7 @@ export async function explore() {
         await sleep(90);
         continue;
       }
-      const wasZone = zoneArea(m, G.pos.x, G.pos.y), wasWet = tileAt(m, G.pos.x, G.pos.y) === '~', wet = tileAt(m, nx, ny) === '~';
+      const wasZone = inZone(m, G.pos.x, G.pos.y) ? zoneArea(m, G.pos.x, G.pos.y) : null, wasWet = tileAt(m, G.pos.x, G.pos.y) === '~', wet = tileAt(m, nx, ny) === '~';
       if (wet && !wasWet) { sfx('bubble'); speak(cry('SWIM'), 1500); }
       const sx = OW.px, sy = OW.py;
       OW.walking = true;
@@ -680,9 +684,10 @@ export async function explore() {
         G.repel--;
         if (G.repel === 0) return { type: 'notice', text: '驅人噴霧的效果消失了。人類的味道又回來了。' };
       }
-      const area = zoneArea(m, nx, ny);
-      if (area && area !== wasZone) showZoneBanner(area);
-      if (area && G.repel === 0 && !globalThis.__cthNoEncounter && Math.random() < (nearby(area) ? RADAR_RATE : AREAS[area].special ? SPECIAL_RATE : ENCOUNTER_RATE)) { // __cthNoEncounter：自動測試用
+      const area = zoneArea(m, nx, ny), marked = inZone(m, nx, ny);
+      if (area && marked && area !== wasZone) showZoneBanner(area);
+      const rate = !area ? 0 : !marked ? RATE.floor : nearby(area) ? RADAR_RATE : AREAS[area].special ? RATE.special : RATE.zone;
+      if (rate && G.repel === 0 && !globalThis.__cthNoEncounter && Math.random() < rate) { // __cthNoEncounter：自動測試用
         OW.banner = null;
         return { type: 'encounter', area };
       }
