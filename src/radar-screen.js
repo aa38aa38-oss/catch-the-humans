@@ -10,6 +10,7 @@ import { ELEMENT_NAMES } from './elements.js';
 import { HUMANS, gradeOf } from './data/index.js';
 import { RECIPES, recipeTo } from './data/recipes.js';
 import { G, save } from './save.js';
+import { nameOf } from './individual.js';
 import { hasSkill, isSeen } from './field.js';
 import { locate } from './radar.js';
 import { owned, recipeState, recipesOf, completedBy } from './ranch.js';
@@ -207,10 +208,12 @@ let evolve = null; // 地點只查一次：{ ind, list }
 export function drawEvolve(ind) {
   if (evolve?.ind !== ind) evolve = { ind, list: recipesOf(ind.species).map((x) => ({ ...x, spot: locate(x.partner) })) };
   const { list } = evolve;
-  text(list.length > 1 ? '合成時餵牠其中一隻，就會進化：' : list.length ? '合成時餵牠這一隻，就會進化：' : '牠已經進化到最後了。', 18, 13);
-  if (!list.length) text('再餵同一種或同屬性的人類，還能強化。', 18, 38, C.soft);
+  text(nameOf(ind), 18, 13);
+  text(`Lv.${ind.level}`, W - 18, 13, C.ink, FONT, 'right');
+  text(list.length > 1 ? '合成時餵牠其中一隻，就會進化：' : list.length ? '合成時餵牠這一隻，就會進化：' : '牠已經進化到最後了。', 18, 34, C.soft);
+  if (!list.length) text('再餵同一種或同屬性的人類，還能強化。', 18, 56, C.soft);
   list.forEach(({ recipe, partner, spot }, k) => {
-    const y = 44 + k * 108, X = 250, n = owned(partner), found = G.recipes.includes(recipe.id), make = recipeTo(partner);
+    const y = 62 + k * 100, X = 250, n = owned(partner), found = G.recipes.includes(recipe.id), make = recipeTo(partner);
     text('＋', 26, y + 34, C.ink, FONT, 'center');
     portrait(partner, 42, y, 3, { lit: n > 0 });
     text('＝', 142, y + 34, C.ink, FONT, 'center');

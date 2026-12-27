@@ -60,6 +60,7 @@ for (const [id, m] of Object.entries(MAPS)) {
 for (const id of Object.keys(MOVES)) {
   const d = describeMove(id);
   assert.ok(d.length > 3 && d.length <= 24 && !/undefined|NaN/.test(d + moveStats(id)), `招式 ${id} 的說明有問題：${d}`);
+  assert.ok([...d].reduce((n, c) => n + (c.charCodeAt(0) < 256 ? 8 : 16), 0) <= 348, `招式 ${id} 的說明在「招式說明」頁一行放不下：${d}`);
 }
 // ── 地圖完整性 ──
 // 訓練家打贏就會讓開，所以不算擋路；一般 NPC 會擋路

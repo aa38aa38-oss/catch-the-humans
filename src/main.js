@@ -49,7 +49,7 @@ import { playSynth, drawSynth } from './synth-scene.js';
 import { habitatsOf, isLocal } from './data/areas.js';
 import {
   W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
-  waitUntil, aDown, say, show, clearText, menu, box, text, chip, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
+  waitUntil, aDown, say, show, clearText, menu, box, text, chip, button, hot, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
   panel, copyText, wrap, textWidth, chain, shadow, aura, arrow,
 } from './ui.js';
 
@@ -130,10 +130,21 @@ function drawThrower(s) {
   ctx.restore();
 }
 
+/** 我方資訊框的字從哪裡開始：名字太長（強化過的）就往左加寬，等級才排得進第一行，血條下面才有空位寫肉質 */
+const myLeft = (f) => Math.min(224, 356 - textWidth(`${f.name}Lv.${f.level}`) - (f.element ? 26 : 0));
+
 function drawInfo(s, now) {
   const f = shown(s);
   const v = B.view[s];
   if (!v.info) return;
+  const grade = (x, y, starX) => { // 肉質；A5 旁邊有一顆星星在閃
+    const g = gradeOf(f.gradeId);
+    text(g.name, x, y, GRADE_COL[g.id]);
+    if (g.id === 'A5' && Math.floor(now / 300) % 2) {
+      ctx.fillStyle = '#f8d040';
+      ctx.fillRect(starX + 3, y - 2, 3, 9); ctx.fillRect(starX, y + 1, 9, 3);
+    }
+  };
   const statusChip = (x, y) => f.status && chip(f.status === 'sleep' ? '睡' : '燒', x, y, f.status === 'sleep' ? '#7a70b0' : '#d05030');
   if (posOf(s) === 'top') {
     box(6, 8, 178, 76);
@@ -143,14 +154,7 @@ function drawInfo(s, now) {
     else if (f.element) chip(ELEMENT_NAMES[f.element], 22 + ctx.measureText(f.name).width, 19, ELEMENT_COL[f.element]);
     text(`Lv.${f.level}`, 20, 42);
     if (f.awake) text('不怕屬性', 76, 42, AWAKE_COL);
-    else if (f.kind === 'human') {
-      const g = gradeOf(f.gradeId);
-      text(g.name, 76, 42, GRADE_COL[g.id]);
-      if (g.id === 'A5' && Math.floor(now / 300) % 2) {
-        ctx.fillStyle = '#f8d040';
-        ctx.fillRect(164, 40, 3, 9); ctx.fillRect(161, 43, 9, 3);
-      }
-    }
+    else if (f.kind === 'human') grade(76, 42, 161);
     statusChip(150, 42);
     hpBar(22, 66, 148, v.hp, f.stats.hp);
     if (f.element || f.awake) {
@@ -162,21 +166,21 @@ function drawInfo(s, now) {
       chip(weak[0], 230, 60, weak[1]);
     }
   } else {
-    box(210, 108, 168, 82);
-    text(f.name, 224, 120);
-    if (textWidth(f.name) + (f.element ? 26 : 0) > 91) text(`Lv.${f.level}`, 224, 152); // 名字太長：等級改寫在下一行，才不會疊在一起
-    else text(`Lv.${f.level}`, 362, 120, C.ink, FONT, 'right');
-    ctx.font = FONT;
-    if (f.element) chip(ELEMENT_NAMES[f.element], 226 + ctx.measureText(f.name).width, 119, ELEMENT_COL[f.element]);
-    else statusChip(250, 120);
-    hpBar(224, 144, 138, v.hp, f.stats.hp);
-    text(`${Math.ceil(v.hp)}/${f.stats.hp}`, 362, 152, C.ink, FONT, 'right');
+    const L = myLeft(f), w = 362 - L;
+    box(L - 14, 108, w + 30, 82);
+    text(f.name, L, 120);
+    text(`Lv.${f.level}`, 362, 120, C.ink, FONT, 'right');
+    if (f.element) chip(ELEMENT_NAMES[f.element], L + 2 + textWidth(f.name), 119, ELEMENT_COL[f.element]);
+    else statusChip(L + 26, 120);
+    hpBar(L, 144, w, v.hp, f.stats.hp);
+    if (f.kind === 'human') grade(L, 155, L + 67);
+    text(`${Math.ceil(v.hp)}/${f.stats.hp}`, 362, 155, C.ink, FONT, 'right');
     const ind = B.st.mode === 'wild' && (f.uid === G.animal.uid ? G.animal : findHuman(f.uid));
     if (ind) {
       ctx.fillStyle = C.line;
-      ctx.fillRect(224, 174, 138, 3);
+      ctx.fillRect(L, 174, w, 3);
       ctx.fillStyle = C.exp;
-      ctx.fillRect(224, 174, Math.round((138 * ind.exp) / expToNext(ind.level)), 3);
+      ctx.fillRect(L, 174, Math.round((w * ind.exp) / expToNext(ind.level)), 3);
     }
   }
 }
@@ -268,10 +272,10 @@ function drawBattle(now) {
   // 隊伍剩幾隻（小圓點）
   for (const s of [0, 1]) {
     const team = B.st.sides[s].team;
-    const top = posOf(s) === 'top';
+    const top = posOf(s) === 'top', left = top ? 20 : myLeft(shown(s));
     team.forEach((f, i) => {
       ctx.fillStyle = f.hp > 0 ? C.ball : C.line;
-      const x = top ? 20 + i * 12 : 224 + i * 12;
+      const x = left + i * 12;
       const y = top ? 88 : 98;
       if (B.view[s].info) ctx.fillRect(x, y, 8, 8);
     });
@@ -579,6 +583,7 @@ function drawWorldScene(now) {
 
 function render(now) {
   ctx.imageSmoothingEnabled = false;
+  UI.hot.length = 0;
   const draw = { lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   if (fx.flash > 0) {
@@ -991,42 +996,79 @@ async function pickNumber(label, len) {
 }
 
 // ───────── 能力畫面：身體素質、經驗值、招式 ─────────
-let STATS = null;
+let STATS = null; // { ind, page, next, many, main }
 
-/** A 換頁：能力 → 招式說明 → 進化（家畜沒有這一頁），B 返回 */
-async function statsScreen(ind) {
-  const pages = ind.kind === 'human' ? 3 : 2;
-  STATS = { ind, page: 0, next: '招式說明' };
+/** 有哪幾頁：能力 → 招式說明 → 另外存著的招（4 招一頁）→ 進化（家畜沒有這一頁） */
+function statsPages(ind) {
+  const stock = ind.stock ?? [], more = [];
+  for (let i = 0; i < stock.length; i += 4) more.push({ kind: 'stock', label: `另外存的 ${stock.length} 招`, moves: stock.slice(i, i + 4) });
+  return [{ kind: 'stats', label: '看能力' }, { kind: 'moves', label: '招式說明', moves: ind.moves }, ...more, ...(ind.kind === 'human' ? [{ kind: 'evolve', label: '能不能進化' }] : [])];
+}
+
+/**
+ * A 換頁，B 返回；回傳最後看的是 list 的第幾隻。
+ * list：從清單打開的，▲▼ 直接看上一隻、下一隻；main：正在選要餵什麼給牠，牠還不會的招標成綠色（可以傳承）
+ */
+async function statsScreen(ind, { start = 'stats', list = [ind], main } = {}) {
+  let at = list.indexOf(ind), pages = statsPages(ind), page = pages.findIndex((p) => p.kind === start);
+  const many = list.length > 1;
   scene = 'stats';
   clearText();
   resetEvolve();
-  while ((await waitKey(['A', 'B'])) === 'A') {
-    const page = (STATS.page + 1) % pages;
-    STATS = { ind, page, next: ['招式說明', '能不能進化', '看能力'][page + 1 < pages ? page : 2] };
-    sfx('blip');
+  for (;;) {
+    STATS = { ind: list[at], page: pages[page], next: pages[(page + 1) % pages.length].label, many, main };
+    const k = await waitKey(many ? ['A', 'B', 'UP', 'DOWN'] : ['A', 'B']);
+    if (k === 'B') break;
+    sfx(k === 'A' ? 'blip' : 'move');
+    if (k === 'A') { page = (page + 1) % pages.length; continue; }
+    const { kind } = pages[page];
+    at = (at + (k === 'UP' ? list.length - 1 : 1)) % list.length;
+    pages = statsPages(list[at]);
+    page = pages.findIndex((p) => p.kind === kind); // 換人時停在同一頁
+    if (page < 0) page = 1;
   }
   STATS = null;
+  return at;
+}
+
+/** 招式說明：上面寫是誰的招，下面一招兩行（名稱、屬性、威力、命中、PP，再一行白話） */
+function drawMovePage(ind, f, { kind, moves }, main) {
+  ctx.fillStyle = C.grass;
+  ctx.beginPath(); ctx.roundRect(14, 12, 60, 60, 6); ctx.fill();
+  sprite(ind.species, 16, 14, 2);
+  text(f.name, 84, 14);
+  text(`Lv.${ind.level}`, W - 18, 14, C.ink, FONT, 'right');
+  if (f.element) {
+    chip(ELEMENT_NAMES[f.element], 88 + textWidth(f.name), 13, ELEMENT_COL[f.element]);
+    const g = gradeOf(ind.gradeId);
+    text(g.name, 84, 34, GRADE_COL[g.id]);
+    text(matchup(f.element), 160, 34, C.soft);
+  }
+  const known = main && knownMoves(main), fresh = (m) => main && !known.includes(m);
+  const [line, col] = !main ? [kind === 'stock' ? '另外存著的招式' : '帶上場的招式', C.soft]
+    : moves.some(fresh) ? ['綠色的招，可以傳 1 招給主體', C.good] : ['這些招，主體都會了', C.soft];
+  text(line, 84, 54, col);
+  moves.forEach((m, i) => {
+    const y = 80 + i * 46;
+    ctx.fillStyle = C.line; ctx.fillRect(14, y - 4, W - 28, 1);
+    text(MOVES[m].name, 18, y + 1, fresh(m) ? C.good : C.ink);
+    drawMoveInfo(m, 136, y, W - 154, { pp: kind === 'moves' ? f.pp[i] : undefined, left: 18 });
+  });
 }
 
 function drawStats() {
-  const { ind, page, next } = STATS, moves = page === 1;
+  const { ind, page, next, many, main } = STATS;
   const f = makeFighter(ind, 0, 0);
   const [hp, max] = hpOf(ind);
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
   box(0, 0, W, H);
-  text(`A ${next}　B 返回`, W - 18, 262, C.soft, FONT, 'right');
-  if (page === 2) return drawEvolve(ind);
-  if (moves && ind.stock?.length) text(`另外存了 ${ind.stock.length} 招`, 18, 262, C.soft);
-  if (moves) {
-    f.moves.forEach((m, i) => {
-      const y = 13 + i * 62;
-      text(MOVES[m].name, 18, y + 1);
-      drawMoveInfo(m, 136, y, W - 154, { pp: f.pp[i] });
-      if (i) { ctx.fillStyle = C.line; ctx.fillRect(18, y - 3, W - 36, 1); }
-    });
-    return;
-  }
+  text(`${many ? '▲▼ 換人　' : ''}A ${next}　B 返回`, W - 18, 262, C.soft, FONT, 'right');
+  const w = textWidth(`A ${next}`);
+  hot(W - 74, 250, 74, 38, 'B'); // 下面這行字也可以直接點
+  hot(W - 82 - w, 250, w + 8, 38, 'A');
+  if (page.kind === 'evolve') return drawEvolve(ind);
+  if (page.moves) return drawMovePage(ind, f, page, main);
   ctx.fillStyle = C.grass;
   ctx.beginPath(); ctx.roundRect(14, 14, 120, 120, 6); ctx.fill();
   sprite(ind.species, 18, 18, 4);
@@ -1308,15 +1350,23 @@ const elementOf = (h) => HUMANS[h.species].element;
 
 /**
  * 從養殖場的人類裡選一隻；沒有符合的就回傳 null。
- * 每一列右邊標屬性，下面的文字框說明游標指到的那隻：屬性、剋誰、怕誰。
+ * 每一列右邊標屬性，下面的文字框說明游標指到的那隻：屬性、剋誰、怕誰。按 ▶（或點右下角的按鈕）看牠的招式。
  * main：正在合成的主體，右邊會標出牠的屬性；note(h)：再多一行說明 [文字, 顏色]
  */
 async function pickHuman(prompt, list, { label = shortLabel, main, note } = {}) {
   if (!list.length) return null;
   show(prompt);
   const i = await menu(list.map(label), {
-    ...LIST_BOX,
+    ...LIST_BOX, rowH: 30, // 排密一點，下面才放得下按鈕
+    side: async (M) => {
+      const back = scene, said = UI.text;
+      M.index = await statsScreen(list[M.index], { start: 'moves', list, main });
+      M.top = Math.max(M.index - M.rows + 1, Math.min(M.top, M.index));
+      scene = back;
+      UI.text = said;
+    },
     extra: (idx) => {
+      button('▶ 看招式', 356, 160, 'RIGHT');
       const { top, rows, rowH } = UI.menu, el = elementOf(list[idx]), y = 233;
       list.slice(top, top + rows).forEach((h, k) => chip(ELEMENT_NAMES[elementOf(h)], 332, 14 + k * rowH, ELEMENT_COL[elementOf(h)]));
       let x = TEXT_X + chip(`${ELEMENT_NAMES[el]}屬性`, TEXT_X, y, ELEMENT_COL[el]) + 10;

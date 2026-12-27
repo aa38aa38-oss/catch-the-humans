@@ -10,11 +10,12 @@ import { G } from './save.js';
  * 一招的說明（三～四行，不含外框）：屬性、威力、命中、PP，下面是白話說明。
  * pp：目前剩幾次（不給就顯示上限）；foe：對方的屬性，給了就多一行「打這個對手有沒有效」；note：[文字, 顏色]，直接指定那一行寫什麼。
  */
-export function drawMoveInfo(id, x, y, w, { pp, foe, note } = {}) {
+export function drawMoveInfo(id, x, y, w, { pp, foe, note, left } = {}) {
   const m = MOVES[id];
   const sx = m.element ? x + chip(ELEMENT_NAMES[m.element], x, y, ELEMENT_COL[m.element]) + 6 : x;
   text(moveStats(id), sx, y + 1);
   text(pp === undefined ? `PP${m.pp}` : `${pp}/${m.pp}`, x + w, y + 1, pp === 0 ? C.hpR : C.soft, FONT, 'right');
+  if (left !== undefined) return text(describeMove(id), left, y + 22); // 說明從最左邊寫起，一行放得下 21 個字（battle.test.mjs 會檢查）
   wrap(describeMove(id), w).slice(0, 2).forEach((l, i) => text(l, x, y + 24 + i * 19));
   if (note) text(note[0], x, y + 64, note[1]);
   if (note || foe === undefined) return;

@@ -291,7 +291,14 @@ export async function copyText(ta) {
 }
 
 // ───────── 文字框 ─────────
-export const UI = { text: null, menu: null };
+export const UI = { text: null, menu: null, hot: [] };
+// 畫面上可以用手指直接點的地方：點下去等於按那個鍵。每一格重畫時重新登記，沒畫出來的就點不到
+export const hot = (x, y, w, h, key) => UI.hot.push({ x, y, w, h, key });
+cv.addEventListener('pointerdown', (e) => {
+  const x = (e.offsetX * W) / cv.clientWidth, y = (e.offsetY * H) / cv.clientHeight;
+  const b = UI.hot.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  if (b) { e.preventDefault(); emit(b.key); }
+});
 export const TEXT_X = 18, TEXT_W = W - 36;
 
 export function wrap(text, maxW) {
@@ -371,7 +378,8 @@ export function show(text, width = TEXT_W) {
 export const clearText = () => (UI.text = null);
 
 /**
- * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?}；{hidden: true} 只管按鍵，清單由場景自己畫
+ * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?, side?}；{hidden: true} 只管按鍵，清單由場景自己畫
+ * side(M)：單排清單按 ▶ 打開的頁（例如看招式）。先收起清單，看完放回來；要換游標位置就改 M.index、M.top
  * 回傳選到的索引；按 B 取消回傳 -1。guard：打開後先不理按鍵幾毫秒（前一個畫面還在連按 A 時才不會誤選）
  */
 export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
@@ -407,6 +415,11 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
         waiters.delete(f);
         UI.menu = null;
         res(-1);
+      } else if (k === 'RIGHT' && M.side) {
+        waiters.delete(f);
+        UI.menu = null;
+        sfx('blip');
+        M.side(M).then(() => { UI.menu = M; waiters.add(f); });
       }
     };
     waiters.add(f);
@@ -526,6 +539,14 @@ export function chip(label, x, y, col) {
   ctx.fill();
   text(label, x + 4, y + 1, '#ffffff');
   return w;
+}
+/** 畫面上的按鈕：手指點，或按 key 那個鍵都可以。right：右邊對齊哪裡；點得到的範圍比看起來大一圈 */
+export function button(label, right, y, key) {
+  const w = textWidth(label) + 14, x = right - w;
+  ctx.fillStyle = C.ink;
+  ctx.beginPath(); ctx.roundRect(x, y, w, 22, 5); ctx.fill();
+  text(label, x + 7, y + 3, '#ffffff');
+  hot(x - 12, y - 8, w + 24, 38, key);
 }
 export function textWidth(s) {
   ctx.font = FONT;
