@@ -11,8 +11,10 @@ import { SKILLS } from './data/skills.js';
 import { G, newGame, load } from './save.js';
 import { createIndividual } from './individual.js';
 import { objects, objectAt, passable, ground, pushRock, resetRocks, npcAt, learnSkills, markVisited, worker, removeObject, hasSkill, isSeen } from './field.js';
-import { STORY_ART, BATTLE_BG } from './scenes.js';
-import { currentQuest } from './quests.js';
+import { STORY_ART, BATTLE_BG, BIG_ROOMS } from './scenes.js';
+import { TRIP_IDS, stampCount } from './trip.js';
+import { ALBUM, ALBUM_FULL, NEARBY } from './data/maps/trips.js';
+import { currentQuest, claimQuest, QUESTS } from './quests.js';
 
 const assert = (c, m) => { if (!c) { console.error('✘ ' + m); process.exit(1); } };
 const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -101,6 +103,54 @@ for (const id of REGIONS) {
   const dry = walk(id, door);
   assert(![...dry.cells].some((c) => { const [x, y] = c.split(','); return m.rows[y][x] === '~'; }), `${id}：不會游泳卻走進水裡`);
 }
+// ───── 景點大地圖：什麼能力都沒有、誰都沒打贏，就逛得到重點；有能力之後，每一格、每個寶箱都拿得到 ─────
+let steps = 0;
+for (const id of TRIP_IDS) {
+  const m = MAPS[id], s = m.trip.stamp, door = LANDING[id].slice(0, 2), size = [m.rows[0].length, m.rows.length];
+  assert(BIG_ROOMS.includes(id) && size.join('x') === (id === 'JIUFEN' ? '30x40' : '40x30'), `${id} 的大小和圖不一樣：${size}`);
+  G.flags = {};
+  let r = walk(id, door);
+  assert(r.near(s.x, s.y), `${id}：走不到紀念章`);
+  for (const w of m.warps) assert(r.has(w.x, w.y), `${id}：走不到出口 (${w.x},${w.y})`);
+  for (const n of m.npcs) if (!n.cage) assert(r.near(n.x, n.y), `${id}：走不到 ${n.trainer?.name ?? n.prop ?? n.sprite} (${n.x},${n.y})`);
+  for (const g of m.signs) if (g.action !== 'reset') assert(r.near(g.x, g.y), `${id}：看板 (${g.x},${g.y}) 走不到旁邊`);
+  for (const ch of 'WFEVX') assert(m.rows.some((row, y) => [...row].some((c, x) => c === ch && r.has(x, y))), `${id}：走不到 ${ch}`);
+  assert(m.npcs.filter((n) => n.trainer).length === 2 && [...m.signs, ...m.npcs].some((x) => x.heal) && [...m.signs, ...m.npcs].some((x) => x.shop), `${id} 要有兩個對手、休息的地方和賣東西的`);
+  skills('PUSH', 'SWIM');
+  G.pos.map = id;
+  m.objects.filter((o) => o.kind !== 'rock').forEach(removeObject);
+  const rocks = m.objects.filter((o) => o.kind === 'rock').map((o) => `${o.x},${o.y}`).join(' ');
+  if (id === 'PINGXI') { // 石頭推來推去的組合太多，只試標準答案：上面那顆往上推，右邊那顆往右推
+    assert(rocks === '24,3 25,3', `平溪的石頭換位置了：${rocks}`);
+    G.pos = { map: id, x: 24, y: 4, dir: 'UP' }; resetRocks();
+    assert(r.has(24, 4) && pushRock(objectAt(24, 3), 0, -1), '平溪：第一顆石頭推不動');
+    G.pos.y = 3;
+    assert(passable(m, 24, 3) && pushRock(objectAt(25, 3), 1, 0) && passable(m, 25, 3) && passable(m, 25, 2) && passable(m, 25, 1), '平溪：第二顆石頭推開也過不去');
+    resetRocks();
+    m.objects.filter((o) => o.kind === 'rock').forEach((o) => { G.flags[o.flag] = true; });
+  } else assert(!rocks, `${id} 的石頭沒有檢查到`);
+  const kept = m.objects;
+  m.objects = kept.filter((o) => o.kind !== 'rock');
+  r = walk(id, door);
+  m.objects = kept;
+  steps += r.cells.size;
+  m.rows.forEach((row, y) => [...row].forEach((_, x) => { if (passable(m, x, y) && !kept.some((o) => o.kind === 'rock' && o.x === x && o.y === y)) assert(r.has(x, y), `${id}：(${x},${y}) 走不到`); }));
+  for (const o of kept) if (o.kind === 'loot') assert(r.has(o.x, o.y), `${id}：拿不到寶箱 (${o.x},${o.y})`);
+  for (const [shape, a, b, c, d, base] of m.tall) assert((shape === 'o' || shape === 'r') && [a, b, c, d, base].every(Number.isFinite) && a <= size[0] && base <= size[1] + 1, `${id} 的 tall 寫錯了：${[shape, a, b, c, d, base]}`);
+}
+// 紀念章任務：走進去才提示，蓋了就領獎；十個都蓋滿再領大獎
+newGame('DOG');
+for (const x of QUESTS) if (!x.side || x.id.startsWith('SAVE_')) G.flags[`Q:${x.id}`] = x.id !== 'DEX';
+G.pos.map = 'TPE_PLAZA'; markVisited();
+assert(currentQuest().id === 'DEX', '還沒打完天王，不會提醒集章');
+TRIP_IDS.forEach((id, i) => {
+  G.pos.map = id; markVisited();
+  assert(currentQuest().id === `STAMP_${id}` && !claimQuest(), `${id} 沒有提示去蓋章`);
+  G.flags[`STAMP:${id}`] = true;
+  assert(claimQuest()?.quest.id === `STAMP_${id}` && stampCount() === i + 1, `${id} 蓋了章沒有獎勵`);
+  assert((claimQuest()?.quest.id === 'STAMPS') === (i === 9), '集滿十個才有大獎');
+});
+
 // 樹和寶箱會擋路，砍掉、打開之後才過得去
 G.flags = {}; G.pos = { map: 'TPE_PLAZA', x: 18, y: 5, dir: 'UP' };
 assert(!passable(MAPS.TPE_PLAZA, 18, 4) && !walk('TPE_PLAZA', [18, 5]).has(18, 3), '小樹沒有擋住路');
@@ -150,6 +200,32 @@ for (const [id, s] of Object.entries(STAGES)) {
     for (const [who] of cast ?? []) assert(who[0] === '#' || HUMANS[who] || ANIMALS[who] || art.includes(`'${who}'`), `${id} 的角色 ${who} 不存在`);
   }
 }
+// 景點：一句話最多一頁（42 個字），劇情一頁兩行
+/** 照遊戲的方式斷行（ui.js 的 wrap：標點不放在行首），數出幾行 */
+const rows = (s, w = 348) => {
+  let n = 1, cur = [];
+  const size = (list) => list.reduce((a, c) => a + (c.charCodeAt(0) < 256 ? 8 : 16), 0);
+  for (const ch of s.replaceAll('{animal}', '奇異果')) {
+    if (size([...cur, ch]) <= w) { cur.push(ch); continue; }
+    n++;
+    cur = '，。、！？：；」』）'.includes(ch) ? [cur.at(-1), ch] : [ch];
+  }
+  return n;
+};
+const page = (s) => !s.includes('\n') && rows(s) <= 2;
+for (const id of TRIP_IDS) {
+  const m = MAPS[id], { stamp, pages } = m.trip;
+  for (const [bg, line] of pages) assert((STORY_ART.includes(bg) || bg === id) && twoLines(line, 21), `${id} 的劇情有問題：${bg} ${line}`);
+  assert(page(stamp.line) && rows(stamp.tip, 340) <= 2 && stamp.name.length <= 9 && Object.keys(stamp.gift).every((k) => ITEMS[k]), `${id} 的紀念章有問題`);
+  for (const x of [...m.signs, ...m.npcs]) {
+    const h = x.heal && [x.heal.ask, x.heal.bye, x.heal.done], t = x.trainer && [...x.trainer.intro, ...x.trainer.win, ...x.trainer.after];
+    for (const line of [...(x.lines ?? []), ...(h ?? []), ...(t ?? [])]) assert(page(line), `${id} 的對話太長（${line.length} 個字）：${line}`);
+    if (h) assert(x.heal.yes.length <= 5, `${id} 休息的按鈕太長：${x.heal.yes}`);
+  }
+}
+for (const [bg, line] of [...ALBUM, ...ALBUM_FULL]) assert(STORY_ART.includes(bg) && twoLines(line, 21), `紀念章冊的文字太長：${line}`);
+for (const [id, line] of Object.entries(NEARBY)) assert(rows(line, 340) <= 2 && MAPS[id].warps.some((w) => MAPS[w.to].trip), `${id} 的附近景點提示不對`);
+for (const id of TRIP_IDS) assert(nodeOf(id).side && nodeOf(id).id === id, `${id} 在旅行地圖上要標成景點`);
 for (const [id, s] of Object.entries(SKILLS)) {
   assert(twoLines(s.story, 21) && twoLines(s.how, 21), `${id} 的說明太長`);
   assert(s.cry.every((c) => c.length <= 9), `${id} 的抱怨太長`);
@@ -160,4 +236,4 @@ for (let i = 0; i < NODES.length; i++) {
   for (const a of got) for (const k of ['LEFT', 'RIGHT', 'UP', 'DOWN']) got.add(nextNode(a, k));
   assert(got.size === NODES.length, `旅行地圖上，從 ${NODES[i].name} 用方向鍵到不了每個地方`);
 }
-console.log(`地圖機關、特殊能力與關卡劇情測試通過（走過 ${total} 種狀態）✔`);
+console.log(`地圖機關、特殊能力、關卡劇情與景點大地圖測試通過（主線走過 ${total} 種狀態，景點 ${steps} 格）✔`);

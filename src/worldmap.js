@@ -10,7 +10,8 @@ import { objects, isSeen, hasSkill, worker, npcPos } from './field.js';
 import { RESCUES } from './data/rescues.js';
 import { cooking } from './rescue.js';
 import { LIFT_AT, liftOpen } from './tower.js';
-import { battleBg, drawObject } from './scenes.js';
+import { TRIP_IDS, hasStamp, stampCount } from './trip.js';
+import { battleBg, drawObject, needRoom } from './scenes.js';
 import { mapImage, drawFlight, TILE } from './overworld.js';
 import { W, H, ctx, C, box, text, textWidth, sprite, menu, waitKey, waiters, sfx, say, sleep, drawText, drawMenu, clearText } from './ui.js';
 
@@ -32,13 +33,23 @@ const wildLine = (id) => {
   return w ? `野生人類 Lv.${w.band[0]}～${w.band[1]}　抓到 ${w.got}/${w.all} 種` : '這裡沒有野生人類。';
 };
 
-/** 縮圖上要標的東西：[圖示上的字, 顏色, 說明, 格子 x, y] */
+/** 縮圖上要標的東西：[圖示上的字, 顏色, 說明, 格子 x, y]。同一種有好幾個時，只有第一個寫說明 */
 function marksOf(id) {
-  const m = MAPS[id], marks = [];
+  const m = MAPS[id], marks = [], things = [...(m.signs ?? []), ...(m.npcs ?? [])];
   const middle = (list) => [list.reduce((s, p) => s + p.x, 0) / list.length, list.reduce((s, p) => s + p.y, 0) / list.length];
   const add = (ch, col, label, list) => { if (list.length) marks.push([ch, col, label, ...middle(list)]); };
-  add('便', '#3f9a58', '便當店', (m.signs ?? []).filter((s) => s.heal));
-  add('超', '#3c70c8', '超商', (m.signs ?? []).filter((s) => s.shop));
+  /** 隔壁格的算同一個（店門口常常佔兩格），分開的各標一個 */
+  const each = (ch, col, label, list) => {
+    const groups = [];
+    for (const p of list) {
+      const g = groups.find((x) => x.some((q) => Math.abs(q.x - p.x) + Math.abs(q.y - p.y) < 2));
+      if (g) g.push(p); else groups.push([p]);
+    }
+    groups.forEach((g, i) => add(ch, col, i ? null : label, g));
+  };
+  if (m.trip) add(hasStamp(id) ? '✔' : '章', hasStamp(id) ? '#8a8c98' : '#e04848', hasStamp(id) ? '紀念章蓋了' : '紀念章', [m.trip.stamp]);
+  each(m.trip ? '休' : '便', '#3f9a58', m.trip ? '休息處' : '便當店', things.filter((s) => s.heal));
+  each(m.trip ? '買' : '超', '#3c70c8', m.trip ? '賣東西的' : '超商', things.filter((s) => s.shop));
   add('工', '#d8742c', id === 'RANCH' ? '管理台' : '合成工廠', (m.signs ?? []).filter((s) => s.action === 'ranch'));
   const boss = m.npcs?.find((n) => n.trainer?.leader);
   const beaten = boss && G.flags[boss.trainer.id];
@@ -79,7 +90,10 @@ export async function mapScreen() {
 async function placeScreen(node) {
   const list = node.maps.filter(isSeen), sel = V.sel;
   let i = Math.max(0, list.indexOf(G.pos.map));
-  const open = () => { V = { page: 'place', sel, id: list[i], list, i, img: mapImage(list[i]), marks: marksOf(list[i]) }; };
+  const open = () => {
+    const id = list[i], mine = V = { page: 'place', sel, id, list, i, img: mapImage(id), marks: marksOf(id) };
+    needRoom(id).then(() => { if (V === mine) V.img = mapImage(id); }); // 景點的圖還沒載的話，載好再換上去
+  };
   open();
   for (;;) {
     const k = await waitKey(['LEFT', 'RIGHT', 'A', 'B']);
@@ -93,7 +107,7 @@ async function placeScreen(node) {
     }
     sfx('blip');
     const id = list[i];
-    const items = [hasSkill('FLY') && '飛過去', STAGES[id] && '看劇情', '返回'].filter(Boolean);
+    const items = [hasSkill('FLY') && '飛過去', (STAGES[id] || MAPS[id].trip) && '看劇情', '返回'].filter(Boolean);
     const pick = items[await menu(items, { x: 252, y: 176 - items.length * 26, w: 128, h: items.length * 26 + 22, rowH: 26 })];
     if (pick === '飛過去') return { fly: id };
     if (pick === '看劇情') return { story: id };
@@ -184,6 +198,7 @@ function drawTaiwan(now) {
       ctx.beginPath(); ctx.arc(n.x, n.y, 9 + p * 12, 0, Math.PI * 2); ctx.stroke();
     }
     if (placeSeen(n) && waiting(n.maps).length) badge('救', n.x, n.y, '#c02828', n === sel ? 11 : 10);
+    else if (n.side) badge('', n.x, n.y, !placeSeen(n) ? '#7a7c88' : hasStamp(n.id) ? C.win : '#3c70c8', n === sel ? 7 : 5); // 景點：小一點，蓋過章的是金色
     else if (placeSeen(n)) badge('', n.x, n.y, n === sel ? C.hpR : C.ball, n === sel ? 9 : 7);
     else badge('？', n.x, n.y, n === sel ? '#5a5c68' : '#7a7c88', n === sel ? 11 : 9);
   }
@@ -191,9 +206,10 @@ function drawTaiwan(now) {
   const known = placeSeen(sel);
   text(known ? sel.name : '？？？', 20, 206);
   if (sel === here) text('目前在這裡', W - 20, 206, C.hpR, undefined, 'right');
+  else if (known && sel.side) text(hasStamp(sel.id) ? '★ 蓋過章了' : '還沒蓋章', W - 20, 206, hasStamp(sel.id) ? C.win : C.soft, undefined, 'right');
   text(known ? wildLine(sel.maps.find((id) => isSeen(id) && MAPS[id].encounters) ?? sel.maps[0]) : `還沒去過。${sel.hint ?? ''}`, 20, 231, C.soft);
   text(known ? 'A 看地圖　B 返回' : 'B 返回', W - 20, 256, C.soft, undefined, 'right');
-  text(`去過 ${NODES.filter(placeSeen).length}/${NODES.length}`, 20, 256, C.soft);
+  text(`去過 ${NODES.filter(placeSeen).length}/${NODES.length}　章 ${stampCount()}/${TRIP_IDS.length}`, 20, 256, C.soft);
 }
 
 const PANEL = { x: 5, y: 34, w: 240, h: 214 }; // 縮圖放在這個框裡面
@@ -224,6 +240,7 @@ function drawPlace(now) {
   // 右邊：圖例
   let y = 48;
   for (const [ch, col, label] of marks) {
+    if (!label) continue;
     badge(ch, 258, y, col, 9);
     text(label, 271, y - 8, ch === '✔' ? '#a0a2ae' : '#f6f4ea');
     y += 27;

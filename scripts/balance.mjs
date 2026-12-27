@@ -1,5 +1,5 @@
 // 平衡檢查：用電腦自動對戰，看每一位訓練家的勝率，以及整趟玩下來的升級速度。
-// 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300] [只看哪一部分：trainer、rescue、tower、exp]
+// 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300] [只看哪一部分：trainer、trip（景點的對手）、rescue、tower、exp]
 // 「玩家」的模擬：隊伍是目前走得到的地方抓得到的人類，八成時候會選傷害最高的招，屬性被剋時一半機會換人，不用道具。
 // 有合成的玩家，隊伍裡會有幾隻是目前材料湊得齊的進化人類（MADE）。
 import { MAPS } from '../src/data/maps/index.js';
@@ -77,20 +77,23 @@ function fight(mine, foes) {
 
 // ── 每位訓練家的勝率 ──
 const TOP = { TRAIN_GYM: 13, NIGHT_MARKET: 20, HARBOR: 27, GORGE: 34, TOWER101: 41 };
-if (part('trainer')) console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／隨便帶＋有合成／帶剋屬性的／剋屬性＋有合成／剋屬性但隊友落後 8 級`);
-if (part('trainer')) for (const id of ORDER) for (const n of MAPS[id].npcs ?? []) {
+/** 景點大地圖的對手：逛的時候大概在哪一站、最高幾級 */
+const TRIP_AT = { XIMEN: ['TPE_PLATFORM', 9], ZOO: ['TPE_PLATFORM', 10], YANGMING: ['NIGHT_MARKET', 20], PALACE: ['NIGHT_MARKET', 20], LOTUS: ['HARBOR', 27], KENTING: ['HARBOR', 27], QIXING: ['GORGE', 34], ALISHAN: ['GORGE', 34], JIUFEN: ['TOWER101', 41], PINGXI: ['TOWER101', 41] };
+const STOPS = [...(part('trainer') ? ORDER.map((id) => [id, id, TOP[id]]) : []), ...(part('trip') ? Object.entries(TRIP_AT).map(([id, [near, top]]) => [id, near, top]) : [])];
+if (STOPS.length) console.log(`勝率（滿血、${TEAM_HUMANS} 人類＋家畜、不用道具）：隨便帶／隨便帶＋有合成／帶剋屬性的／剋屬性＋有合成／剋屬性但隊友落後 8 級`);
+for (const [id, near, top] of STOPS) for (const n of MAPS[id].npcs ?? []) {
   const tr = n.trainer; if (!tr) continue;
   const els = tr.team.map((t) => HUMANS[t.species].element), main = els.sort((a, b) => els.filter((x) => x === b).length - els.filter((x) => x === a).length)[0];
   const rate = (opt) => {
     let win = 0, turns = 0;
     for (let i = 0; i < N; i++) {
-      const mine = team(ORDER.indexOf(id), TOP[id], opt), lv = trainerLevels(tr.team, teamPower(mine.map((x) => x.level)));
+      const mine = team(ORDER.indexOf(near), top, opt), lv = trainerLevels(tr.team, teamPower(mine.map((x) => x.level)));
       const st = fight(mine, tr.team.map((t, k) => createIndividual('human', t.species, lv[k], t.gradeId)));
       turns += st.turn; if (st.winner === 0) win++;
     }
     return [Math.round((win / N) * 100), Math.round(turns / N)];
   };
-  const counter = fears(main), synth = MADE[id];
+  const counter = fears(main), synth = MADE[near] ?? 0;
   const [a, turns] = rate({}), [b] = rate({ synth }), [c] = rate({ counter }), [d] = rate({ counter, synth }), [e] = rate({ counter, gaps: [0, 8, 8, 9, 9, 6] });
   console.log(`${[a, b, c, d, e].map((x) => `${String(x).padStart(4)}%`).join(' ')}  ${String(turns).padStart(3)} 回合  ${tr.name}`);
 }

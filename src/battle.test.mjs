@@ -11,6 +11,7 @@ import { createIndividual, toWire, fromWire, learnedMoves, knownMoves, gainMove,
 import { TEAM_HUMANS } from './save.js';
 import { TEAM_MAX } from './pvp.js';
 import { MAPS, START, FIRST_RESPAWN } from './data/maps/index.js';
+import { TRIP_IDS } from './trip.js';
 import { synthesize, synthPlan, synthBlock, feedEffect, shipPrice, MAX_BOOST } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
 import { ITEMS, SHOP, STARTING_BAG } from './data/items.js';
@@ -42,19 +43,21 @@ for (const [id, area] of Object.entries(AREAS)) for (const e of area.encounters)
 // ── 地形遇敵：水邊只有水屬性…；每張有遇敵區的地圖都有特殊地點和限定人類 ──
 for (const [id, a] of Object.entries(AREAS)) for (const e of a.encounters) assert.ok(!a.element || HUMANS[e.species].element === a.element, `${id} 的 ${e.species} 屬性不對`);
 for (const id of Object.keys(HUMANS)) assert.ok(habitatsOf(id).length, `${id} 哪裡都抓不到`);
-// ── 進化後的人類：普通地形沒有，每張地圖的特殊地點剛好藏三種，每一種只住一個地方 ──
+// ── 進化後的人類：普通地形沒有。主線地圖的特殊地點剛好藏三種，每一種只住一個地方；景點大地圖的特殊地點各藏一種，十個都不一樣 ──
 {
-  const hidden = Object.values(AREAS).flatMap((a) => a.rare), evolved = RECIPES.map((r) => r.to);
-  assert.deepEqual([...hidden].sort(), [...evolved].sort(), '藏在特殊地點的，要剛好是全部合成得出來的人類，不能重複');
+  const hidden = (trip) => Object.values(AREAS).filter((a) => !!MAPS[a.map].trip === trip).flatMap((a) => a.rare), evolved = RECIPES.map((r) => r.to);
+  assert.deepEqual(hidden(false).sort(), [...evolved].sort(), '藏在特殊地點的，要剛好是全部合成得出來的人類，不能重複');
+  assert.ok(hidden(true).every((id) => evolved.includes(id)) && new Set(hidden(true)).size === TRIP_IDS.length, '景點藏的進化人類不能重複');
   for (const [id, a] of Object.entries(AREAS)) {
-    assert.equal(a.rare.length, a.special ? 3 : 0, `${id} 藏的進化人類數量不對`);
+    assert.equal(a.rare.length, !a.special ? 0 : MAPS[a.map].trip ? 1 : 3, `${id} 藏的進化人類數量不對`);
     for (const e of a.encounters) assert.ok(!evolved.includes(e.species), `${HUMANS[e.species].name}要用合成的，不能在 ${id} 常常出現`);
   }
 }
 for (const [id, m] of Object.entries(MAPS)) {
   if (!m.encounters) continue;
-  assert.ok(AREAS[m.encounters.X].encounters.some((e) => isLocal(e.species)), `地圖 ${id} 沒有地區限定的人類`);
-  for (const t of 'WFEVX5') assert.ok(m.rows.some((r) => r.includes(t)) && m.look[t], `地圖 ${id} 缺少地形 ${t}`);
+  // 地區限定的人類只住主線地圖，不逛景點也抓得齊
+  assert.equal(AREAS[m.encounters.X].encounters.some((e) => isLocal(e.species)), !m.trip, `地圖 ${id} 的地區限定人類不對`);
+  for (const t of m.trip ? 'WFEVX' : 'WFEVX5') assert.ok(m.rows.some((r) => r.includes(t)) && m.look[t], `地圖 ${id} 缺少地形 ${t}`);
 }
 // ── 招式說明：每一招都講得出來，而且兩行放得下 ──
 for (const id of Object.keys(MOVES)) {
@@ -79,7 +82,8 @@ for (const [id, m] of Object.entries(MAPS)) {
     assert.ok(!MAPS[wp.to].warps?.some((v) => v.x === wp.tx && v.y === wp.ty), `傳送落點不能又是傳送點（會無限傳送）`);
   }
   for (const n of m.npcs ?? []) {
-    assert.ok(TILES[m.rows[n.y][n.x]] && !TILES[m.rows[n.y][n.x]].solid, `地圖 ${id} 的 NPC 站在牆裡`);
+    assert.equal(!!TILES[m.rows[n.y][n.x]].solid, !!n.cage, `地圖 ${id} 的 NPC (${n.x},${n.y}) 站在牆裡`); // 關在籠子裡的反過來，一定要在牆裡
+    assert.ok(!n.cage || HUMANS[n.sprite], `籠子裡的 ${n.sprite} 不存在`);
     if (n.trainer) {
       for (const t of n.trainer.team) assert.ok(HUMANS[t.species] && GRADES.some((g) => g.id === t.gradeId), `訓練家 ${n.trainer.name} 的隊伍有問題`);
       if (n.sit) assert.ok(!TILES[m.rows[n.sit.y][n.sit.x]].solid, `訓練家 ${n.trainer.name} 坐的位置是牆`);

@@ -125,7 +125,8 @@ G.flags['Q:TABLE'] = true;
 const at = (map) => { G.pos = { map, x: 5, y: 5, dir: 'DOWN' }; return currentQuest()?.id; };
 assert.equal(at('TOWER101'), 'LIFT'); assert.equal(at('TPE_PLAZA'), 'LIFT');
 G.tower = 10; G.flags['Q:LIFT'] = true;
-assert.equal(at('TOWER101'), 'TOP'); assert.equal(at('TPE_PLAZA'), 'DEX');
+assert.equal(at('TOWER101'), 'TOP'); assert.equal(at('TPE_PLAZA'), 'STAMPS');
+G.flags['Q:STAMPS'] = true; assert.equal(at('TPE_PLAZA'), 'DEX');
 G.flags['Q:DEX'] = true; assert.equal(at('TPE_PLAZA'), 'TOP');
 G.flags['Q:TOP'] = true; assert.equal(at('TOWER101'), undefined);
 

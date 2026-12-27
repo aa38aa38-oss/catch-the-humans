@@ -4,8 +4,8 @@ import { MAPS } from './data/maps/index.js';
 
 import { AREAS } from './data/areas.js';
 import { ELEMENT_NAMES, fears } from './elements.js';
-import { isHabitat, drawHabitat, drawFeet } from './habitat.js';
-import { drawAtlasTile, drawRegionTile, drawObject, roomArt } from './scenes.js';
+import { isHabitat, drawHabitat, drawZone, drawFeet, drawAir } from './habitat.js';
+import { drawAtlasTile, drawRegionTile, drawObject, roomArt, needRoom } from './scenes.js';
 import { G, save } from './save.js';
 import { radarNow, nearby, RADAR_RATE } from './radar.js';
 import { HUMANS } from './data/humans.js';
@@ -22,9 +22,9 @@ const DIR = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] };
 
 /**
  * 畫面狀態：px/py 是走路動畫中的像素位置；banner 遇敵區提示；title 剛進地圖的地名；
- * push 正在推的石頭；chop 正在砍的樹；helper 出來做事的人類；lift 飛天的高度；bubble 頭上的對話
+ * push 正在推的石頭；chop 正在砍的樹；helper 出來做事的人類；lift 飛天的高度；bubble 頭上的對話；loading 正在等哪張大地圖的圖
  */
-export const OW = { px: 0, py: 0, walking: false, banner: null, title: null, fade: 0, push: null, chop: null, helper: null, lift: 0, bubble: null };
+export const OW = { px: 0, py: 0, walking: false, banner: null, title: null, fade: 0, push: null, chop: null, helper: null, lift: 0, bubble: null, loading: null };
 
 export const currentMap = () => MAPS[G.pos.map];
 const tileAt = (m, x, y) => m.rows[y]?.[x] ?? '#';
@@ -276,15 +276,17 @@ export function drawWorld(now) {
   const { x: camX, y: camY } = camera();
   ctx.fillStyle = '#16161c';
   ctx.fillRect(0, 0, W, H);
-  const room = roomArt(G.pos.map);
-  if (room) ctx.drawImage(room.back, -Math.round(camX), -Math.round(camY));
-  else {
-    const x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+  const room = roomArt(G.pos.map), x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+  if (room) {
+    ctx.drawImage(room.back, -Math.round(camX), -Math.round(camY));
+    if (m.trip) for (let ty = y0; ty <= y0 + 10; ty++) for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) drawZone(ctx, m, m.rows[ty]?.[tx] ?? '#', tx * TILE - camX, ty * TILE - camY, tx, ty, now);
+  } else {
     const inside = (v, n) => (m.edge ? Math.max(0, Math.min(n - 1, v)) : v); // 戶外的地圖：外面照最邊邊那一格繼續鋪
     for (let ty = y0; ty <= y0 + 10; ty++)
       for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) drawCell(ctx, m, inside(tx, m.rows[0].length), inside(ty, m.rows.length), tx * TILE - camX, ty * TILE - camY, now);
   }
   drawFixtures(ctx, m, camX, camY, now);
+  for (const [name, fx, fy] of m.floats ?? []) drawObject(ctx, name, fx * TILE - camX + 16, fy * TILE - camY + 31 + Math.sin(now / 700 + fy) * 3); // 飄在旁邊的東西
   if (m.stalls) drawStalls(m.stalls, -Math.round(camX), -Math.round(camY), now);
   if (room?.front) ctx.drawImage(room.front, -Math.round(camX), -Math.round(camY));
   for (const l of m.labels ?? []) {
@@ -299,13 +301,14 @@ export function drawWorld(now) {
   // 人和東西照前後順序畫：越下面的越後畫，樹才會擋住站在後面的人
   const layers = objects().map((o) => [o.y * TILE, () => drawThing(o, camX, camY, now)]);
   for (const n of npcsOf(m)) {
-    const p = npcPos(n), x = p.x * TILE - camX, y = p.y * TILE - camY;
+    const p = npcPos(n), step = n.pace ? Math.sin(now / 1300 + p.y) : 0, x = p.x * TILE - camX + step * (n.pace ?? 0), y = p.y * TILE - camY; // 籠子裡的人類會來回走
     layers.push([p.y * TILE, () => {
       if (n.awake) aura(x + 16, y + 14, 26, now);
       if (n.prop) drawProp(n.prop, n.sprite, n.prop === 'table' && !n.sprite ? x + 32 : x + 16, y + 31, now); // 沒有坐著誰的圓桌佔兩格
-      else if (n.sprite) sprite(n.sprite, x + 2, y + 2, 1, { flip: n.trainer && p.x > G.pos.x });
+      else if (n.sprite) sprite(n.sprite, x + 2, y + 2, 1, { flip: n.pace ? Math.cos(now / 1300 + p.y) < 0 : n.trainer && p.x > G.pos.x });
     }]);
   }
+  if (room) for (const t of m.tall ?? []) layers.push([(t.at(-1) - 1) * TILE, () => drawTall(room.back, t, camX, camY)]);
   layers.push([OW.py + 0.5, () => drawHero(m, OW.px - camX, OW.py - camY, now)]);
   if (OW.helper) layers.push([OW.helper.y + 0.6, () => sprite(OW.helper.id, OW.helper.x - camX + 2, OW.helper.y - camY + 2, 1, { flip: OW.helper.flip })]);
   if (OW.chop?.stump) layers.push([OW.chop.o.y * TILE, () => {
@@ -315,6 +318,7 @@ export function drawWorld(now) {
   }]);
   layers.sort((p, q) => p[0] - q[0]).forEach(([, draw]) => draw());
   if (OW.chop) drawLeaves(OW.chop, camX, camY, now);
+  if (m.air) drawAir(ctx, m.air, camX, camY, W, H, now);
   if (OW.bubble && now < OW.bubble.until) {
     const under = G.pos.dir === 'UP' && !OW.lift, at = (!under && OW.helper) || { x: OW.px, y: OW.py };
     drawBubble(OW.bubble.text, at.x - camX + 16, at.y - camY + (under ? 38 : -6), under);
@@ -328,12 +332,12 @@ export function drawWorld(now) {
   }
   // 走進遇敵區的提示：這裡有哪種屬性、派誰去打最有利
   if (OW.banner && now < OW.banner.until) {
-    const { spot, element, special } = AREAS[OW.banner.area];
+    const { spot, element, special, rare } = AREAS[OW.banner.area];
     box(8, 6, W - 16, 52);
     text(special ? `★ ${spot}` : spot, 22, 14, special ? C.win : C.ink);
     if (!special) chip(ELEMENT_NAMES[element], W - 54, 14, ELEMENT_COL[element]);
     if (nearby(OW.banner.area)) text(`${G.seen.includes(G.radar) ? HUMANS[G.radar].name : '你要找的人類'}就在這附近，多走幾步！`, 22, 34, C.radar);
-    else if (special) text('這裡才有的人類，運氣好還會遇到稀有的！', 22, 34, C.ink);
+    else if (special) text(m.trip ? `運氣好，會遇到稀有的「${HUMANS[rare[0].species ?? rare[0]].name}」！` : '這裡才有的人類，運氣好還會遇到稀有的！', 22, 34, C.ink);
     else {
       text(`會遇到${ELEMENT_NAMES[element]}屬性人類，派${ELEMENT_NAMES[fears(element)]}屬性最有利`, 22, 34, C.soft);
     }
@@ -342,6 +346,20 @@ export function drawWorld(now) {
     ctx.fillStyle = `rgba(0,0,0,${OW.fade})`;
     ctx.fillRect(0, 0, W, H);
   }
+  if (OW.loading && now - OW.loading.t0 > 300) text(`前往${OW.loading.name}${'．'.repeat(1 + (Math.floor(now / 400) % 3))}`, W / 2 - textWidth(`前往${OW.loading.name}`) / 2, H / 2 - 8, '#f6f4ea');
+}
+
+/** 整張畫好的地圖：樹冠、門樓這些要擋在人前面的地方，從原圖剪下來再貼一次（寫法見 data/maps/trips.js 的 tall） */
+function drawTall(img, [shape, a, b, c, d], camX, camY) {
+  const [x, y, w, h] = (shape === 'o' ? [a - c, b - d, c * 2, d * 2] : [a, b, c, d]).map((v) => v * TILE);
+  const X = Math.round(x) - Math.round(camX), Y = Math.round(y) - Math.round(camY);
+  if (X > W || Y > H || X + w < 0 || Y + h < 0) return;
+  ctx.save();
+  ctx.beginPath();
+  if (shape === 'o') ctx.ellipse(X + w / 2, Y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); else ctx.rect(X, Y, w, h);
+  ctx.clip();
+  ctx.drawImage(img, Math.round(x), Math.round(y), Math.ceil(w), Math.ceil(h), X, Y, Math.ceil(w), Math.ceil(h));
+  ctx.restore();
 }
 
 /** 救援劇情的道具。who 坐在鍋子裡，或是桌子後面，只露出上半身。(x, y) 是底部中間，k 放大幾倍，over 翻倒了多少（0～1） */
@@ -539,8 +557,27 @@ function unstuck() {
   if (best) { G.pos.x = best.x; G.pos.y = best.y; }
 }
 
+/** 景點大地圖的圖要載一下：畫面全黑時等它載好；網路太慢就不等了，先用格子畫，圖到了會自己換上去 */
+async function roomReady(id) {
+  OW.loading = { name: MAPS[id].name, t0: performance.now() };
+  await Promise.race([needRoom(id), sleep(9000)]);
+  OW.loading = null;
+}
+
+/** 直接出現在某個地方（讀檔、飛天、倒下之後回去休息）：去景點大地圖要先等圖載好，等的時候畫面是黑的 */
+export async function appear(pos) {
+  if (MAPS[pos.map].trip) {
+    const lit = OW.fade;
+    OW.fade = 1;
+    await roomReady(pos.map);
+    OW.fade = lit;
+  }
+  placeAt(pos);
+}
+
 async function warpTo(w) {
   await tween(180, (k) => (OW.fade = k));
+  await roomReady(w.to);
   placeAt({ map: w.to, x: w.tx, y: w.ty, dir: w.dir ?? G.pos.dir });
   save();
   showTitle();

@@ -48,11 +48,22 @@ function walk(id, x, y, { fight = true, strict = false } = {}) {
   return found;
 }
 
+let kept = { flags: null, n: 0, cells: new Map() };
+/** 從 (x, y) 進到這張地圖走得到哪些格子。站著的這張每次重算；別張地圖沒變化（旗標一樣多）就用上次算好的，每走一步才不會頓一下 */
+function reach(id, x, y, fight) {
+  const cells = () => new Set(walk(id, x, y, { fight }).map((s) => at(s.x, s.y)));
+  if (id === G.pos.map) return cells();
+  const n = Object.keys(G.flags).length, k = `${id}|${x}|${y}|${fight}`;
+  if (kept.flags !== G.flags || kept.n !== n) kept = { flags: G.flags, n, cells: new Map() };
+  if (!kept.cells.has(k)) kept.cells.set(k, cells());
+  return kept.cells.get(k);
+}
+
 /** 現在去得了哪些地圖：地圖代號 → { hops 換幾次地圖, next 先往哪張走, x, y 從哪一格進去 }。去過的、或現在就走得進去的才算 */
 function trips() {
   const out = new Map([[G.pos.map, { hops: 0, next: null, x: G.pos.x, y: G.pos.y }]]);
   for (const [id, t] of out) {
-    const free = new Set(walk(id, t.x, t.y, { fight: false }).map((s) => at(s.x, s.y)));
+    const free = reach(id, t.x, t.y, false);
     for (const w of MAPS[id].warps ?? []) {
       if (!out.has(w.to) && (isSeen(w.to) || free.has(at(w.x, w.y)))) out.set(w.to, { hops: t.hops + 1, next: t.next ?? w.to, x: w.tx, y: w.ty });
     }
@@ -69,7 +80,7 @@ export function locate(species, memo = {}) {
 
   return habitatsOf(species).map((a) => {
     const trip = memo.trips.get(a.map);
-    const tiles = trip && (memo[a.map] ??= new Set(walk(a.map, trip.x, trip.y).map((s) => MAPS[a.map].rows[s.y][s.x]))); // 那張地圖走得到哪些格子
+    const tiles = trip && (memo[a.map] ??= new Set([...reach(a.map, trip.x, trip.y, true)].map((c) => MAPS[a.map].rows[Math.floor(c / 100)][c % 100]))); // 那張地圖走得到哪些格子
     const locked = tiles?.has(a.tile) ? null : nodeOf(a.map).hint ?? '再往前走，就會到那裡。';
     const share = (a.encounters.find((e) => e.species === species)?.weight ?? 0) / a.encounters.reduce((s, e) => s + e.weight, 0);
     return { ...a, hops: trip?.hops ?? 90 + NODES.indexOf(nodeOf(a.map)), next: trip?.next, locked, share };

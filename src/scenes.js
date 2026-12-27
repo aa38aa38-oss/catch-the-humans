@@ -14,10 +14,16 @@ export const STORY_ART = ['INTRO1', 'INTRO2', 'INTRO3', 'INTRO4', 'INTRO5',
   'STAGE_TRAIN', 'STAGE_NIGHT', 'STAGE_HARBOR', 'STAGE_GORGE', 'STAGE_TOWER', 'TAIWAN',
   ...['PIG', 'HEN', 'DUCK', 'GOAT', 'COW'].flatMap((id) => [`COOK_${id}`, `TRUTH_${id}`]), 'END_TABLE', 'END_DOOR',
   // 101 層挑戰：十種樓層的戰鬥背景、電梯裡面、頂樓
-  ...['LOBBY', 'FOOD', 'FREEZER', 'BUILD', 'FAN', 'OFFICE', 'CANTEEN', 'CLINIC', 'ARCHIVE', 'BALL', 'LIFT', 'TOP'].map((id) => `FLOOR_${id}`)];
+  ...['LOBBY', 'FOOD', 'FREEZER', 'BUILD', 'FAN', 'OFFICE', 'CANTEEN', 'CLINIC', 'ARCHIVE', 'BALL', 'LIFT', 'TOP'].map((id) => `FLOOR_${id}`),
+  'TRIP_BUS', 'TRIP_ALBUM']; // 景點大地圖：飛天客運、紀念章冊
 
 /** 整間畫成一張圖的地圖（art/rooms/代號.png，一格 32 像素）；true 是另外有前景圖（代號_FRONT.png），蓋在人物前面 */
 export const ROOMS = { RANCH: true };
+/**
+ * 景點大地圖（data/maps/trips.js）：整張畫成一張圖（art/rooms/代號.webp，一格 32 像素），戰鬥背景是 art/bg/代號.png。
+ * 圖很大，開遊戲時不載，走到附近才載（needRoom）；還沒載到或載不到就先用格子畫
+ */
+export const BIG_ROOMS = ['XIMEN', 'ZOO', 'YANGMING', 'PALACE', 'LOTUS', 'KENTING', 'QIXING', 'ALISHAN', 'JIUFEN', 'PINGXI'];
 /** 不是地圖、但一樣有前景圖的畫面：養殖場選單背景（豬欄近景，384×192） */
 export const CLOSEUPS = { RANCH_PEN: true };
 
@@ -36,8 +42,9 @@ const HABITAT = [
   'meadow', 'vent', 'fan', 'pinwheel', 'storm', 'rod', 'silvergrass', 'stream'];
 export const HABITAT_SIZE = 64;
 
-/** art/tiles/objects.png：地圖上的機關、工廠、交通工具和劇情道具，一排 4 個，一個 64×64，靠下置中。交通工具都朝右 */
-const OBJECTS = ['tree', 'rock', 'stump', 'loot', 'factory', 'lantern', 'buoy', 'sign', 'train', 'truck', 'ship', 'crate', 'pot', 'table', 'elevator'];
+/** art/tiles/objects.png：地圖上的機關、工廠、交通工具、劇情道具和景點擺設，一排 4 個，一個 64×64，靠下置中。交通工具都朝右 */
+const OBJECTS = ['tree', 'rock', 'stump', 'loot', 'factory', 'lantern', 'buoy', 'sign', 'train', 'truck', 'ship', 'crate', 'pot', 'table', 'elevator',
+  'stamp', 'tea', 'busstop', 'vending', 'skybus', 'cart'];
 const OBJECT_SIZE = 64;
 
 const bgs = {};
@@ -47,7 +54,7 @@ let regions = null;
 let habitats = null;
 let objects = null;
 
-const later = (id) => id.startsWith('FLOOR_'); // 破關之後才看得到的圖：標題畫面出來再慢慢載，開遊戲比較快
+const later = (id) => /^(FLOOR|TRIP)_/.test(id); // 要玩一陣子才看得到的圖：標題畫面出來再慢慢載，開遊戲比較快
 
 export async function loadScenes() {
   await Promise.all([
@@ -62,6 +69,17 @@ export async function loadScenes() {
     loadImage('art/tiles/objects.png').then((img) => { objects = img; }),
   ]);
   for (const id of STORY_ART.filter(later)) loadImage(`art/bg/${id}.png`).then((img) => { bgs[id] = img; });
+}
+
+const coming = {};
+/** 把一張景點大地圖和它的戰鬥背景載進來，載好才結束；不是大地圖或已經載過就馬上結束 */
+export function needRoom(id) {
+  if (!BIG_ROOMS.includes(id)) return Promise.resolve();
+  return (coming[id] ??= Promise.all([loadImage(`art/rooms/${id}.webp`), loadImage(`art/bg/${id}.png`)]).then(([back, bg]) => {
+    if (back) rooms[id] = { back, front: null };
+    if (bg) bgs[id] = bg;
+    if (!back || !bg) delete coming[id]; // 沒載到：下次再試
+  }));
 }
 
 export const battleBg = (mapId) => bgs[mapId] ?? null;

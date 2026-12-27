@@ -1,6 +1,7 @@
 // 台灣旅行地圖和每一關的開頭劇情。
 //
-// NODES：旅行地圖（art/bg/TAIWAN.png，384×192）上的地點。x、y 是圖上的位置；maps 是這個地點有哪些地圖；hint 是還沒去過時的提示。
+// NODES：旅行地圖（art/bg/TAIWAN.png，384×192）上的地點，照走訪順序。x、y 是圖上的位置；maps 是這個地點有哪些地圖；hint 是還沒去過時的提示。
+//   side：景點大地圖（data/maps/trips.js），不在主線上，圖示畫小一點。
 // LANDING：每張地圖的入口 [x, y, 面向]（飛天、測試室參觀都降落在這裡）。
 // STAGES：第一次走進這張地圖時播的劇情。
 //   boss：這一關的館主或天王（訓練家代號，已經打贏的舊存檔不重播）
@@ -9,16 +10,28 @@
 export const NODES = [
   { id: 'TPE', name: '台北車站', x: 92, y: 108, maps: ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM'] },
   { id: 'RANCH', name: '人類養殖場', x: 150, y: 108, maps: ['RANCH'], hint: '在台北車站外廣場的右邊。' },
+  { id: 'XIMEN', name: '西門町', x: 52, y: 92, maps: ['XIMEN'], side: true, hint: '在台北車站外廣場的左邊。' },
+  { id: 'ZOO', name: '木柵動物園', x: 176, y: 92, maps: ['ZOO'], side: true, hint: '在西門町搭捷運就到。' },
   { id: 'TRAIN', name: '自強號', x: 200, y: 143, maps: ['TRAIN_GYM'], hint: '停在台北車站的地下月台。' },
   { id: 'NIGHT', name: '士林夜市', x: 72, y: 68, maps: ['NIGHT_MARKET'], hint: '打贏鴿子列車長才到得了。' },
+  { id: 'YANGMING', name: '陽明山・北投', x: 88, y: 36, maps: ['YANGMING'], side: true, hint: '在士林夜市入口的右邊。' },
+  { id: 'PALACE', name: '故宮博物院', x: 108, y: 50, maps: ['PALACE'], side: true, hint: '在士林夜市便當店的左邊。' },
   { id: 'HARBOR', name: '高雄港', x: 292, y: 154, maps: ['HARBOR'], hint: '打倒夜市的黑熊才到得了。' },
+  { id: 'LOTUS', name: '蓮池潭', x: 240, y: 124, maps: ['LOTUS'], side: true, hint: '在高雄港入口的右邊。' },
+  { id: 'KENTING', name: '墾丁', x: 346, y: 112, maps: ['KENTING'], side: true, hint: '在高雄港便當店的左邊。' },
   { id: 'GORGE', name: '太魯閣', x: 204, y: 54, maps: ['GORGE'], hint: '打倒港口的企鵝才到得了。' },
+  { id: 'QIXING', name: '七星潭', x: 246, y: 50, maps: ['QIXING'], side: true, hint: '在太魯閣入口的左邊。' },
+  { id: 'ALISHAN', name: '阿里山', x: 284, y: 92, maps: ['ALISHAN'], side: true, hint: '在太魯閣便當店的左邊。' },
   { id: 'TOWER', name: '台北101', x: 130, y: 72, maps: ['TOWER101'], hint: '打倒峽谷的山豬才到得了。' },
+  { id: 'JIUFEN', name: '九份', x: 154, y: 37, maps: ['JIUFEN'], side: true, hint: '從101 樓頂入口搭飛天客運。' },
+  { id: 'PINGXI', name: '平溪・十分', x: 164, y: 60, maps: ['PINGXI'], side: true, hint: '從101 樓頂便當店旁搭客運。' },
 ];
 
 export const LANDING = {
   TPE_PLAZA: [9, 9, 'UP'], TPE_HALL: [8, 11, 'UP'], TPE_PLATFORM: [1, 4, 'RIGHT'], RANCH: [1, 7, 'RIGHT'], TRAIN_GYM: [1, 2, 'RIGHT'],
   NIGHT_MARKET: [9, 17, 'UP'], HARBOR: [9, 19, 'UP'], GORGE: [9, 19, 'UP'], TOWER101: [9, 19, 'UP'],
+  XIMEN: [38, 14, 'LEFT'], ZOO: [5, 27, 'RIGHT'], YANGMING: [1, 25, 'RIGHT'], PALACE: [38, 26, 'LEFT'], LOTUS: [1, 20, 'RIGHT'],
+  KENTING: [38, 7, 'LEFT'], QIXING: [1, 7, 'RIGHT'], ALISHAN: [38, 24, 'LEFT'], JIUFEN: [1, 35, 'RIGHT'], PINGXI: [38, 23, 'LEFT'],
 };
 
 export const STAGES = {

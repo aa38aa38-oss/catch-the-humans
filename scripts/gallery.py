@@ -20,6 +20,10 @@ for k, n in (('PIG', '滷蛋'), ('HEN', '九層塔'), ('DUCK', '薑母'), ('GOAT
 BG['END_TABLE'] = '結局_圓桌'; BG['END_DOOR'] = '結局_門開了'
 for k, n in (('LIFT', '00_電梯'), ('LOBBY', '01_迎賓大廳'), ('FOOD', '02_美食街'), ('FREEZER', '03_冷凍倉庫'), ('BUILD', '04_裝潢樓層'), ('FAN', '05_空調機房'), ('OFFICE', '06_人事部'),
              ('CANTEEN', '07_員工餐廳'), ('CLINIC', '08_健檢中心'), ('ARCHIVE', '09_檔案室'), ('BALL', '10_阻尼器大廳'), ('TOP', '11_第101層')): BG[f'FLOOR_{k}'] = f'101層挑戰_{n}'
+TRIP = {k: f'{i:02}_{n}' for i, (k, n) in enumerate((('XIMEN', '西門町'), ('ZOO', '木柵動物園'), ('YANGMING', '陽明山北投'), ('PALACE', '故宮博物院'), ('LOTUS', '蓮池潭'),
+        ('KENTING', '墾丁'), ('QIXING', '七星潭'), ('ALISHAN', '阿里山'), ('JIUFEN', '九份'), ('PINGXI', '平溪十分')), 1)}
+for k, n in TRIP.items(): BG[k] = f'景點_{n}'
+BG['TRIP_BUS'] = '景點_飛天客運'; BG['TRIP_ALBUM'] = '景點_紀念章冊'
 ROOM = {'RANCH': '人類養殖場', 'RANCH_FRONT': '人類養殖場_加柵欄'}
 TILE = {'regions': '四大天王地圖圖塊', 'taipei': '台北地圖圖塊', 'habitats': '遇敵區圖塊', 'specials': '特殊地點圖塊', 'objects': '石頭小樹寶箱工廠天燈'}
 
@@ -34,6 +38,7 @@ for k, n in NPC.items(): want[f'03_天王與路人/{n}.png'] = f'art/source/{k}.
 for k, n in BG.items(): want[f'04_戰鬥背景/{n}.png'] = f'art/source/bg/{k}.png'
 want['04_戰鬥背景/合成機.png'] = 'art/source/full/SYNTH.png'
 for k, n in ROOM.items(): want[f'05_地圖圖塊/整張房間_{n}.png'] = f'art/source/rooms/{k}.png'
+for k, n in TRIP.items(): want[f'05_地圖圖塊/景點大地圖_{n}.png'] = f'art/source/maps/{k}.png'
 for k, n in TILE.items(): want[f'05_地圖圖塊/{n}.png'] = f'art/source/tiles/{k}.png'
 
 miss = [v for v in want.values() if not os.path.exists(os.path.join(ROOT, v))]

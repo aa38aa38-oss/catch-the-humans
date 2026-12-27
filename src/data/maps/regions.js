@@ -8,12 +8,15 @@ import { spots } from '../areas.js';
 // plus：比玩家隊伍高幾級（負的就是低幾級）。實際等級在開打時才決定，規則見 src/levels.js
 const t = (species, plus, gradeId = 'CHOICE') => ({ species, plus, gradeId });
 
-/** 把一張地圖的共同部分（傳送點、訓練家、天王、店面、工廠、路人）組起來 */
-function region({ id, name, look, base, rows, loot, back, next, trainers, boss, people, heal, shop, factory, entrySign, signs = [], labels = [] }) {
+/**
+ * 把一張地圖的共同部分（傳送點、訓練家、天王、店面、工廠、路人）組起來。
+ * trips：通往旁邊景點（trips.js）的路 [x, y, 去哪張地圖, 落點 x, y, 面向, 牆上的字, 字的 y（不寫就在路口上面）]，都在不擋主線的邊邊
+ */
+function region({ id, name, look, base, rows, loot, back, next, trips, trainers, boss, people, heal, shop, factory, entrySign, signs = [], labels = [], floats }) {
   const dy = rows.length - 20; // 中間有河的地圖比較高，河以下的東西整個往下移
   const trainerNpc = (tr, x, y, sit = { x: x - 1, y: y - 1 }) => ({ x, y, sprite: tr.sprite, sit, trainer: tr });
   return {
-    name, rows, look, loot, base: { '': base }, edge: true,
+    name, rows, look, loot, base: { '': base }, edge: true, floats,
     encounters: spots(id),
     warps: [
       { x: 9, y: 18 + dy, ...back[0], dir: back[0].dir ?? 'DOWN' },
@@ -22,6 +25,7 @@ function region({ id, name, look, base, rows, loot, back, next, trainers, boss, 
         { x: 9, y: 1, to: next, tx: 9, ty: 19, dir: 'UP' },
         { x: 10, y: 1, to: next, tx: 10, ty: 19, dir: 'UP' },
       ] : []),
+      ...trips.map(([x, y, to, tx, ty, dir]) => ({ x, y, to, tx, ty, dir })),
     ],
     npcs: [
       trainerNpc(trainers[0], 9, 15 + dy),
@@ -36,7 +40,7 @@ function region({ id, name, look, base, rows, loot, back, next, trainers, boss, 
       ...(next ? [] : [9, 10].map((x) => ({ x, y: 1, lines: entrySign }))),
       ...signs,
     ],
-    labels: [{ x: 2.5, y: 11.1 + dy, text: '便當' }, { x: 15.5, y: 11.1 + dy, text: '超商' }, { x: 12.5, y: 14.9 + dy, text: '合成工廠' }, ...labels],
+    labels: [{ x: 2.5, y: 11.1 + dy, text: '便當' }, { x: 15.5, y: 11.1 + dy, text: '超商' }, { x: 12.5, y: 14.9 + dy, text: '合成工廠' }, ...trips.map(([x, y, , , , , text, ly = y - 0.95]) => ({ x: x ? x - 1.2 : 1.2, y: ly, text })), ...labels],
   };
 }
 
@@ -57,9 +61,9 @@ export const NIGHT_MARKET = region({
     'zaBBaaaaFFFFaaaMMaaz',
     'zaaaaaadFFFFdaaaaaaz',
     'zaaZaaaFFFFFFaaaZaaz',
-    'zaaaaaaaaaaaaaaaaaaz',
+    'aaaaaaaaaaaaaaaaaaaz',
     'zzzzzzzzzazzzzzzzzzz',
-    'zaWWWWaaaaaa88aaaaaz',
+    'zaWWWWaaaaaa88aaaaaa',
     'zPWWWWaaaaaaaaaaZaaz',
     'zzzzzzzzaeeazzzzzzzz',
     'zzzzzzzzzzzzzzzzzzzz',
@@ -67,6 +71,7 @@ export const NIGHT_MARKET = region({
   loot: { '15,1': ['ESSENCE_BIG', 1], '17,2': ['GLUE_BALL', 3] },
   back: [{ to: 'TRAIN_GYM', tx: 19, ty: 2, dir: 'LEFT' }, { to: 'TRAIN_GYM', tx: 19, ty: 2, dir: 'LEFT' }],
   next: 'HARBOR',
+  trips: [[19, 16, 'YANGMING', 1, 25, 'RIGHT', '陽明山→'], [0, 14, 'PALACE', 38, 26, 'LEFT', '←故宮', 15.05]],
   trainers: [
     { id: 'NM_CAT', name: '打彈珠的野貓', sprite: 'NPC_STUDENT', reward: 350, team: [t('CHEF', -2), t('ANGLER', -1), t('CHEN_PINGWEI', -1)],
       intro: ['打彈珠的野貓：「這台彈珠台我包了三個小時！」', '「想過去？先陪我玩一場人類的！」'], win: ['打彈珠的野貓：「安慰獎也好……」'], after: ['打彈珠的野貓：「夜市的人類最肥了，都是雞排餵的。」'] },
@@ -108,11 +113,11 @@ export const HARBOR = region({
     'YYYYYYYYYjYYYYYYYYYy~~~~~~y',
     'yjjjjjjjjjjjjjjjjjjyyyXXXXy',
     'yjBBjjYjWWWWjYjMMjjyyyXXXXy',
-    'yjjjjjYjWWWWjYjjjjjyyyXX55y',
+    'jjjjjjYjWWWWjYjjjjjyyyXX55y',
     'yjjjjjjWWWWWWjjjjjjyyyXX55y',
     'yjYYjjjjjjjjjjjjYYjyyyyyyyy',
     'yyyyyyyyyjyyyyyyyyyyyyyyyyy',
-    'yjVVVVjjjjjj88jjjjjyyyyyyyy',
+    'yjVVVVjjjjjj88jjjjjjyyyyyyy',
     'yCVVVVjjjjjjjjjYYYjyyyyyyyy',
     'yyyyyyyyjeejyyyyyyyyyyyyyyy',
     'yyyyyyyyyyyyyyyyyyyyyyyyyyy',
@@ -120,6 +125,7 @@ export const HARBOR = region({
   loot: { '23,6': ['GOLD_BALL', 2] },
   back: [{ to: 'NIGHT_MARKET', tx: 9, ty: 2 }, { to: 'NIGHT_MARKET', tx: 10, ty: 2 }],
   next: 'GORGE',
+  trips: [[19, 18, 'LOTUS', 1, 20, 'RIGHT', '蓮池潭→'], [0, 14, 'KENTING', 38, 7, 'LEFT', '←墾丁', 15.05]],
   trainers: [
     { id: 'HB_FROG', name: '搬貨的青蛙', sprite: 'NPC_FROG', reward: 550, team: [t('LIFEGUARD', -1), t('CHEN_CAIYOU', -1), t('BRUCE_LEE', -1)],
       intro: ['搬貨的青蛙：「這櫃是進口人類，不能亂碰！」'], win: ['搬貨的青蛙：「報關單……濕掉了。」'], after: ['搬貨的青蛙：「右邊外海游下去有個冷凍貨櫃，裡面的人類不怕冷。」', '「標籤寫的是『冷凍肉』。別的地方抓不到喔。」'] },
@@ -161,11 +167,11 @@ export const GORGE = region({
     'tttttttttittttttttttttt~tt',
     'tiiiiiiiiiiiiiiiiiitti9iit',
     'tiBBiiRiEEEEiRiMMiittttttt',
-    'tiiiiiiiEEEEiiiiiiittttttt',
+    'iiiiiiiiEEEEiiiiiiittttttt',
     'tiiiiiNEEEEEENiiiiittiittt',
     'tiiiiiiii6iiiiiiiiiii6ii9t',
     'tttttttttittttttttttttittt',
-    'tiVVVViiiiii88iiiiittttttt',
+    'iiVVVViiiiii88iiiiittttttt',
     'tiVVVViiiiiiiiiRRiittttttt',
     'ttttttttieeitttttttttttttt',
     'tttttttttttttttttttttttttt',
@@ -174,6 +180,7 @@ export const GORGE = region({
   signs: [{ x: 20, y: 15, action: 'reset', lines: ['告示牌：「推錯了？敲三下，石頭會自己滾回去。」'] }],
   back: [{ to: 'HARBOR', tx: 9, ty: 2 }, { to: 'HARBOR', tx: 10, ty: 2 }],
   next: 'TOWER101',
+  trips: [[0, 18, 'QIXING', 1, 7, 'RIGHT', '←七星潭'], [0, 14, 'ALISHAN', 38, 24, 'LEFT', '←阿里山', 15.05]],
   trainers: [
     { id: 'GG_MONKEY', name: '搶背包的獼猴', sprite: 'NPC_MONKEY', reward: 750, team: [t('MASON', -1), t('GAARA', -1), t('BIAO_GE', 0, 'PRIME')],
       intro: ['搶背包的獼猴：「背包留下，人也留下！」'], win: ['獼猴：「吱……我只是想要裡面的香蕉。」'], after: ['獼猴：「人類以前叫我們不要搶。現在他們在籠子裡搶我的香蕉皮。」'] },
@@ -213,13 +220,13 @@ export const TOWER101 = region({
     'l~~~~~~~~~~~~~~~~~~l',
     'l~~~~~~~~~~~~~~~~9~l',
     'llllllllluLLllllllll',
-    'luuuuuuuuuuuuuuuuuul',
+    'uuuuuuuuuuuuuuuuuuul',
     'luBBuuuLVVVVLuuMMuul',
     'luuuuuuCVVVVCuuuuuul',
     'luuLuuuVVVVVVuuuLuul',
     'luuuuuuuuuuuuuuuuuul',
     'llllllllluLLllllllll',
-    'luEEEEuuuuuu88uuuuLl',
+    'uuEEEEuuuuuu88uuuuLl',
     'lmEEEEuuuuuuuuuLL79l',
     'lllllllluuuullllllll',
     'llllllllllllllllllll',
@@ -227,6 +234,8 @@ export const TOWER101 = region({
   loot: { '17,10': ['REVIVE', 2], '18,19': ['FEED', 2] },
   back: [{ to: 'GORGE', tx: 9, ty: 2 }, { to: 'GORGE', tx: 10, ty: 2 }],
   next: null,
+  trips: [[0, 18, 'JIUFEN', 1, 35, 'RIGHT', '←飛天客運・九份'], [0, 12, 'PINGXI', 38, 23, 'LEFT', '←飛天客運・平溪']],
+  floats: [['skybus', -0.9, 18], ['skybus', -0.9, 12]], // 掛在天燈下面的客運，停在樓頂外面
   entrySign: ['101 的最高點。整座城市的人類，看起來都像飼料。'],
   trainers: [
     { id: 'TW_RABBIT', name: '加班的兔子', sprite: 'NPC_RABBIT', reward: 1000, team: [t('WEATHERMAN', -1, 'PRIME'), t('IRON_FAN', 0, 'PRIME'), t('HANZO', 0, 'PRIME')],

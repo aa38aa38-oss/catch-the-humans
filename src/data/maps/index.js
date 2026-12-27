@@ -9,6 +9,7 @@
 // signs：看板、櫃台等「面對它按 A」會出現的文字；heal: true 是回復點；action: 'ranch' 打開養殖場管理（合成工廠）、'reset' 石頭歸位
 // stalls：養殖場的豬欄位置，收服的人類被關在裡面
 // labels：畫在地圖上的字
+// trip、tall：景點大地圖才有的，寫法見 trips.js
 // edge: true 是戶外：地圖外面會照最邊邊那一格繼續鋪，不會看到一片黑
 // 機關：rows 裡的 6 是可以推的大石頭、7 是可以砍的小樹、9 是寶箱（內容寫在 loot：{ 'x,y': [道具, 數量] }），
 //       8 是合成工廠（左右連兩格）、~ 是要會游泳才能下去的水。規則在 src/field.js
@@ -16,8 +17,9 @@ import { TPE_PLAZA, TPE_HALL, TPE_PLATFORM } from './taipei.js';
 import { RANCH } from './ranch.js';
 import { TRAIN_GYM } from './train.js';
 import { NIGHT_MARKET, HARBOR, GORGE, TOWER101 } from './regions.js';
+import { TRIPS } from './trips.js';
 
-export const MAPS = { TPE_PLAZA, TPE_HALL, TPE_PLATFORM, RANCH, TRAIN_GYM, NIGHT_MARKET, HARBOR, GORGE, TOWER101 };
+export const MAPS = { TPE_PLAZA, TPE_HALL, TPE_PLATFORM, RANCH, TRAIN_GYM, NIGHT_MARKET, HARBOR, GORGE, TOWER101, ...TRIPS };
 
 // 6、7、9 是放在地板上的東西：這裡換回地板，位置記進 objects
 const KIND = { 6: 'rock', 7: 'tree', 9: 'loot' };

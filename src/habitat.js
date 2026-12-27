@@ -1,6 +1,6 @@
 // 遇敵區的畫法：把 art/tiles/habitats.png 鋪到地圖上，外圍切圓角、描邊，再加會動的小特效。
 // 每張地圖用哪一種樣子，寫在地圖資料的 look（W 水、F 火、E 土、V 風、X 特殊地點、5 特殊地點的地標）。
-import { habitatArt, drawRegionTile, HABITAT_SIZE } from './scenes.js';
+import { habitatArt, drawRegionTile, drawObject, HABITAT_SIZE } from './scenes.js';
 
 const T = 32;
 const GROUND = 'WFEVX~';
@@ -13,12 +13,27 @@ const NEAR = { O: 'W', P: 'W', Q: 'F', d: 'F', N: 'E', m: 'E', C: 'V', 4: 'V', 5
 export const isHabitat = (t) => GROUND.includes(t) || t in NEAR;
 
 const cache = new Map();
+const R = 11; // 外角的圓角
+
+/** 描邊：只畫外圍，圓角跟著轉彎。l、r、u、d 是哪幾邊靠外面 */
+function outline(g, { l, r, u, d }, col, w) {
+  g.strokeStyle = col; g.lineWidth = w; g.beginPath();
+  if (u) { g.moveTo(l ? R : 0, 0); g.lineTo(r ? T - R : T, 0); }
+  if (d) { g.moveTo(l ? R : 0, T); g.lineTo(r ? T - R : T, T); }
+  if (l) { g.moveTo(0, u ? R : 0); g.lineTo(0, d ? T - R : T); }
+  if (r) { g.moveTo(T, u ? R : 0); g.lineTo(T, d ? T - R : T); }
+  if (u && l) { g.moveTo(0, R); g.arc(R, R, R, Math.PI, Math.PI * 1.5); }
+  if (u && r) { g.moveTo(T - R, 0); g.arc(T - R, R, R, -Math.PI / 2, 0); }
+  if (d && r) { g.moveTo(T, T - R); g.arc(T - R, T - R, R, 0, Math.PI / 2); }
+  if (d && l) { g.moveTo(R, T); g.arc(R, T - R, R, Math.PI / 2, Math.PI); }
+  g.stroke();
+}
 
 /** 一格的底圖（32×32，外角是圓的，透出下面的地板） */
 function build(m, t, tx, ty) {
   const at = (dx, dy) => m.rows[ty + dy]?.[tx + dx] ?? '#';
   const out = (dx, dy) => !isHabitat(at(dx, dy));
-  const l = out(-1, 0), r = out(1, 0), u = out(0, -1), d = out(0, 1), R = 11;
+  const l = out(-1, 0), r = out(1, 0), u = out(0, -1), d = out(0, 1);
   const c = document.createElement('canvas');
   c.width = c.height = T;
   const g = c.getContext('2d');
@@ -44,23 +59,36 @@ function build(m, t, tx, ty) {
       g.drawImage(img, sx, sy, HABITAT_SIZE, HABITAT_SIZE, 0, 0, T, T);
     }
   }
-  // 描邊：只畫外圍，圓角跟著轉彎
-  const line = (col, w) => {
-    g.strokeStyle = col; g.lineWidth = w; g.beginPath();
-    if (u) { g.moveTo(l ? R : 0, 0); g.lineTo(r ? T - R : T, 0); }
-    if (d) { g.moveTo(l ? R : 0, T); g.lineTo(r ? T - R : T, T); }
-    if (l) { g.moveTo(0, u ? R : 0); g.lineTo(0, d ? T - R : T); }
-    if (r) { g.moveTo(T, u ? R : 0); g.lineTo(T, d ? T - R : T); }
-    if (u && l) { g.moveTo(0, R); g.arc(R, R, R, Math.PI, Math.PI * 1.5); }
-    if (u && r) { g.moveTo(T - R, 0); g.arc(T - R, R, R, -Math.PI / 2, 0); }
-    if (d && r) { g.moveTo(T, T - R); g.arc(T - R, T - R, R, 0, Math.PI / 2); }
-    if (d && l) { g.moveTo(R, T); g.arc(R, T - R, R, Math.PI / 2, Math.PI); }
-    g.stroke();
-  };
-  line('rgba(24,20,28,0.55)', 9);
-  line(edge, 5);
+  outline(g, { l, r, u, d }, 'rgba(24,20,28,0.55)', 9);
+  outline(g, { l, r, u, d }, edge, 5);
   return c;
 }
+
+/** 整張畫好的地圖：地面已經在圖裡，遇敵區只在外圍描一圈淡淡的邊，再加會動的小特效 */
+export function drawZone(ctx, m, t, x, y, tx, ty, now) {
+  if (!GROUND.includes(t)) return;
+  const key = `${m.name}|${tx}|${ty}|zone`;
+  let c = cache.get(key);
+  if (c === undefined) {
+    const out = (dx, dy) => (m.rows[ty + dy]?.[tx + dx] ?? '#') !== t;
+    const s = { l: out(-1, 0), r: out(1, 0), u: out(0, -1), d: out(0, 1) };
+    c = null;
+    if (s.l || s.r || s.u || s.d) {
+      c = document.createElement('canvas');
+      c.width = c.height = T;
+      const g = c.getContext('2d');
+      outline(g, s, 'rgba(24,20,28,0.4)', 6);
+      outline(g, s, EDGE[t], 3);
+    }
+    cache.set(key, c);
+  }
+  const X = Math.round(x), Y = Math.round(y);
+  if (c) ctx.drawImage(c, X, Y);
+  fx(ctx, t, X, Y, now, noise(tx, ty));
+}
+
+/** 跟著格子位置固定的亂數，小特效才不會每格都一樣、也不會亂跳 */
+const noise = (tx, ty) => (k) => { const v = Math.sin((tx + k) * 12.9898 + (ty - k) * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 /** 畫一格遇敵區（或旁邊的擺設）。底下的地板要先畫好 */
 export function drawHabitat(ctx, m, t, x, y, tx, ty, now) {
@@ -69,7 +97,7 @@ export function drawHabitat(ctx, m, t, x, y, tx, ty, now) {
   if (!c) cache.set(key, (c = build(m, t, tx, ty)));
   const X = Math.round(x), Y = Math.round(y);
   ctx.drawImage(c, X, Y);
-  fx(ctx, t, X, Y, now, (k) => { const v = Math.sin((tx + k) * 12.9898 + (ty - k) * 78.233) * 43758.5453; return v - Math.floor(v); });
+  fx(ctx, t, X, Y, now, noise(tx, ty));
 }
 
 /** 會動的小特效：水波、火星、塵土、風、星光 */
@@ -134,6 +162,27 @@ export function drawFeet(ctx, m, t, x, y, now, moving) {
     ctx.strokeStyle = `rgba(240,252,255,${0.95 - k * 0.8})`;
     ctx.beginPath(); ctx.ellipse(x + 16, y + 28, 9 + k * 9, 3 + k * 3, 0, 0, Math.PI * 2); ctx.stroke();
   }
+}
+
+/** 整張地圖上空飄的東西：lantern 天燈、mist 山上的霧。跟著鏡頭慢一點移動，看起來才有遠近 */
+export function drawAir(ctx, kind, camX, camY, w, h, now) {
+  const wrap = (v, n) => ((v % n) + n) % n;
+  for (let i = 0; i < (kind === 'mist' ? 4 : 6); i++) {
+    const r = noise(i * 3 + 1, i + 2), k = 0.5 + r(1) * 0.4;
+    if (kind === 'lantern') {
+      const x = wrap(r(2) * (w + 80) - camX * k + Math.sin(now / 1700 + i) * 10, w + 80) - 40;
+      const y = wrap(r(3) * (h + 90) - camY * k - now * 0.012 * k, h + 90);
+      ctx.globalAlpha = 0.9;
+      drawObject(ctx, 'lantern', x, y, 0.3 + k * 0.25);
+    } else {
+      const x = wrap(r(2) * (w + 360) - camX * k + now * 0.009 * k, w + 360) - 180, y = wrap(r(3) * (h + 160) - camY * k, h + 160) - 80;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, 150);
+      g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.save(); ctx.translate(0, y * 0.6); ctx.scale(1, 0.4); ctx.fillRect(x - 150, y - 150, 300, 300); ctx.restore();
+    }
+  }
+  ctx.globalAlpha = 1;
 }
 
 /** 戰鬥時腳下的地面：把這一區的地面壓扁鋪成一塊橢圓 */

@@ -24,13 +24,15 @@ import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
 import { G, save, load, hasSave, newGame, teamInds, findHuman, findInd, healAll, TEAM_HUMANS, ALWAYS_LAST } from './save.js';
-import { explore, drawWorld, drawProp, placeAt, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
+import { explore, drawWorld, drawProp, placeAt, appear, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
 import { teamPower, trainerPower, trainerLevels } from './levels.js';
 import { hasSkill, isSeen, learnSkills, markVisited, removeObject, resetRocks } from './field.js';
 import { SKILLS, LANTERN_WISH } from './data/skills.js';
 import { STAGES, LANDING, nodeOf } from './data/stages.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
+import { TRIP_IDS, stampCount, firstTrip } from './trip.js';
+import { ALBUM, ALBUM_FULL, NEARBY } from './data/maps/trips.js';
 import { locate, radarNow } from './radar.js';
 import { radarScreen, drawRadar, recipeScreen, drawRecipes, drawEvolve, resetEvolve, callName } from './radar-screen.js';
 import { recipeTo } from './data/recipes.js';
@@ -42,7 +44,7 @@ import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { jukebox, drawJukebox } from './jukebox.js';
 import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
-import { loadScenes, battleBg, roomArt, drawObject } from './scenes.js';
+import { loadScenes, battleBg, roomArt, needRoom, drawObject } from './scenes.js';
 import { loadFx, cast, impact, endCast, drawFx, fxShake } from './battle-fx.js';
 import { drawFloor } from './habitat.js';
 import { playSynth, drawSynth } from './synth-scene.js';
@@ -65,7 +67,7 @@ let CARD = null; // 圖鑑卡
 let LOBBY = null; // 連線大廳
 let STORY = null; // 劇情的畫面 { img, prev, t0, title, cast }：cast 是站出來的角色
 let NOTICE = null; // 學到新能力時，地圖上方的標題
-const TOASTS = []; // 地圖上面跳出來的提示，一個接一個 { title, lines, col, until }，不用按鍵
+const TOASTS = []; // 地圖上面跳出來的提示，一個接一個 { title, lines, col, until, map 只在這張地圖才有用 }，不用按鍵
 let QUEST = null; // 已經提示過的任務
 const fx = { flash: 0, stripes: 0, stars: [] };
 
@@ -511,8 +513,8 @@ function drawLobby(now) {
 }
 
 /** 地圖上面跳出一個提示，幾秒後自己消失 */
-function toast(title, line, col = C.radar) {
-  TOASTS.push({ title, lines: wrap(line, W - 44).slice(0, 2), col });
+function toast(title, line, col = C.radar, map = null) {
+  TOASTS.push({ title, lines: wrap(line, W - 44).slice(0, 2), col, map });
 }
 
 /** 任務或雷達：上面一行字，加上指路的箭頭。雷達開著的時候先讓給雷達，畫面上才不會有兩個箭頭 */
@@ -520,7 +522,7 @@ function drawGuide(now) {
   const q = currentQuest(), r = radarNow();
   const up = (x) => x && now < x.until;
   const covered = [OW.banner, OW.title, OW.bubble].some(up); // 上面有別的東西時先讓開
-  if (TOASTS[0]?.until < now) TOASTS.shift();
+  if (TOASTS[0]?.until < now || (TOASTS[0]?.map ?? G.pos.map) !== G.pos.map) TOASTS.shift();
   const tip = TOASTS[0];
   if (tip && !covered) tip.until ??= now + 6000; // 真的看得到才開始算時間
   // 上面那排東西的底邊，箭頭要讓到它下面才不會疊在一起
@@ -555,6 +557,8 @@ function newQuestToast() {
   const quest = currentQuest();
   if (!quest || QUEST === quest) return;
   QUEST = quest;
+  const old = TOASTS.findIndex((t) => t.title.startsWith('新任務')); // 換地方就換任務了，還沒秀完的舊任務不用再秀
+  if (old >= 0) TOASTS.splice(old, 1);
   toast(`新任務：${questLabel(quest)}`, quest.tip, C.hpR);
   sfx('ping');
 }
@@ -678,17 +682,22 @@ async function playStory(pages, title = null) {
 }
 
 // ───────── 地圖（台北車站）與選單 ─────────
-const MAP_SONG = { RANCH: 'ranch', TRAIN_GYM: 'train', NIGHT_MARKET: 'night', HARBOR: 'harbor', GORGE: 'gorge', TOWER101: 'tower' };
-const mapSong = () => MAP_SONG[G.pos.map] ?? 'town';
+const MAP_SONG = {
+  RANCH: 'ranch', TRAIN_GYM: 'train', NIGHT_MARKET: 'night', HARBOR: 'harbor', GORGE: 'gorge', TOWER101: 'tower',
+  YANGMING: 'gorge', PALACE: 'tower', LOTUS: 'harbor', KENTING: 'harbor', QIXING: 'gorge', ALISHAN: 'gorge', JIUFEN: 'night', PINGXI: 'night',
+};
+const mapSong = (id = G.pos.map) => MAP_SONG[id] ?? 'town';
 
 async function world() {
-  placeAt(G.pos);
+  scene = 'world';
+  await appear(G.pos);
   for (;;) {
     scene = 'world';
     clearText();
     music(mapSong());
     await arrive();
     await checkQuest();
+    tripTip();
     const ev = await explore();
     if (ev.type === 'encounter') {
       await wildBattle(ev.area);
@@ -705,14 +714,16 @@ async function world() {
 const withAnimal = (str) => fill(str, { animal: nameOf(G.animal) });
 
 // ───────── 關卡劇情、新能力、飛天 ─────────
-/** 回到地圖時檢查：第一次來這一關就播劇情；有新能力就說明一下 */
+/** 回到地圖時檢查：第一次來這一關或這個景點就播劇情；有新能力就說明一下 */
 async function arrive() {
   markVisited();
-  const id = G.pos.map, stage = STAGES[id];
-  if (stage && !G.flags[`STORY:${id}`]) {
+  const id = G.pos.map, stage = STAGES[id], trip = MAPS[id].trip;
+  for (const w of MAPS[id].warps ?? []) needRoom(w.to); // 旁邊的景點先開始載圖，走過去才不用等
+  if ((stage || trip) && !G.flags[`STORY:${id}`]) {
+    const more = trip && firstTrip(id) ? ALBUM : [];
     G.flags[`STORY:${id}`] = true;
     save();
-    if (!G.flags[stage.boss]) await playStage(id); // 舊存檔已經打贏的關卡不用補看，想看可以從「地圖」看
+    if (trip || !G.flags[stage.boss]) await playStage(id, more); // 舊存檔已經打贏的關卡不用補看，想看可以從「地圖」看
   }
   const got = learnSkills();
   if (!got.length) return;
@@ -727,16 +738,25 @@ async function arrive() {
   clearText();
 }
 
-/** 播一關的開頭劇情：搭車過來，再看幾頁故事 */
-async function playStage(id) {
-  const s = STAGES[id];
-  music(MAP_SONG[id]);
+/** 旁邊有景點可以逛：第一次來到這張主線地圖時提一次，不用按鍵。剛開始玩的時候先不要分心 */
+function tripTip() {
+  const id = G.pos.map;
+  if (!NEARBY[id] || G.flags[`NEAR:${id}`] || Object.keys(G.best).length < 3) return;
+  G.flags[`NEAR:${id}`] = true;
+  toast('附近的景點', NEARBY[id], C.win, id);
+}
+
+/** 播一關或一個景點的開頭劇情：搭車過來，再看幾頁故事。more 是接在後面的 */
+async function playStage(id, more = []) {
+  const s = STAGES[id] ?? MAPS[id].trip;
+  music(mapSong(id));
   clearText();
+  await Promise.race([needRoom(id), sleep(4000)]); // 景點的背景圖
   if (s.ride) {
     scene = 'map';
     await ride({ ...s.ride, line: withAnimal(s.ride.line) });
   }
-  await playStory(s.pages, `第 ${Object.keys(STAGES).indexOf(id) + 1} 站　${MAPS[id].name}`);
+  await playStory([...s.pages, ...more], STAGES[id] ? `第 ${Object.keys(STAGES).indexOf(id) + 1} 站　${MAPS[id].name}` : `景點　${MAPS[id].name}`);
   scene = 'world';
   showTitle();
 }
@@ -753,6 +773,7 @@ async function openMap() {
 
 async function flyTo(id) {
   clearText();
+  needRoom(id); // 飛的時候順便載圖
   await fly(true);
   const from = nodeOf(G.pos.map), to = nodeOf(id);
   if (from !== to) {
@@ -761,10 +782,10 @@ async function flyTo(id) {
     await ride({ by: 'lantern', path: [[from.x, from.y], mid, [to.x, to.y]], line: withAnimal(`{animal}飛往${MAPS[id].name}。\n天燈上寫著「${LANTERN_WISH}」。`) });
   }
   const [x, y, dir] = LANDING[id];
-  placeAt({ map: id, x, y, dir });
-  save();
   OW.fade = 1;
   scene = 'world';
+  await appear({ map: id, x, y, dir });
+  save();
   music(mapSong());
   showTitle();
   await fly(false);
@@ -783,33 +804,48 @@ async function useObject({ kind, object: o }) {
   if (kind === 'rock') return say(hasSkill('PUSH') ? '一顆大石頭。直接朝它走過去，人類就會推。' : '一顆大石頭，動也不動。');
 }
 
+const BENTO = { ask: '要吃便當休息嗎？', yes: '吃便當', bye: '豬店員：「下次再來喔！」', done: '大家點了素食便當。排骨的部分，誰都沒有碰。' };
+
 async function talk(thing) {
   if (thing.trainer) return trainerTalk(thing.trainer);
   if (thing.object) return useObject(thing);
   if (thing.rescue) return rescueTalk(thing.rescue);
   if (thing.action === 'table') return tableTalk();
   if (thing.action === 'tower') return towerTalk();
+  if (thing.action === 'stamp') return stampTalk();
   for (const line of thing.lines ?? []) await say(withAnimal(line));
   if (thing.shop) return shopMenu();
   if (thing.action === 'reset') { resetRocks(); sfx('drop'); return say('轟隆轟隆……石頭都滾回原位了。'); }
   if (thing.action === 'ranch') return ranchMenu();
   if (thing.action === 'secret') return SAVE_LOCK.on ? say('你已經在暗門裡面了。') : secretDoor();
   if (!thing.heal) return;
-  show('要吃便當休息嗎？');
-  const i = await menu(['吃便當', '不用了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 });
-  if (i !== 0) {
-    await say('豬店員：「下次再來喔！」');
-    return;
-  }
+  const rest = thing.heal === true ? BENTO : thing.heal; // 景點的休息處有自己的說法
+  show(rest.ask);
+  if ((await menu([rest.yes, '不用了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return say(rest.bye);
   healAll();
   const laid = layBalls();
   G.respawn = { ...G.pos };
   if (!SAVE_LOCK.on) G.flags.RESTED = true;
   save();
   jingle('rest');
-  await say('大家點了素食便當。排骨的部分，誰都沒有碰。');
+  await say(rest.done);
   await say('隊伍的體力和招式次數全部回滿了！');
   if (laid) await say(`九層塔咯咯叫了兩聲，下了 ${laid} 顆寶貝球。`);
+}
+
+/** 景點的紀念章：蓋下去就記著。小獎勵和集滿的大獎由任務發（quests.js） */
+async function stampTalk() {
+  const { name, line } = MAPS[G.pos.map].trip.stamp, flag = `STAMP:${G.pos.map}`, book = () => `紀念章冊：${stampCount()}/${TRIP_IDS.length}`;
+  if (G.flags[flag]) return say(`「${name}」的紀念章，已經蓋過了。\n${book()}`);
+  G.flags[flag] = true;
+  save();
+  sfx('clank');
+  await say(`★ 蓋下了「${name}」的紀念章！\n${book()}`);
+  await say(withAnimal(line));
+  if (stampCount() < TRIP_IDS.length) return;
+  jingle('badge');
+  await playStory(ALBUM_FULL, '紀念章冊');
+  scene = 'world';
 }
 
 // ───────── 救援劇情（文字在 data/rescues.js，規則在 rescue.js）─────────
@@ -1172,6 +1208,7 @@ const pickGrade = async () => {
 const TOUR = [
   ['TPE_PLAZA', 5, 0], ['TPE_HALL', 8, 0], ['TPE_PLATFORM', 12, 0], ['RANCH', 12, 0], ['TRAIN_GYM', 14, 0],
   ['NIGHT_MARKET', 18, 1], ['HARBOR', 24, 2], ['GORGE', 30, 3], ['TOWER101', 35, 4],
+  ...TRIP_IDS.map((id, i) => [id, [12, 18, 24, 30, 35][i >> 1], i >> 1]), // 景點大地圖，一關兩個
 ];
 const BADGES = ['列車徽章', '火焰徽章', '海潮徽章', '磐石徽章'];
 
@@ -1226,7 +1263,8 @@ async function secretTour() {
   healAll();
   const [x, y, dir] = LANDING[id], pos = { map: id, x, y, dir };
   G.respawn = { ...pos };
-  placeAt(pos);
+  scene = 'world';
+  await appear(pos);
   await say('出發！路上按 B 可以回測試室。這裡做的事都不會存檔。');
 
   for (;;) {
@@ -2519,7 +2557,7 @@ async function afterBattle(joined, exp, wiped = false, { stay = false, brief = f
   }
   if (wiped) {
     healAll();
-    if (!stay) placeAt(G.respawn);
+    if (!stay) await appear(G.respawn);
   } else soup(teamInds(), (ind) => makeFighter(ind, 0, 0).stats.hp);
   save();
   return wiped ? 'lose' : 'done';

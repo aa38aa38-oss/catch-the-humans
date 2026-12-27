@@ -9,6 +9,7 @@ import { nodeOf } from './data/stages.js';
 import { RESCUES } from './data/rescues.js';
 import { saved, rescueOpen, tableReady, TABLE_AT } from './rescue.js';
 import { LIFT_AT } from './tower.js';
+import { TRIP_IDS, hasStamp, stampCount, stampAt, nextStamp } from './trip.js';
 
 const kinds = () => Object.keys(G.best).length;
 const badge = (b) => () => !!G.flags[`BADGE:${b}`];
@@ -20,6 +21,17 @@ const save = (id, reward) => {
 };
 
 const LIFT = [LIFT_AT.map, LIFT_AT.x, LIFT_AT.y];
+/** 景點大地圖的紀念章：走進那張地圖才會提示 */
+const stamp = (id) => {
+  const s = MAPS[id].trip.stamp;
+  return { ...q(`STAMP_${id}`, `蓋「${s.name}」的章`, s.tip, stampAt(id), () => hasStamp(id), s.gift), side: true, local: true, open: () => !!G.flags[`SEEN:${id}`] };
+};
+/** 十個章都蓋滿：蓋下第十個就領獎。打完四大天王還沒蓋滿的話，用箭頭帶去下一個還沒蓋的 */
+const ALL_STAMPS = {
+  ...q('STAMPS', '集滿十個景點紀念章', '每一關旁邊都有兩個景點，地標前面有紀念章。跟著箭頭去蓋。', null, () => stampCount() === TRIP_IDS.length, { GOLD_BALL: 5, FEED: 3 }, () => `${stampCount()}/${TRIP_IDS.length}`),
+  side: true, open: () => !!G.flags.CHAMPION || stampCount() === TRIP_IDS.length,
+  get at() { return stampAt(nextStamp()); },
+};
 
 export const QUESTS = [
   q('CATCH', '抓第一個人類', '走進水池、草皮、工地都會遇到人類。打到快倒，再丟寶貝球。', ['TPE_PLAZA', 6, 9], () => kinds() > 0, { BALL: 5 }),
@@ -40,6 +52,8 @@ export const QUESTS = [
   { ...q('TABLE', '回養殖場吃飯', '五隻牲畜在養殖場的圓桌等你。主位是空的。', [TABLE_AT.map, TABLE_AT.x, TABLE_AT.y], () => !!G.flags.TABLE, { GOLD_BALL: 3 }), side: true, open: tableReady },
   { ...q('LIFT', '搭 101 大樓的電梯', '老鷹的電梯可以搭了，就在台北101 入口的右邊。先打到第 10 層看看。', LIFT, () => G.tower >= 10, { GOLD_BALL: 2 }), side: true, open: () => !!G.flags.CHAMPION },
   { ...q('TOP', '登上第 101 層', '樓層越高，對手強化越多。用合成把隊伍養強，才上得去。', LIFT, () => G.tower >= 101, { money: 9999 }, () => `${G.tower}/101`), side: true, local: true, open: () => G.tower >= 10 },
+  ...TRIP_IDS.map(stamp),
+  ALL_STAMPS,
   q('DEX', '抓齊所有人類', '你已經是牧場之王了。剩下的人類，一個都別放過。', null, () => kinds() >= Object.keys(HUMANS).length, { money: 9999 },
     () => `${kinds()}/${Object.keys(HUMANS).length}`),
 ];

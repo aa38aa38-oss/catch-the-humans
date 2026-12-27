@@ -9,17 +9,19 @@ import { SKILLS } from './data/skills.js';
 import { HUMANS } from './data/humans.js';
 import { G, findHuman, badgeCount } from './save.js';
 import { guests } from './rescue.js';
+import { TRIP_IDS } from './trip.js';
 
 export const hasSkill = (id) => !!G.flags[`SKILL:${id}`];
 export const isSeen = (id) => !!G.flags[`SEEN:${id}`];
 
-/** 走訪順序：走到後面的地圖，表示前面的都去過了（養殖場是岔路，另外算） */
+/** 走訪順序：走到後面的地圖，表示前面的都去過了（養殖場和景點大地圖是岔路，另外算） */
 const ROUTE = ['TPE_PLAZA', 'TPE_HALL', 'TPE_PLATFORM', 'TRAIN_GYM', 'NIGHT_MARKET', 'HARBOR', 'GORGE', 'TOWER101'];
 /** 記下目前去過哪些地圖。舊存檔沒有紀錄，就從回復點和打贏過的訓練家推回去 */
 export function markVisited() {
   const been = (id) => isSeen(id) || G.pos.map === id || G.respawn.map === id || MAPS[id].npcs?.some((n) => n.trainer && G.flags[n.trainer.id]);
   ROUTE.slice(0, ROUTE.findLastIndex(been) + 1).forEach((id) => { G.flags[`SEEN:${id}`] = true; });
   if (G.flags.RANCHED || been('RANCH')) G.flags['SEEN:RANCH'] = true;
+  for (const id of TRIP_IDS) if (been(id)) G.flags[`SEEN:${id}`] = true;
 }
 
 /** 什麼時候學會 */
@@ -71,12 +73,12 @@ export function ground(m, x, y, swim = hasSkill('SWIM')) {
 export const passable = (m, x, y) => ground(m, x, y) && !npcAt(m, x, y) && !objectAt(x, y);
 
 // ───────── 推石頭 ─────────
-/** 把石頭往 (dx, dy) 推一格，推得動就回傳 true。石頭不能推進水裡，也不能堵住出口 */
+/** 把石頭往 (dx, dy) 推一格，推得動就回傳 true。石頭不能推進水裡，也不能堵住出口（左右兩邊的出口，連門口那一格也不行） */
 export function pushRock(rock, dx, dy) {
   const m = MAPS[G.pos.map];
   const free = (n) => { // 往前第 n 格放不放得下石頭
     const x = rock.x + dx * n, y = rock.y + dy * n;
-    return ground(m, x, y, false) && passable(m, x, y) && !m.warps?.some((w) => w.x === x && w.y === y);
+    return ground(m, x, y, false) && passable(m, x, y) && !m.warps?.some((w) => w.y === y && Math.abs(w.x - x) < 2);
   };
   // 訓練家看守的走道只有一格寬：後面還有兩格空地，石頭出得去才可以推進去，不然會塞住
   const gate = m.npcs?.some((n) => n.trainer && n.x === rock.x + dx && n.y === rock.y + dy);

@@ -10,7 +10,7 @@ export const TPE_PLAZA = {
     '*pVVVVppppppFFFFQ*p*',
     '*pVV4VppppppFFFFp*7*',
     '*pVVVVppppppFFFFppp*',
-    '*ppppppppppppppppppp',
+    'pppppppppppppppppppp',
     '*pWWWWWppppppEEEEmp*',
     '*pWOOWWppppppEEEEEp*',
     '*pWOOWWppppppNEEEEp*',
@@ -30,6 +30,7 @@ export const TPE_PLAZA = {
     { x: 9, y: 1, to: 'TPE_HALL', tx: 8, ty: 13, dir: 'UP' },
     { x: 10, y: 1, to: 'TPE_HALL', tx: 9, ty: 13, dir: 'UP' },
     { x: 19, y: 6, to: 'RANCH', tx: 1, ty: 7, dir: 'RIGHT' },
+    { x: 0, y: 6, to: 'XIMEN', tx: 38, ty: 14, dir: 'LEFT' },
   ],
   npcs: [
     {
@@ -43,7 +44,7 @@ export const TPE_PLAZA = {
     { x: 9, y: 0, lines: ['台北車站。每天有幾十萬個人類從這裡經過。', '對{animal}來說，這裡就是一座巨大的牧場。'] },
     { x: 10, y: 0, lines: ['台北車站。每天有幾十萬個人類從這裡經過。', '對{animal}來說，這裡就是一座巨大的牧場。'] },
   ],
-  labels: [{ x: 10, y: 0.25, text: '台北車站' }, { x: 17.5, y: 5.3, text: '養殖場→' }, { x: 13.5, y: 15.1, text: '★馬路天坑' }],
+  labels: [{ x: 10, y: 0.25, text: '台北車站' }, { x: 17.5, y: 5.3, text: '養殖場→' }, { x: 1.4, y: 5.3, text: '←西門町' }, { x: 13.5, y: 15.1, text: '★馬路天坑' }],
 };
 
 export const TPE_HALL = {

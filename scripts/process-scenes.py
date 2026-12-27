@@ -6,7 +6,7 @@
 - art/source/rooms/地圖代號.png（16:9，一格 84 像素）→ art/rooms/地圖代號.png（整張地圖一張圖，一格 32 像素）
   有 代號_FRONT.png（同一張圖多畫了前景，例如鐵欄杆）的話，比對兩張圖，把前景單獨取出來蓋在人物前面
 - art/source/tiles/habitats.png、specials.png（各 4×4）→ art/tiles/habitats.png：遇敵區的地面和擺設，一塊 64×64，順序見 src/scenes.js 的 HABITAT
-- art/source/tiles/objects.png（白底，4×3）→ art/tiles/objects.png：地圖物件（樹、石頭、寶箱、工廠、交通工具），去背，一格 64×64，順序見 src/scenes.js 的 OBJECTS
+- art/source/tiles/objects.png（白底，4×3）、sheets/rescue_cast.png、sheets/trip_objects.png → art/tiles/objects.png：地圖物件（樹、石頭、寶箱、工廠、交通工具、景點擺設），去背，一格 64×64，順序見 src/scenes.js 的 OBJECTS
 - art/source/full/代號.png（4:3）→ art/bg/代號.png（整個畫面 384×288，例如合成機）
 - art/source/tiles/taipei.png（4×4 白邊分隔的圖塊表）→ art/tiles/atlas.png（一排 32×32 圖塊，順序見 src/scenes.js）
 """
@@ -170,6 +170,7 @@ def room(path):
 # 地圖物件：在遊戲裡的寬、高上限（像素），照這個大小縮，靠下置中放進 64×64 的格子
 OBJECT_SIZE = [(38, 40), (30, 29), (26, 22), (27, 26), (64, 64), (44, 52), (14, 16), (28, 32), (60, 30), (50, 32), (58, 30), (30, 32)]
 PROP_SIZE = [(42, 41), (64, 47), (36, 58)]   # 救援劇情的道具（sheets/rescue_cast.png 第二排後三格）：湯鍋、大圓桌、電梯
+TRIP_SIZE = [(38, 46), (36, 48), (26, 60), (34, 56), (64, 64), (56, 60)]   # 景點的擺設（sheets/trip_objects.png，3×2）：紀念章台、奉茶桶、客運站牌、販賣機、飛天客運、紀念品攤
 
 def cut_object(cell, limit, clear=0):
     """去背、縮小一個物件。clear：上面幾成高度的白底整片去掉（樹枝之間、吊環裡面圍起來的地方）"""
@@ -194,16 +195,20 @@ def cut_object(cell, limit, clear=0):
     small = ImageEnhance.Contrast(ImageEnhance.Color(small).enhance(1.08)).enhance(1.06); small.putalpha(a)
     return small
 
-def objects(path, props, S=64):
+def objects(path, props, trips, S=64):
     im = Image.open(path).convert('RGB'); w, h = im.size; cw, ch = w // 4, h // 3
-    out = Image.new('RGBA', (S * 4, S * 4))
+    out = Image.new('RGBA', (S * 4, S * 6))
     def put(i, small): out.alpha_composite(small, ((i % 4) * S + (S - small.width) // 2, i // 4 * S + S - small.height))
     for i, size in enumerate(OBJECT_SIZE):
         c, r = i % 4, i // 4
         put(i, cut_object(im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)), size, {0: 1, 4: 1, 6: 0.32}.get(i, 0)))
     im = Image.open(props).convert('RGB'); w, h = im.size; cw, ch = w // 4, h // 2
     for i, size in enumerate(PROP_SIZE): put(12 + i, cut_object(im.crop(((i + 1) * cw, ch, (i + 2) * cw, h)), size, 1 if i == 1 else 0))
-    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：15 個物件')
+    im = Image.open(trips).convert('RGB'); w, h = im.size; cw, ch = w // 3, h // 2
+    for i, size in enumerate(TRIP_SIZE):
+        c, r = i % 3, i // 3
+        put(15 + i, cut_object(im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)), size, {1: 0.45, 2: 1, 4: 0.75, 5: 1}.get(i, 0)))
+    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：21 個物件')
 
 # 救援劇情的分鏡：一張大圖 2×2 格（白線分開）→ 切成一格一張放進 art/source/bg/，再照戰鬥背景的做法縮小
 STORY = {'rescue_scenes1': ['COOK_PIG', 'COOK_HEN', 'COOK_DUCK', 'COOK_GOAT'],
@@ -212,10 +217,15 @@ STORY = {'rescue_scenes1': ['COOK_PIG', 'COOK_HEN', 'COOK_DUCK', 'COOK_GOAT'],
          # 101 層挑戰的樓層（戰鬥背景），最後兩張是電梯裡面和頂樓
          'tower_floors1': ['FLOOR_LOBBY', 'FLOOR_FOOD', 'FLOOR_FREEZER', 'FLOOR_BUILD'],
          'tower_floors2': ['FLOOR_FAN', 'FLOOR_OFFICE', 'FLOOR_CANTEEN', 'FLOOR_CLINIC'],
-         'tower_floors3': ['FLOOR_ARCHIVE', 'FLOOR_BALL', 'FLOOR_LIFT', 'FLOOR_TOP']}
-def colours(name): return {'COOK': 256, 'TRUTH': 256, 'END': 256, 'FLOOR': 128}.get(name.split('_')[0], 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
+         'tower_floors3': ['FLOOR_ARCHIVE', 'FLOOR_BALL', 'FLOOR_LIFT', 'FLOOR_TOP'],
+         # 景點大地圖的戰鬥背景，最後兩張是飛天客運和紀念章冊
+         'trip_scenes1': ['XIMEN', 'ZOO', 'YANGMING', 'PALACE'],
+         'trip_scenes2': ['LOTUS', 'KENTING', 'QIXING', 'ALISHAN'],
+         'trip_scenes3': ['JIUFEN', 'PINGXI', 'TRIP_BUS', 'TRIP_ALBUM']}
+def colours(name): return {'COOK': 256, 'TRUTH': 256, 'END': 256, 'FLOOR': 128, 'TRIP': 192}.get(name.split('_')[0], 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
 def story():
     for sheet, names in STORY.items():
+        if want[1:] and sheet not in want: continue   # 只重做指定的幾張：python scripts/process-scenes.py story trip_scenes1
         im = Image.open(os.path.join(SRC, 'sheets', sheet + '.png')).convert('RGB'); w, h = im.size
         for i, name in enumerate(names):
             c, r = i % 2, i // 2; cell = im.crop((c * w // 2, r * h // 2, (c + 1) * w // 2, (r + 1) * h // 2))
@@ -234,7 +244,7 @@ if 'tiles' in want:
     tiles(os.path.join(SRC, 'tiles/taipei.png'))
     region_tiles(os.path.join(SRC, 'tiles/regions.png'))
 if 'habitats' in want: habitats([os.path.join(SRC, 'tiles', n + '.png') for n in ('habitats', 'specials')])
-if 'objects' in want: objects(os.path.join(SRC, 'tiles/objects.png'), os.path.join(SRC, 'sheets/rescue_cast.png'))
+if 'objects' in want: objects(os.path.join(SRC, 'tiles/objects.png'), os.path.join(SRC, 'sheets/rescue_cast.png'), os.path.join(SRC, 'sheets/trip_objects.png'))
 if 'full' in want:
     for f in sorted(glob.glob(os.path.join(SRC, 'full/*.png'))): full(f)
 if 'rooms' in want:

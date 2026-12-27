@@ -2,7 +2,7 @@
 // 操作：◀▶ 換分類、▲▼ 選商品、A 決定、B 離開。選數量時 ◀▶ 加減 1、▲▼ 加減 10。
 import { ITEMS, SHOP, SHOP_CATS, BONUS_EVERY, sellPrice } from './data/items.js';
 import { G, save, addItem, itemCount, badgeCount } from './save.js';
-import { W, H, ctx, C, FONT, text, box, sfx, waitKey, say, clearText } from './ui.js';
+import { W, H, ctx, C, FONT, text, wrap, box, sfx, waitKey, say, clearText } from './ui.js';
 
 const TABS = [...SHOP_CATS, '賣出'];
 const ROWS = 5;
@@ -52,14 +52,7 @@ export function drawShop() {
     text('◀▶ ±1　▲▼ ±10　A 決定　B 取消', 18, 252, C.soft);
   } else {
     const desc = id && (selling || !locked(id)) ? ITEMS[id].desc : '打贏天王拿到徽章，才有進貨。';
-    // 說明最多兩行
-    ctx.font = FONT;
-    let line = '', y = 220;
-    for (const ch of desc) {
-      if (ctx.measureText(line + ch).width > W - 36) { text(line, 18, y); line = ''; y += 22; }
-      line += ch;
-    }
-    text(line, 18, y);
+    wrap(desc, W - 36).forEach((line, i) => text(line, 18, 220 + i * 22)); // 說明最多兩行
     text(`錢包 ${G.money} 元`, W - 18, 264, C.ink, FONT, 'right');
     text(ITEMS[id]?.kind === 'ball' && !selling ? `球類每買 ${BONUS_EVERY} 個送 1 顆寶貝球` : '◀▶ 換分類　B 離開', 18, 264, C.soft);
   }
