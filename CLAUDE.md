@@ -22,6 +22,7 @@
 - 哪裡會遇敵、牲畜專用道：`src/wild.js`；星級：`src/stars.js`；收服節奏：`src/capture.js`
 - 徽章：資料 `src/data/badges.js`、畫面 `src/badge-screen.js`、圖 `python scripts/process-badges.py`；存檔 5 格的畫面：`src/slots-screen.js`
 - 雷達：規則 `src/radar.js`；雷達清單、配方筆記、能力畫面的「進化」頁 `src/radar-screen.js`
+- 主線故事：文字 `src/data/story.js`（開場、圖卡、勁敵、結局）、規則 `src/story.js`；天王本領：`src/tricks.js`，難度用 `node scripts/balance.mjs 300 boss` 看
 - 救援劇情：文字 `src/data/rescues.js`、規則 `src/rescue.js`（覺醒的人類、救出來的牲畜、圓桌結局）；流程在 `main.js` 的 `rescueTalk`、`tableTalk`
 - 101 層挑戰：文字與樓層 `src/data/tower.js`、規則 `src/tower.js`、電梯畫面 `src/tower-screen.js`；流程在 `main.js` 的 `towerTalk`、`climb`；難度用 `node scripts/balance.mjs 150 tower` 看
 - 等級規則：`src/levels.js`（野生、訓練家都跟著隊伍走，不要寫死等級）；改數值後跑 `node scripts/balance.mjs` 看勝率

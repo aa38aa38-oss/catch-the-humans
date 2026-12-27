@@ -15,6 +15,7 @@ import { STORY_ART, BATTLE_BG, BIG_ROOMS } from './scenes.js';
 import { TRIP_IDS, stampCount } from './trip.js';
 import { ALBUM, ALBUM_FULL, NEARBY } from './data/maps/trips.js';
 import { currentQuest, claimQuest, QUESTS } from './quests.js';
+import { RIVAL_AT } from './story.js';
 
 const assert = (c, m) => { if (!c) { console.error('✘ ' + m); process.exit(1); } };
 const WAYS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -82,6 +83,12 @@ for (const id of REGIONS) {
   assert(m.signs.filter((s) => s.heal || s.shop).every((s) => r.near(s.x, s.y)), `${id}：走不到便當店或超商`);
   G.flags[second.trainer.id] = true;
   r = walk(id, door);
+  const rival = RIVAL_AT.find((x) => x.map === id);
+  if (rival) { // 勁敵站在天王正前面，要先打贏牠
+    assert(r.near(rival.x, rival.y) && !r.near(boss.x, boss.y), `${id}：勁敵沒有擋在天王前面`);
+    G.flags[`RIVAL:${rival.n}`] = true;
+    r = walk(id, door);
+  }
   assert(r.near(boss.x, boss.y), `${id}：走不到天王面前`);
   assert(!m.warps.some((w) => w.y === 1 && r.has(w.x, w.y)), `${id}：沒打贏天王就能到下一關`);
   G.flags[boss.trainer.id] = true;

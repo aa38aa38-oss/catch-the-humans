@@ -335,6 +335,7 @@ function typeOut() {
     waiters.add(f);
     const iv = setInterval(() => {
       const T = UI.text;
+      if (!T) { clearInterval(iv); waiters.delete(f); return res(); } // 字已經被收走了
       T.n = skip || aHeld ? T.total : T.n + 1;
       if (T.n >= T.total) { clearInterval(iv); waiters.delete(f); res(); }
     }, TEXT_SPEEDS[textSpeed]);

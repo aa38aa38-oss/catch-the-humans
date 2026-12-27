@@ -99,7 +99,6 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
 {
   const { QUESTS, currentQuest, claimQuest, questPoint } = await import('./quests.js');
   const { ITEMS } = await import('./data/items.js');
-  const { INTRO } = await import('./data/text.js');
   const { G } = await import('./save.js');
   for (const q of QUESTS) {
     for (const id of Object.keys(q.reward)) assert(id === 'money' || ITEMS[id], `${q.id} 的獎勵 ${id} 不存在`);
@@ -108,11 +107,6 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
     const [map, x, y] = q.at;
     assert(MAPS[map].rows[y]?.[x], `${q.id} 的箭頭指到地圖外`);
     for (const from of Object.keys(MAPS)) assert(questPoint(q, from), `從 ${from} 找不到去 ${map} 的路`);
-  }
-  for (const [art, line] of INTRO) {
-    assert(STORY_ART.includes(art), art);
-    const ls = line.split('\n');
-    assert(ls.length <= 2 && ls.every((l) => l.replace('{animal}', '奇異果').length <= 21), `開場文字太長：${line}`);
   }
   const keep = JSON.stringify(G);
   // 新遊戲：第一個任務 → 抓到人就完成

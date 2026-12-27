@@ -24,7 +24,7 @@ const anySaved = () => RESCUES.some((r) => saved(r.id));
 
 /** 地圖 → [{ when 什麼時候看得到, npc }]。prop：畫成道具（pot 坐著牲畜的鍋子、table 圓桌），角色圖用 sprite */
 const GUESTS = new Map();
-const guest = (map, when, npc) => GUESTS.set(MAPS[map], [...(GUESTS.get(MAPS[map]) ?? []), { when, npc }]);
+export const guest = (map, when, npc) => GUESTS.set(MAPS[map], [...(GUESTS.get(MAPS[map]) ?? []), { when, npc }]);
 for (const r of RESCUES) {
   const [map, x, y] = r.at, [sx, sy] = SEATS[r.id];
   guest(map, () => cooking(r.id), { x, y, sprite: r.who, awake: true, rescue: r });

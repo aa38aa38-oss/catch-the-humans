@@ -107,7 +107,7 @@ async function placeScreen(node) {
     }
     sfx('blip');
     const id = list[i];
-    const items = [hasSkill('FLY') && '飛過去', (STAGES[id] || MAPS[id].trip) && '看劇情', '返回'].filter(Boolean);
+    const items = [hasSkill('FLY') && '飛過去', (STAGES[id] || MAPS[id].trip || id === 'TPE_PLAZA') && '看劇情', '返回'].filter(Boolean);
     const pick = items[await menu(items, { x: 252, y: 176 - items.length * 26, w: 128, h: items.length * 26 + 22, rowH: 26 })];
     if (pick === '飛過去') return { fly: id };
     if (pick === '看劇情') return { story: id };

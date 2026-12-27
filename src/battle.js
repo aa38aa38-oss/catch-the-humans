@@ -13,6 +13,7 @@ import { TEXT } from './data/text.js';
 import { nextRandom } from './rng.js';
 import { boostMult, boostedName } from './ranch.js';
 import { wildLevel } from './levels.js';
+import { startTrick, trickSwitch, trickDamage, trickAim, trickHit, trickUsed, trickTurn } from './tricks.js';
 
 export const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
 export const pick = (arr, rnd = Math.random) => arr[Math.floor(rnd() * arr.length)];
@@ -60,9 +61,10 @@ export function makeFighter(ind, side, slot, levelOverride) {
  * @param mode 'wild' 野生 / 'pvp' 連線
  * @param seed 32 位元整數種子
  * @param teams [[個體...], [個體...]]，每隊第一個先上場
+ * @param trick 天王的本領 { id, rank }（tricks.js），沒有就不寫
  */
-export function createBattle({ mode, seed, teams, level }) {
-  return {
+export function createBattle({ mode, seed, teams, level, trick }) {
+  const state = {
     mode,
     rng: seed >>> 0,
     turn: 0,
@@ -73,6 +75,8 @@ export function createBattle({ mode, seed, teams, level }) {
     need: [],
     winner: null, // 0 / 1 / -1（平手）
   };
+  if (trick) startTrick(state, trick);
+  return state;
 }
 
 export const active = (state, s) => state.sides[s].team[state.sides[s].active];
@@ -115,6 +119,7 @@ export function chooseAiAction(state, s) {
     if (m.kind === 'attack') w = 2 + (e?.status === 'burn' && foe.status ? -1 : 0);
     if (e?.heal) w = me.hp < me.stats.hp * 0.5 && me.healsUsed < 3 ? 3 : 0; // 每場最多回血 3 次
     if (e?.stat && e.target === 'self') w = me.stages[e.stat] >= 2 ? 0 : 0.8;
+    if (state.trick?.ready && s === 1 && m.kind !== 'attack') w = 0; // 蓄力之後一定會出手
     if (me.pp[index] <= 0) w = 0;
     return { index, w };
   });
@@ -201,7 +206,7 @@ function useMove(state, user, target, moveIndex, events) {
 
   const selfOnly = move.kind === 'status' && move.effect?.target !== 'foe';
   if (!selfOnly && move.accuracy !== null) {
-    const hitChance = (move.accuracy / 100) * accMult(user.stages.acc);
+    const hitChance = (move.accuracy / 100) * accMult(user.stages.acc) * trickAim(state, user, move);
     if (r() >= hitChance) {
       swing.miss = true;
       events.push({ t: 'text', text: TEXT.miss });
@@ -221,11 +226,14 @@ function useMove(state, user, target, moveIndex, events) {
   let dealt = 0;
   for (let i = 0; i < n && target.hp > 0; i++) {
     const d = damageOf(user, target, move, r);
+    const k = trickDamage(state, user, target, move);
+    if (k !== 1) d.dmg = Math.max(1, Math.round(d.dmg * k));
     mult = d.mult;
     dealt += Math.min(target.hp, d.dmg);
     target.hp = Math.max(0, target.hp - d.dmg);
     landed++;
     events.push({ t: 'hit', side: target.side, hp: target.hp, mult, n: i });
+    trickHit(state, user, move, events);
   }
   if (mult > 1) events.push({ t: 'text', text: TEXT.superEffective });
   if (mult < 1) events.push({ t: 'text', text: TEXT.notEffective });
@@ -246,13 +254,14 @@ function useMove(state, user, target, moveIndex, events) {
   }
 }
 
-/** 換人：能力變化清除，異常狀態保留（跟寶可夢一樣） */
-function doSwitch(state, s, slot, events) {
+/** 換人：能力變化清除，異常狀態保留（跟寶可夢一樣）。free：倒下補位 */
+function doSwitch(state, s, slot, events, free = false) {
   const side = state.sides[s];
   const out = side.team[side.active];
   out.stages = { atk: 0, def: 0, acc: 0 };
   side.active = slot;
   events.push({ t: 'switch', side: s, slot, from: out.slot, status: active(state, s).status });
+  trickSwitch(state, s, active(state, s), events, free);
 }
 
 const validSwitch = (state, s, slot) =>
@@ -320,7 +329,9 @@ export function runTurn(state, actions) {
     const user = active(state, s);
     const target = active(state, 1 - s);
     if (user.hp <= 0 || target.hp <= 0) continue;
+    const awake = user.status !== 'sleep';
     useMove(state, user, target, acts[s].index, events);
+    if (awake) trickUsed(state, user, events);
   }
 
   // 3. 回合結束：燒傷
@@ -331,6 +342,7 @@ export function runTurn(state, actions) {
     events.push({ t: 'text', text: fill(TEXT.burnTick, { user: tag(f) }) });
     events.push({ t: 'hit', side: s, hp: f.hp, mult: 1 });
   }
+  trickTurn(state, active(state, 1), events);
 
   checkFaints(state, events);
   return events;
@@ -341,7 +353,7 @@ export function replace(state, choices) {
   const events = [];
   for (const s of state.need) {
     const slot = validSwitch(state, s, choices[s]) ? choices[s] : aliveSlots(state, s)[0];
-    doSwitch(state, s, slot, events);
+    doSwitch(state, s, slot, events, true);
   }
   state.need = [];
   return events;

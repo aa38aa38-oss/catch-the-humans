@@ -40,7 +40,7 @@ export const TRAIN_GYM = {
     {
       x: 20, y: 2, sprite: 'PIGEON', sit: { x: 20, y: 1 },
       trainer: {
-        id: 'TRAIN_LEADER', sprite: 'PIGEON', name: '鴿子列車長', reward: 500, badge: '列車徽章', leader: true,
+        id: 'TRAIN_LEADER', sprite: 'PIGEON', name: '鴿子列車長', reward: 500, badge: '列車徽章', leader: true, trick: 'TICKET',
         team: [t('FIREFIGHTER', -1, 'PRIME'), t('IRON_FAN', -1), t('ACE', -1), t('THING', 1, 'PRIME')],
         intro: [
           '鴿子列車長：「各位旅客您好，本列車開往終點站——屠宰場。」',

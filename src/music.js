@@ -59,6 +59,15 @@ const SONGS = {
     E5:4 A5:4 C6:4 E6:4   F6:6 E6:2 C6:8   D6:4 B5:4 G5:4 B5:4   C6:16` },
 };
 
+/** 只有合成版的曲子（四個配樂版本都一樣）：垃圾車的《給愛麗絲》，三拍，bar 是一小節幾格 */
+const TRUCK = {
+  garbage: { bpm: 126, bar: 12, bass: 'elise', arp: null, drum: null, chords: '- - Am E Am - Am E Am C G Am E - - Am E Am', lead: `
+    -:8 E6:2 D#6:2   E6:2 D#6:2 E6:2 B5:2 D6:2 C6:2   A5:4 -:2 C5:2 E5:2 A5:2   B5:4 -:2 E5:2 G#5:2 B5:2   C6:4 -:2 E5:2 E6:2 D#6:2
+    E6:2 D#6:2 E6:2 B5:2 D6:2 C6:2   A5:4 -:2 C5:2 E5:2 A5:2   B5:4 -:2 E5:2 C6:2 B5:2   A5:4 -:2 B5:2 C6:2 D6:2
+    E6:6 G5:2 F6:2 E6:2   D6:6 F5:2 E6:2 D6:2   C6:6 E5:2 D6:2 C6:2   B5:4 -:2 E5:2 E6:2 D#6:2
+    -:2 E6:2 D#6:2 E6:2 D#6:2 -:2   E6:2 D#6:2 E6:2 B5:2 D6:2 C6:2   A5:4 -:2 C5:2 E5:2 A5:2   B5:4 -:2 E5:2 C6:2 B5:2   A5:12` },
+};
+
 /** 只播一次的短曲（戰鬥勝利、收服、升級、回復） */
 const JINGLES = {
   victory: { bpm: 150, notes: 'G5:2 G5:2 G5:2 C6:6 A#5:2 C6:2 D6:2 E6:10' },
@@ -85,6 +94,7 @@ export function parseNotes(str) {
 }
 /** 和弦 → 三個音的 MIDI 半音（根音在第 3 個八度） */
 function chord(name) {
+  if (name === '-') return null; // 這一小節沒有伴奏
   const m = name.match(/^([A-G][#b]?)(m?)$/);
   const root = 48 + STEPS[m[1]];
   return [root, root + (m[2] ? 3 : 4), root + 7];
@@ -98,6 +108,7 @@ const BASS = {
   slow: [[0, 8, 0], [8, 8, 2]],
   eighth: [0, 2, 4, 6, 8, 10, 12, 14].map((i) => [i, 1.5, i % 4 ? 2 : 0]),
   drive: [0, 2, 4, 6, 8, 10, 12, 14].map((i) => [i, 1.5, i % 4 === 2 ? 3 : 0]),
+  elise: [[0, 2, 0], [2, 2, 2], [4, 3, 3]],
 };
 const ARP = {
   up: [0, 2, 4, 6, 8, 10, 12, 14].map((i, k) => [i, 1.5, [0, 1, 2, 3][k % 4]]),
@@ -177,11 +188,11 @@ function drum(dest, kind, t) {
 
 /** 備用：即時合成的曲子 */
 function startSynth(ver, name) {
-  const song = SONGS[name];
+  const song = TRUCK[name] ?? SONGS[name], size = song.bar ?? 16;
   const chords = song.chords.split(' ').map(chord);
   const lead = parseNotes(song.lead);
   const step = 60 / song.bpm / 4;
-  const total = chords.length * 16;
+  const total = chords.length * size;
   const gain = ac.createGain();
   gain.connect(out);
   let pos = 0, when = ac.currentTime + 0.08;
@@ -189,11 +200,11 @@ function startSynth(ver, name) {
     // 分頁在背景時 setInterval 會變慢：落後太多就從現在接著排，不要一次補一大串
     if (when < ac.currentTime) when = ac.currentTime + 0.05;
     while (when < ac.currentTime + 0.4) {
-      const bar = Math.floor(pos / 16), i = pos % 16, c = chords[bar];
+      const bar = Math.floor(pos / size), i = pos % size, c = chords[bar];
       const note = (k) => (k === 3 ? c[0] + 12 : c[k]);
       for (const n of lead) if (n.at === pos && n.f) tone(gain, 'square', n.f, when, n.len * step * 0.95, 0.045);
-      for (const [at, len, k] of BASS[song.bass]) if (at === i) tone(gain, 'triangle', mf(note(k) - 12), when, len * step, 0.11);
-      for (const [at, len, k] of ARP[song.arp] ?? []) if (at === i) tone(gain, 'square', mf(note(k) + 12), when, len * step, 0.014);
+      for (const [at, len, k] of BASS[song.bass]) if (c && at === i) tone(gain, 'triangle', mf(note(k) - 12), when, len * step, 0.11);
+      for (const [at, len, k] of ARP[song.arp] ?? []) if (c && at === i) tone(gain, 'square', mf(note(k) + 12), when, len * step, 0.014);
       const d = DRUMS[song.drum]?.[i];
       if (d && d !== '.') drum(gain, d, when);
       pos = (pos + 1) % total;
@@ -273,6 +284,7 @@ function sync() {
   const want = muted ? null : trial ?? (enabled && now ? { ver: version, name: now } : null);
   if (playing && (playing.name !== want?.name || playing.ver !== want?.ver)) stop();
   if (playing || !want || !ctxReady() || ac.state !== 'running') return;
+  if (TRUCK[want.name]) { playing = startSynth(want.ver, want.name); return; }
   const f = file(want.ver, want.name);
   if (f.buf) playing = startFile(want.ver, want.name, f.buf);
   else if (f.failed) playing = startSynth(want.ver, want.name);
@@ -347,7 +359,7 @@ export function toggleMusic() {
 }
 export const SONG_NAMES = Object.keys(SONGS);
 export const JINGLE_NAMES = Object.keys(JINGLES);
-export const songData = (name) => SONGS[name];
+export const songData = (name) => SONGS[name] ?? TRUCK[name];
 
 // 瀏覽器規定：要使用者按過一次才能出聲
 if (typeof window !== 'undefined') {

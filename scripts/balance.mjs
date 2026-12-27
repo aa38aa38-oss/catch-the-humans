@@ -1,5 +1,5 @@
 // 平衡檢查：用電腦自動對戰，看每一位訓練家的勝率，以及整趟玩下來的升級速度。
-// 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300] [只看哪一部分：trainer、trip（景點的對手）、rescue、tower、exp]
+// 用法：node scripts/balance.mjs [每位訓練家打幾場，預設 300] [只看哪一部分：trainer、boss（天王的本領和勁敵）、trip（景點的對手）、rescue、tower、exp]
 // 「玩家」的模擬：隊伍是目前走得到的地方抓得到的人類，八成時候會選傷害最高的招，屬性被剋時一半機會換人，不用道具。
 // 有合成的玩家，隊伍裡會有幾隻是目前材料湊得齊的進化人類（MADE）。
 import { MAPS } from '../src/data/maps/index.js';
@@ -15,6 +15,8 @@ import { RECIPES } from '../src/data/recipes.js';
 import { RESCUES } from '../src/data/rescues.js';
 import { ZONES } from '../src/data/tower.js';
 import { guardOf, guardTeam, mirrorTeam, nextFloor, isBoss } from '../src/tower.js';
+import { RIVAL_TEAMS, RIVAL_PLUS } from '../src/data/story.js';
+import { trickAim, trickDamage } from '../src/tricks.js';
 
 const N = Number(process.argv[2]) || 300, ONLY = process.argv[3];
 const part = (name) => !ONLY || ONLY === name;
@@ -47,25 +49,30 @@ function team(n, top, { counter = null, synth = 0, gaps = [0, 1, 2, 3, 4, 3] } =
   while (seen.size < TEAM_HUMANS) seen.add(one(p));
   return [...[...seen].map((s, i) => createIndividual('human', s, Math.max(3, top - gaps[i]), better())), createIndividual('animal', one(ANIMAL_ORDER), Math.max(3, top - gaps.at(-1)))];
 }
-const bestMove = (st, s) => {
-  const me = active(st, s), foe = active(st, 1 - s);
-  const list = me.moves.map((id, index) => ({ index, d: me.pp[index] > 0 && MOVES[id].kind === 'attack' ? damageOf(me, foe, MOVES[id], () => 0.5).dmg * (MOVES[id].hits ? 3 : 1) * ((MOVES[id].accuracy ?? 100) / 100) : 0 }));
+/** wise：知道天王的本領在做什麼（飛起來時不用土屬性、換人要扣體力就少換） */
+const bestMove = (st, s, wise = false) => {
+  const me = active(st, s), foe = active(st, 1 - s), trick = (m) => (wise ? trickAim(st, me, m) * trickDamage(st, me, foe, m) : 1);
+  const list = me.moves.map((id, index) => ({ index, d: me.pp[index] > 0 && MOVES[id].kind === 'attack' ? damageOf(me, foe, MOVES[id], () => 0.5).dmg * (MOVES[id].hits ? 3 : 1) * ((MOVES[id].accuracy ?? 100) / 100) * trick(MOVES[id]) : 0 }));
   return list.sort((a, b) => b.d - a.d)[0];
 };
-function player(st) {
-  const me = active(st, 0), foe = active(st, 1);
+function player(st, wise = false) {
+  const me = active(st, 0), foe = active(st, 1), T = wise && st.trick;
   const bad = getMultiplier(foe.element, me.element) > 1 && !foe.awake;
-  if (bad && rnd() < 0.5) {
+  if (T?.air && rnd() < 0.7) { // 他在天上：趁現在補血或強化
+    const i = me.moves.findIndex((id, k) => me.pp[k] > 0 && ((MOVES[id].effect?.heal && me.hp < me.stats.hp * 0.7) || (MOVES[id].kind === 'status' && MOVES[id].effect?.stat && MOVES[id].effect.stages > 0 && me.stages[MOVES[id].effect.stat] < 2)));
+    if (i >= 0) return { type: 'move', index: i };
+  }
+  if (bad && rnd() < (T?.id === 'TICKET' ? 0.15 : 0.5)) {
     const to = aliveSlots(st, 0).find((i) => i !== st.sides[0].active && getMultiplier(st.sides[0].team[i].element, foe.element) > 1);
     if (to !== undefined) return { type: 'switch', slot: to };
   }
-  const b = bestMove(st, 0);
+  const b = bestMove(st, 0, wise);
   return rnd() < 0.8 && b.d > 0 ? { type: 'move', index: b.index } : chooseAiAction(st, 0);
 }
-function fight(mine, foes) {
-  const st = createBattle({ mode: 'trainer', seed: (rnd() * 2 ** 32) >>> 0, teams: [mine, foes] });
+function fight(mine, foes, trick = null, wise = false) {
+  const st = createBattle({ mode: 'trainer', seed: (rnd() * 2 ** 32) >>> 0, teams: [mine, foes], trick });
   for (let i = 0; st.winner === null && i < 400; i++) {
-    runTurn(st, [player(st), chooseAiAction(st, 1)]);
+    runTurn(st, [player(st, wise), chooseAiAction(st, 1)]);
     if (st.need.length) {
       const foe = active(st, 1), slots = aliveSlots(st, 0);
       const mineSlot = st.need.includes(0) ? slots.find((k) => getMultiplier(st.sides[0].team[k].element, foe.element) > 1) ?? slots[0] : null;
@@ -88,7 +95,7 @@ for (const [id, near, top] of STOPS) for (const n of MAPS[id].npcs ?? []) {
     let win = 0, turns = 0;
     for (let i = 0; i < N; i++) {
       const mine = team(ORDER.indexOf(near), top, opt), lv = trainerLevels(tr.team, teamPower(mine.map((x) => x.level)));
-      const st = fight(mine, tr.team.map((t, k) => createIndividual('human', t.species, lv[k], t.gradeId)));
+      const st = fight(mine, tr.team.map((t, k) => createIndividual('human', t.species, lv[k], t.gradeId)), tr.trick && { id: tr.trick, rank: 0 }, true);
       turns += st.turn; if (st.winner === 0) win++;
     }
     return [Math.round((win / N) * 100), Math.round(turns / N)];
@@ -96,6 +103,30 @@ for (const [id, near, top] of STOPS) for (const n of MAPS[id].npcs ?? []) {
   const counter = fears(main), synth = MADE[near] ?? 0;
   const [a, turns] = rate({}), [b] = rate({ synth }), [c] = rate({ counter }), [d] = rate({ counter, synth }), [e] = rate({ counter, gaps: [0, 8, 8, 9, 9, 6] });
   console.log(`${[a, b, c, d, e].map((x) => `${String(x).padStart(4)}%`).join(' ')}  ${String(turns).padStart(3)} 回合  ${tr.name}`);
+}
+
+// ── 天王的本領：沒有本領／看不懂提示／照提示打（rank 0、1、2 = 第一次、再戰、三戰），隊伍都帶剋屬性的＋有合成。勁敵三場 ──
+if (part('boss')) {
+  console.log('\n天王本領：隨便帶的隊伍（沒有本領／不理它／照提示打）｜剋屬性的隊伍（不理它／照提示打）｜剋屬性＋有合成（照提示打／再戰（銀）／三戰（金））');
+  const pct = (f) => { let win = 0, turns = 0; for (let i = 0; i < N; i++) { const st = f(); turns += st.turn; win += st.winner === 0; } return `${String(Math.round((win / N) * 100)).padStart(4)}%（${Math.round(turns / N)}）`; };
+  for (const id of ORDER) for (const { trainer: tr } of MAPS[id].npcs ?? []) if (tr?.trick) {
+    const main = HUMANS[tr.team.at(-1).species].element, counter = tr.trick === 'TICKET' ? null : fears(main);
+    const run = (trick, wise, opt, up = 0) => () => {
+      const mine = team(ORDER.indexOf(id), TOP[id], opt), lv = trainerLevels(tr.team, teamPower(mine.map((x) => x.level)) + up);
+      return fight(mine, tr.team.map((t, k) => createIndividual('human', t.species, lv[k], t.gradeId)), trick, wise);
+    };
+    const T = { id: tr.trick }, ready = { counter, synth: MADE[id] };
+    console.log(`${[run(null, false, {}), run(T, false, {}), run(T, true, {})].map(pct).join(' ')} ｜${[run(T, false, { counter }), run(T, true, { counter })].map(pct).join(' ')} ｜${[run(T, true, ready), run({ ...T, rank: 1 }, true, ready, 1), run({ ...T, rank: 2 }, true, ready, 2)].map(pct).join(' ')}  ${tr.name}`);
+  }
+  console.log('勁敵：隨便帶／帶剋屬性的＋有合成');
+  [['NIGHT_MARKET', 20], ['GORGE', 34], ['TOWER101', 43]].forEach(([id, top], n) => {
+    const foes = [...RIVAL_TEAMS[n], { kind: 'animal', species: 'DOG', plus: RIVAL_PLUS[n] }];
+    const run = (opt) => () => {
+      const mine = team(ORDER.indexOf(id), top, opt), lv = trainerLevels(foes, teamPower(mine.map((x) => x.level)));
+      return fight(mine, foes.map((t, k) => createIndividual(t.kind ?? 'human', t.species, lv[k], t.gradeId)));
+    };
+    console.log(`${pct(run({}))} ${pct(run({ counter: 'EARTH', synth: MADE[id] }))}  第 ${n + 1} 場（${MAPS[id].name}）`);
+  });
 }
 
 // ── 救援劇情：覺醒的人類。家畜先上場，打到一半鍋子翻倒會降一項能力 ──

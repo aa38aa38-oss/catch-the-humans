@@ -9,6 +9,11 @@ for (const name of SONG_NAMES) {
   assert.ok(notes.every((n) => n.len > 0 && (n.f === null || n.f > 0)), `${name} 有讀不懂的音`);
   assert.equal(notes.reduce((a, n) => a + n.len, 0), s.chords.split(' ').length * 16, `${name} 的旋律長度不對`);
 }
+{ // 垃圾車的歌只有合成版：三拍，一小節 12 格
+  const s = songData('garbage'), notes = parseNotes(s.lead);
+  assert.ok(notes.every((n) => n.len > 0 && (n.f === null || n.f > 0)), '垃圾車的歌有讀不懂的音');
+  assert.equal(notes.reduce((a, n) => a + n.len, 0), s.chords.split(' ').length * s.bar, '垃圾車的歌長度不對');
+}
 // 每個版本的每一首、每一段短曲都要有音檔，而且有寫作者和出處
 for (const { id, name, credits } of VERSIONS) {
   for (const s of [...SONG_NAMES, ...JINGLE_NAMES]) {

@@ -221,8 +221,15 @@ STORY = {'rescue_scenes1': ['COOK_PIG', 'COOK_HEN', 'COOK_DUCK', 'COOK_GOAT'],
          # 景點大地圖的戰鬥背景，最後兩張是飛天客運和紀念章冊
          'trip_scenes1': ['XIMEN', 'ZOO', 'YANGMING', 'PALACE'],
          'trip_scenes2': ['LOTUS', 'KENTING', 'QIXING', 'ALISHAN'],
-         'trip_scenes3': ['JIUFEN', 'PINGXI', 'TRIP_BUS', 'TRIP_ALBUM']}
-def colours(name): return {'COOK': 256, 'TRUTH': 256, 'END': 256, 'FLOOR': 128, 'TRIP': 192}.get(name.split('_')[0], 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
+         'trip_scenes3': ['JIUFEN', 'PINGXI', 'TRIP_BUS', 'TRIP_ALBUM'],
+         # 主線故事：懸賞單、天王的陷阱、垃圾車那一夜、結局（文字在 src/data/story.js）
+         'card_scenes1': ['INTRO6', 'CARD_TRAIN1', 'CARD_TRAIN2', 'CARD_BEAR1'],
+         'card_scenes2': ['CARD_BEAR2', 'CARD_PENGUIN1', 'CARD_PENGUIN2', 'CARD_BOAR1'],
+         'card_scenes3': ['CARD_BOAR2', 'CARD_EAGLE1', 'CARD_EAGLE2', 'STREET'],
+         'card_scenes4': ['FIN_MEET', 'FIN_LABEL', 'FIN_COUNT', 'FIN_BITE'],
+         'card_scenes5': ['FIN_WALK', 'FIN_KEYS', 'AUCTION', 'INTRO7'],
+         'god_scenes1': ['GOD_FIRE', 'GOD_SEA', 'GOD_EARTH', 'GOD_WIND']}
+def colours(name): return {'COOK': 256, 'TRUTH': 256, 'END': 256, 'FLOOR': 128, 'TRIP': 192, 'CARD': 224, 'FIN': 224, 'GOD': 224, 'AUCTION': 192, 'INTRO6': 192, 'INTRO7': 192}.get(name.split('_')[0], 96)   # 劇情圖顏色多一點，紫頭髮才不會變灰
 def story():
     for sheet, names in STORY.items():
         if want[1:] and sheet not in want: continue   # 只重做指定的幾張：python scripts/process-scenes.py story trip_scenes1

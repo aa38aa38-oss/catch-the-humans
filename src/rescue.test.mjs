@@ -119,6 +119,8 @@ assert(!cooking('PIG') && saved('PIG') && claimQuest().quest.id === 'SAVE_PIG' &
 flag('CUT', 'TRAIN');
 assert(at('TPE_PLAZA') === 'BEAR' && at('NIGHT_MARKET') === 'SAVE_HEN');
 flag('BEAR', 'PENGUIN', 'BOAR', 'EAGLE');
+assert(at('TPE_PLAZA') === 'FINAL', '最後一晚還沒走完，先回去找老鷹');
+flag('FINAL');
 assert(at('TPE_PLAZA') === 'SAVE_HEN' && at('TOWER101') === 'SAVE_COW', '漏掉的最後再回頭找');
 RESCUES.forEach((r) => { G.flags[`SAVED:${r.id}`] = true; });
 for (const id of ['HEN', 'DUCK', 'GOAT', 'COW']) assert(claimQuest().quest.id.startsWith('SAVE_'), id);

@@ -49,6 +49,7 @@ export const QUESTS = [
   q('BOAR', '打倒峽谷天王山豬', '港口的下一站是太魯閣。他用土，帶火屬性去烤他。', ['GORGE', 9, 3], badge('磐石徽章'), { GOLD_BALL: 1 }),
   save('COW', { GOLD_BALL: 1 }),
   q('EAGLE', '打倒 101 天王老鷹', '最後一站，101 頂樓。他用風，帶土屬性去壓扁他。', ['TOWER101', 9, 3], badge('蒼空徽章'), { GOLD_BALL: 1 }),
+  q('FINAL', '去樓下倒垃圾', '活了一千年的人類還在樓下。跟老鷹說一聲，電梯直接下去。', ['TOWER101', 8, 2], () => !!G.flags.FINAL, { REVIVE: 2 }),
   { ...q('TABLE', '回養殖場吃飯', '五隻牲畜在養殖場的圓桌等你。主位是空的。', [TABLE_AT.map, TABLE_AT.x, TABLE_AT.y], () => !!G.flags.TABLE, { GOLD_BALL: 3 }), side: true, open: tableReady },
   { ...q('LIFT', '搭 101 大樓的電梯', '老鷹的電梯可以搭了，就在台北101 入口的右邊。先打到第 10 層看看。', LIFT, () => G.tower >= 10, { GOLD_BALL: 2 }), side: true, open: () => !!G.flags.CHAMPION },
   { ...q('TOP', '登上第 101 層', '樓層越高，對手強化越多。用合成把隊伍養強，才上得去。', LIFT, () => G.tower >= 101, { money: 9999 }, () => `${G.tower}/101`), side: true, local: true, open: () => G.tower >= 10 },

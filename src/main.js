@@ -9,7 +9,10 @@ import { starsOf } from './stars.js';
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
-import { TEXT, INTRO } from './data/text.js';
+import { TEXT } from './data/text.js';
+import { CARDS, FINALE, TEA, TANG_TALK, TANG_ASK } from './data/story.js';
+import { opening, catchUp, cardOf, storyVars, rivalId, rivalOf, rivalTrainer, finalOpen } from './story.js';
+import { TRICKS } from './tricks.js';
 import { RESCUES, TABLE } from './data/rescues.js';
 import { rescueTrainer, saved, allSaved, tableReady, layBalls, soup, CALM } from './rescue.js';
 import { TOP_STORY, LOCKED, RULES } from './data/tower.js';
@@ -48,7 +51,7 @@ import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { jukebox, drawJukebox } from './jukebox.js';
 import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
-import { loadScenes, battleBg, roomArt, needRoom, drawObject } from './scenes.js';
+import { loadScenes, battleBg, roomArt, needRoom, needArt, drawObject } from './scenes.js';
 import { loadFx, cast, impact, endCast, drawFx, fxShake } from './battle-fx.js';
 import { drawFloor } from './habitat.js';
 import { playSynth, drawSynth } from './synth-scene.js';
@@ -115,8 +118,37 @@ function drawFighter(s, now) {
   const sz = SIZE * 4 * sc;
   const cx = p.x + 56 + v.x + wobble, y = grow < 1 ? p.y + 112 - sz : p.y + 56 - sz / 2;
   const flip = posOf(s) === 'top' && f.kind === 'animal';
+  const T = s === 1 && !v.drop ? B.trick : null;
+  if (T) { // 天王的本領：鐵板的火光、冰殼、飛在空中、蓄力時發抖
+    if (T.heat) glow(cx, p.y + 92, 44 + T.heat * 7, `rgba(255,${130 - T.heat * 12},30,${0.38 + T.heat * 0.1 + Math.sin(now / 90) * 0.06})`);
+    if (v.air) { ctx.fillStyle = 'rgba(24,20,32,0.3)'; ctx.beginPath(); ctx.ellipse(cx, p.y + 108, 34 - 8 * v.air, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.translate(0, -v.air * (13 + Math.sin(now / 260) * 3)); }
+    if (T.ready) ctx.translate(Math.sin(now / 28) * 2.4, 0);
+  }
   if (f.awake && !v.drop) aura(cx, y + sz * 0.5, sz * 0.72, now);
   if (!v.blink || Math.floor(now / 70) % 2) sprite(fighterArt(s, f), cx - sz / 2, y + v.drop * 112, 4 * sc, { flip, white: Math.max(v.white ?? 0, m.w) });
+  if (T?.shell && grow === 1) iceShell(cx, p.y + 56, T.shell / TRICKS.SHELL.hits[T.rank], now);
+  ctx.restore();
+}
+
+/** 一團往外變淡的光 */
+function glow(x, y, r, col) {
+  const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+  g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - r, y - r, r * 2, r * 2);
+}
+/** 企鵝的冰殼：包著人的一塊六角冰，越少層裂縫越多 */
+function iceShell(x, y, k, now) {
+  const pts = [[-34, -46], [4, -58], [40, -40], [46, 22], [22, 52], [-26, 52], [-46, 14]].map(([a, b]) => [x + a, y + b]);
+  ctx.save();
+  ctx.beginPath(); pts.forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath();
+  ctx.fillStyle = `rgba(150,215,255,${0.2 + 0.16 * k + Math.sin(now / 420) * 0.02})`; ctx.fill();
+  ctx.strokeStyle = 'rgba(235,250,255,0.9)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+  ctx.beginPath(); ctx.moveTo(x - 30, y - 34); ctx.lineTo(x - 14, y - 6); ctx.moveTo(x - 24, y - 40); ctx.lineTo(x - 18, y - 30); ctx.stroke();
+  const cracks = [[[8, -56], [2, -30], [14, -14], [4, 6]], [[44, 4], [22, 10], [16, 30], [2, 36]]].slice(0, Math.round((1 - k) * 3));
+  ctx.strokeStyle = 'rgba(40,90,140,0.75)';
+  for (const c of cracks) { ctx.beginPath(); c.forEach(([a, b], i) => (i ? ctx.lineTo(x + a, y + b) : ctx.moveTo(x + a, y + b))); ctx.stroke(); }
   ctx.restore();
 }
 
@@ -167,6 +199,7 @@ function drawInfo(s, now) {
     statusChip(150, 42);
     hpBar(22, 66, 148, v.hp, f.stats.hp);
     if (f.kind === 'human' && !f.awake) starTag(starsOf(f.species), 188, 32);
+    if (B.trick) { const [label, col] = trickLabel(B.trick); chip(label, 188, 9, col); } // 天王的本領現在怎麼樣了
     if (f.element || f.awake) {
       // 弱點：掛在資訊框右邊
       const weak = f.awake ? ['家畜', C.hpG] : [ELEMENT_NAMES[fears(f.element)], ELEMENT_COL[fears(f.element)]];
@@ -671,17 +704,19 @@ async function selectAnimal(slot) {
   return world();
 }
 
-const intro = () => playStory(INTRO);
+const intro = () => { G.flags.POSTER = true; save(); return playStory(opening()); };
 
-/** 播劇情：pages 是 [圖, 文字, 站出來的角色]。A 下一頁、B 全部跳過 */
+/** 播劇情：pages 是 [圖, 文字, 站出來的角色, { song 換音樂 }]。A 下一頁、B 全部跳過 */
 async function playStory(pages, title = null) {
   scene = 'story';
-  const v = { animal: nameOf(G.animal) };
+  const v = { ...storyVars(), animal: nameOf(G.animal) };
   let key = null;
   const f = (k) => { if (k === 'A' || k === 'B') key = k; };
   waiters.add(f);
   try {
-    for (const [art, line, cast] of pages) {
+    for (const [art, line, cast, opt] of pages) {
+      await Promise.race([needArt(art), sleep(2500)]);
+      if (opt?.song) music(opt.song);
       STORY = { img: battleBg(art), prev: STORY?.img ?? null, t0: performance.now(), title, cast };
       if (art === 'INTRO4') { sfx('ping'); tween(380, (t) => (fx.flash = 0.8 * (1 - t))); } // 打雷
       show(fill(line, v));
@@ -734,13 +769,20 @@ async function world() {
   }
 }
 
-const withAnimal = (str) => fill(str, { animal: nameOf(G.animal) });
+const withAnimal = (str) => fill(str, { ...storyVars(), animal: nameOf(G.animal) });
 
 // ───────── 關卡劇情、新能力、飛天 ─────────
 /** 回到地圖時檢查：第一次來這一關或這個景點就播劇情；有新能力就說明一下 */
 async function arrive() {
   markVisited();
   const id = G.pos.map, stage = STAGES[id], trip = MAPS[id].trip;
+  const missed = catchUp();
+  if (missed) { // 這些故事是後來才加的：舊存檔打贏過的關卡，一次補看完（B 全部跳過）
+    save();
+    await playStory(missed, '前情提要');
+    music(mapSong(id));
+    scene = 'world';
+  }
   for (const w of MAPS[id].warps ?? []) needRoom(w.to); // 旁邊的景點先開始載圖，走過去才不用等
   if ((stage || trip) && !G.flags[`STORY:${id}`]) {
     const more = trip && firstTrip(id) ? ALBUM : [];
@@ -783,7 +825,7 @@ async function playStage(id, more = []) {
     scene = 'map';
     await ride({ ...s.ride, line: withAnimal(s.ride.line) });
   }
-  await playStory([...s.pages, ...more], STAGES[id] ? `第 ${Object.keys(STAGES).indexOf(id) + 1} 站　${MAPS[id].name}` : `景點　${MAPS[id].name}`);
+  await playStory([...s.pages, ...more, ...(cardOf(id)?.pages ?? [])], STAGES[id] ? `第 ${Object.keys(STAGES).indexOf(id) + 1} 站　${MAPS[id].name}` : `景點　${MAPS[id].name}`);
   scene = 'world';
   showTitle();
 }
@@ -793,7 +835,7 @@ async function openMap() {
   scene = 'map';
   const r = await mapScreen();
   scene = 'world';
-  if (r?.story) await playStage(r.story);
+  if (r?.story === 'TPE_PLAZA') { await playStory(opening(), '開場'); scene = 'world'; } else if (r?.story) await playStage(r.story);
   if (r?.fly) await flyTo(r.fly);
   return !!r;
 }
@@ -837,6 +879,8 @@ async function talk(thing) {
   if (thing.trainer) return trainerTalk(thing.trainer);
   if (thing.object) return useObject(thing);
   if (thing.rescue) return rescueTalk(thing.rescue);
+  if (thing.rival) return rivalTalk(thing.rival);
+  if (thing.action === 'tang') return tangTalk();
   if (thing.action === 'table') return tableTalk();
   if (thing.action === 'tower') return towerTalk();
   if (thing.action === 'stamp') return stampTalk();
@@ -1906,6 +1950,25 @@ async function slide(s, out) {
   await tween(350, (k) => (B.view[s].x = dir * 260 * (out ? ease(k) : 1 - ease(k))));
 }
 
+/** 天王的本領變化了：改標籤、播動作 */
+async function trickShow(e) {
+  const old = B.trick, v = B.view[1];
+  B.trick = { ...old, ...e };
+  if (e.air !== old.air) { sfx('throw'); await tween(380, (k) => (v.air = e.air ? ease(k) : 1 - ease(k))); v.air = e.air ? 1 : 0; }
+  else if (e.shell < old.shell) { sfx(e.shell ? 'rock' : 'clank'); if (!e.shell) { B.shake = 3; await sleep(160); B.shake = 0; } }
+  else if (e.ready && !old.ready) sfx('motor');
+  else if (e.heat > old.heat) sfx('squeeze');
+}
+/** 標籤寫什麼：[字, 底色]。最多 4 個字，才不會壓到對方的人 */
+function trickLabel(T) {
+  const D = TRICKS[T.id];
+  if (T.id === 'GRILL') return T.heat ? [`攻擊+${Math.round(T.heat * D.step[T.rank] * 100)}%`, '#c8401c'] : ['還沒熱', '#6a5a50'];
+  if (T.id === 'SHELL') return T.shell ? [`冰殼×${T.shell}`, '#2f7fb8'] : ['冰殼碎', '#6a5a50'];
+  if (T.id === 'CHARGE') return T.ready ? ['要撞了！', '#c02828'] : [`${D.every - 1 - T.count}回合後撞`, '#6a5a50'];
+  if (T.id === 'TAKEOFF') return T.air ? ['在空中', '#2f7fb8'] : ['在地上', '#6a5a50'];
+  return ['換人扣血', '#6a5a50'];
+}
+
 /** 播放戰鬥事件 */
 async function play(events) {
   for (const e of events) if (e.t === 'switch') B.view[e.side].f ??= B.st.sides[e.side].team[e.from];
@@ -1966,9 +2029,19 @@ async function play(events) {
       await sleep(250);
     } else if (e.t === 'forfeit') {
       await say(s === B.me ? '你投降了。' : '對手投降了。');
-    }
+    } else if (e.t === 'trick') await trickShow(e);
   }
   syncStatus();
+}
+
+/** 選招式時的提醒：這一招對天王的本領特別有用，或是打不到 */
+function trickNote(id) {
+  const m = MOVES[id], T = B.trick;
+  if (m.kind !== 'attack') return null;
+  if (T.id === 'TAKEOFF' && T.air) return m.element === 'EARTH' ? ['✕ 他在天上，打不到！', C.hpR] : m.element === 'WIND' ? ['▲ 他在天上，風打他更痛！', C.hpG] : ['▼ 他在天上，很難打中', C.hpR];
+  if (T.id === 'SHELL' && T.shell && m.element === 'FIRE') return ['▲ 一下就能融化冰殼！', C.hpG];
+  if (T.id === 'GRILL' && T.heat && m.element === 'WATER') return ['▲ 打中就能澆熄鐵板！', C.hpG];
+  return null;
 }
 
 /** 選技能，回傳行動或 null（按 B 返回） */
@@ -1987,7 +2060,7 @@ async function chooseMove() {
       x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 170,
       extra: (idx) => {
         box(132, 88, W - 132, 104);
-        const note = !foe.awake || MOVES[f.moves[idx]].kind !== 'attack' ? undefined : f.kind === 'animal' ? ['▲ 家畜打他最痛！傷害 ×2', C.hpG] : ['屬性對他沒有用，換家畜上！', AWAKE_COL];
+        const note = B.trick && trickNote(f.moves[idx]) ? trickNote(f.moves[idx]) : !foe.awake || MOVES[f.moves[idx]].kind !== 'attack' ? undefined : f.kind === 'animal' ? ['▲ 家畜打他最痛！傷害 ×2', C.hpG] : ['屬性對他沒有用，換家畜上！', AWAKE_COL];
         drawMoveInfo(f.moves[idx], 146, 100, W - 160, { pp: f.pp[idx], foe: foe.element, note });
         if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * 34));
       },
@@ -2439,6 +2512,7 @@ async function wildBattle(areaId, force = null) {
 // ───────── 訓練家對戰（道館）─────────
 async function trainerTalk(tr) {
   if (G.flags[tr.id]) {
+    if (tr.champion && finalOpen()) return finaleAgain();
     for (const line of tr.after) await say(withAnimal(line));
     return;
   }
@@ -2462,13 +2536,14 @@ async function trainerBattle(tr) {
     const key = `LV:${tr.id}`, base = trainerPower(power(), G.flags[key] ?? null);
     G.flags[key] ??= base;
     const levels = trainerLevels(tr.team, base);
-    foes = tr.team.map((t, i) => createIndividual('human', t.species, levels[i], t.gradeId, t.awake ? { awake: true } : {}));
+    foes = tr.team.map((t, i) => createIndividual(t.kind ?? 'human', t.species, levels[i], t.gradeId, t.awake ? { awake: true } : {}));
   }
-  const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes] });
+  const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes], trick: tr.trick && { id: tr.trick, rank: tr.rank ?? 0 } });
   const pet = st.sides[0].team.findIndex((f) => f.kind === 'animal' && f.hp > 0);
   if (r && pet >= 0) st.sides[0].active = pet; // 覺醒的人類只怕家畜，自己先上
   startBattleView(st, 0, r ? null : tr.sprite);
   if (r) B.pet = { ...r, over: 0 };
+  if (tr.bg) B.bg = tr.bg;
   Object.assign(B, lift);
   const joined = new Set([active(st, 0).uid]);
   const meet = (f) => f.kind === 'human' && markSeen(f.species);
@@ -2488,6 +2563,14 @@ async function trainerBattle(tr) {
   }
   B.view[1].info = true;
   meet(active(st, 1));
+  if (st.trick) {
+    const T = TRICKS[tr.trick], flag = `TRICK:${tr.trick}`;
+    B.trick = { ...st.trick };
+    sfx('clank');
+    await say(T.intro);
+    if (!G.flags[flag]) await say(T.hint);
+    G.flags[flag] = true;
+  }
   await summon(0, `就決定是你了，${active(st, 0).name}！`);
   B.view[0].info = true;
 
@@ -2524,13 +2607,17 @@ async function trainerBattle(tr) {
       }
       const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * (tr.exp ?? 1.5));
       await afterBattle(joined, exp, false, { brief: !!lift });
-      if (tr.champion) await ending();
+      if (CARDS[tr.id]) await playCard(tr.id);
+      if (tr.champion && finalOpen()) await finale();
       return true;
     }
     if (st.winner === 1) {
-      await say(r ? `${tr.name}：「先把火關小。\n等你回來，再一起煮。」` : lift ? '全隊都倒下了……\n電梯把大家送回了一樓。' : `${tr.name}：「下次再來挑戰吧！」`);
-      if (!lift) for (const s of TEXT.playerFainted.slice(2)) await say(fill(s, { animal: nameOf(G.animal) }));
-      return afterBattle(joined, 0, true, { stay: !!lift });
+      await say(r ? `${tr.name}：「先把火關小。\n等你回來，再一起煮。」` : lift ? '全隊都倒下了……\n電梯把大家送回了一樓。' : tr.lose ?? `${tr.name}：「下次再來挑戰吧！」`);
+      if (st.trick) await say(TRICKS[tr.trick].hint);
+      const stay = !!lift || !!tr.stay;
+      if (!stay) for (const s of TEXT.playerFainted.slice(2)) await say(fill(s, { animal: nameOf(G.animal) }));
+      await afterBattle(joined, 0, true, { stay });
+      return false;
     }
     if (st.need.length) {
       const mine = st.need.includes(0) ? await chooseMember({ forced: true }) : null;
@@ -2540,19 +2627,80 @@ async function trainerBattle(tr) {
   }
 }
 
-/** 打贏四大天王 */
-async function ending() {
-  scene = 'story';
-  music('champion');
-  G.flags.CHAMPION = true;
+// ───────── 主線故事（文字在 data/story.js，規則在 story.js）─────────
+/** 打贏一站：看那一站的圖卡（天王的陷阱、他留下的線索） */
+async function playCard(id) {
+  G.flags[`CARD:${id}`] = true;
   save();
-  const v = { animal: nameOf(G.animal) };
-  await say(fill('四大天王全部倒下了。{animal}站在台北101的最高點。', v));
-  await say('從被圈養的那一方，變成了圈養人類的那一方。');
-  await say(fill('{animal}望著底下的城市，忽然想起當年的主人也說過：「我對你們很好啊，有吃有住。」', v));
-  await say('……牠決定，今天的人類加菜。');
-  await say(fill('★ 恭喜！{animal}成為了新的牧場之王！ ★', v));
+  music(mapSong());
+  await playStory(CARDS[id].pages, CARDS[id].title);
   scene = 'world';
+}
+
+/** 勁敵擋在天王前面：聊幾句就打。打贏了牠留下一壺茶，幫大家補滿 */
+async function rivalTalk({ n, map }) {
+  const R = rivalOf(), stand = [[rivalId(), 306, 3.4]];
+  for (const line of n > 1 && G.flags['MET:RIVAL'] ? R.second : R.first) await say(withAnimal(line));
+  G.flags['MET:RIVAL'] = true;
+  save();
+  if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去便當店休息吧。');
+  if (!(await trainerBattle({ ...rivalTrainer(n), win: [R.win[n - 1]] }))) return;
+  healAll();
+  save();
+  jingle('rest');
+  await playStory([[map, R.places[map], stand], [map, TEA, [['#tea', 306, 2]]]], R.name);
+  scene = 'world';
+}
+
+const inStory = (art, title) => { scene = 'story'; STORY = { img: battleBg(art), prev: null, t0: performance.now(), title }; };
+
+/** 最後一晚：垃圾車旁邊遇到他 → 勁敵擋在前面 → 標籤的真相 → 二選一 → 天王交出鑰匙 */
+async function finale() {
+  const { title, meet, lost } = FINALE, R = rivalOf(), stand = [[rivalId(), 320, 2.9]];
+  healAll();
+  save();
+  if (!G.flags['RIVAL:3']) {
+    await playStory([...meet, ['FIN_MEET', R.block, stand]], title);
+    if (!(await trainerBattle({ ...rivalTrainer(3), bg: 'STREET', stay: true }))) { scene = 'world'; return say(lost); }
+  }
+  music('garbage');
+  await playStory([['FIN_MEET', R.last, stand], ...FINALE.truth], title);
+  return lastChoice();
+}
+
+/** 要不要咬那一口。破關之後可以找唐先生再選一次，看另一個結局 */
+async function lastChoice() {
+  const { title, choices } = FINALE;
+  music('garbage');
+  inStory('FIN_MEET', title);
+  show(withAnimal(FINALE.ask));
+  const i = await menu(choices.map((c) => c.pick), { x: 196, y: 98, w: 180, h: 88, rowH: 32 }, { cancel: false });
+  const end = choices[i], first = !G.flags.FINAL;
+  const cast = end.walk && [[`${rivalId()}_UP`, 212, 2.3], [`${G.animal.species}_UP`, 286, 2.6]];
+  await playStory(end.pages.map(([art, t]) => [art, t, cast || undefined]), title);
+  music('champion');
+  await playStory(FINALE.keys, title);
+  G.flags.FINAL = G.flags.CHAMPION = G.flags[`TRUE:${i}`] = true;
+  save();
+  inStory('FIN_KEYS', title);
+  if (first) await say(withAnimal('★ 恭喜！{animal}成為了新的牧場之王！ ★'));
+  await say(`★ 主線結局 ${i + 1}／${choices.length}「${end.name}」 ★`);
+  if (!choices.every((_, k) => G.flags[`TRUE:${k}`])) await say('（唐先生在台北車站外面喝茶。\n找他聊聊，可以看另一個結局。）');
+  STORY = null;
+  scene = 'world';
+}
+
+/** 打贏老鷹、但最後一晚還沒走完：跟老鷹說一聲，搭電梯下去 */
+async function finaleAgain() {
+  show(FINALE.again);
+  if ((await menu(['下樓', '等一下'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return;
+  return finale();
+}
+
+async function tangTalk() {
+  for (const line of TANG_TALK) await say(line);
+  show(TANG_ASK);
+  if ((await menu(['再走一次', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) === 0) return lastChoice();
 }
 
 /**
@@ -2873,7 +3021,7 @@ if (location.hash === '#debug') {
     get text() { return UI.text?.lines.join(''); },
     get battle() { return B; },
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
-    fn: { wildBattle, speciesDex },
+    fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk },
     go: async (f) => { await f(); scene = 'world'; },
   };
 }
