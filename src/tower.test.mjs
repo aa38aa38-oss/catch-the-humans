@@ -97,7 +97,7 @@ for (let f = 10; f <= TOP; f = f === 100 ? TOP : f + 10) for (const first of [tr
   const r = rewardOf(f, first), line = `得到${[...r.items.map(([id, n]) => `${ITEMS[id].name} ×${n}`), `${r.money} 元`].join('、')}`;
   assert(r.items.some(([id]) => id === 'PREMIUM') && len(line) <= 21, `${f} 層的獎勵太長：${line}`);
 }
-assert(!SHOP.includes('PREMIUM') && SHOP.length === Object.keys(ITEMS).length - 1, '特級飼料是非賣品');
+assert.deepEqual(Object.keys(ITEMS).filter((id) => !SHOP.includes(id)), ['GOD_CRACK', 'PREMIUM'], '特級飼料和裂開的球是非賣品');
 
 // ───── 存檔：樓層會記住；舊存檔從 0 開始；亂七八糟的值不會壞掉 ─────
 G.tower = 57;

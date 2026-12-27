@@ -4,7 +4,8 @@ import { createIndividual, learnedMoves, gainMove, refillPp } from './individual
 import { START, FIRST_RESPAWN, MAPS } from './data/maps/index.js';
 import { ITEMS, STARTING_BAG, STARTING_MONEY } from './data/items.js';
 import { ANIMALS, HUMANS } from './data/index.js';
-import { recipeTo } from './data/recipes.js';
+import { RECIPES, recipeTo } from './data/recipes.js';
+import { isGod } from './stars.js';
 
 /** 存檔格：一共 5 格。第 1 格沿用以前的名字，所以舊的進度自動就是第 1 格 */
 export const SLOTS = 5;
@@ -42,6 +43,8 @@ export const G = {
   recipes: [], // 已經發現的合成配方
   tower: 0, // 101 層挑戰：打贏過的最高樓層
   radar: null, // 雷達正在找哪一種人類（沒開就是 null）
+  count: {}, // 各種次數：battles 打完幾場、lotAt 拍賣場打到第幾場才有下一批
+  lot: null, // 拍賣場現在的拍品（src/auction.js）
 };
 
 /** 開新遊戲，存在第 n 格 */
@@ -50,7 +53,7 @@ export function newGame(animalId, n = slot) {
   Object.assign(G, {
     v: SAVE_VERSION, animal: createIndividual('animal', animalId, 5), humans: [], team: [], nextNo: 1,
     pos: { ...START }, respawn: { ...FIRST_RESPAWN }, money: STARTING_MONEY, bag: { ...STARTING_BAG }, repel: 0, rocks: null,
-    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null, tower: 0,
+    flags: { QUESTS: true, ANIMAL_LAST: true, TEAM6: true }, seen: [], best: {}, caught: {}, pvp: { w: 0, l: 0, d: 0 }, animalSlot: ALWAYS_LAST, recipes: [], radar: null, tower: 0, count: {}, lot: null,
   });
   save();
 }
@@ -222,11 +225,13 @@ export function load(n = slot) {
     caught: d.caught ?? countOf(d.humans ?? []),
     pvp: { w: 0, l: 0, d: 0, ...d.pvp },
     animalSlot: Number.isInteger(d.animalSlot) ? d.animalSlot : ALWAYS_LAST,
-    recipes: d.recipes ?? [],
+    recipes: (d.recipes ?? []).filter((id) => RECIPES.some((r) => r.id === id)), // 拿掉的配方不算
     tower: Number.isInteger(d.tower) ? Math.max(0, Math.min(101, d.tower)) : 0,
     radar: HUMANS[d.radar] && !recipeTo(d.radar) ? d.radar : null, // 進化後的人類要用合成的，雷達不找
+    count: { ...d.count }, lot: d.lot ?? null,
   });
-  G.team = G.team.filter((uid) => findHuman(uid)).slice(0, TEAM_HUMANS);
+  const gods = G.team.filter((uid) => isGod(findHuman(uid)?.species)); // 一隊只能有一位神（諸葛孔明後來才變成神級）
+  G.team = G.team.filter((uid) => findHuman(uid) && !gods.slice(1).includes(uid)).slice(0, TEAM_HUMANS);
   // 舊存檔第一次進來：家畜換到最後面。之後玩家自己調整的順序會保留
   if (!G.flags.ANIMAL_LAST) Object.assign(G, { animalSlot: ALWAYS_LAST, flags: { ...G.flags, ANIMAL_LAST: true } });
   // 隊伍上限以前是 5 隻，「永遠排最後」記成 4；現在 4 是真的第五個，要換成新的記法

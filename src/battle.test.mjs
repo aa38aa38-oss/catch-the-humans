@@ -43,14 +43,14 @@ for (const a of Object.values(ANIMALS)) for (const m of a.moves) assert.ok(MOVES
 for (const [id, area] of Object.entries(AREAS)) for (const e of area.encounters) assert.ok(HUMANS[e.species], `地區 ${id} 的 ${e.species} 不存在`);
 // ── 地形遇敵：水邊只有水屬性…；每張有遇敵區的地圖都有特殊地點和限定人類 ──
 for (const [id, a] of Object.entries(AREAS)) for (const e of a.encounters) assert.ok(!a.element || HUMANS[e.species].element === a.element, `${id} 的 ${e.species} 屬性不對`);
-for (const id of Object.keys(HUMANS)) assert.ok(habitatsOf(id).length, `${id} 哪裡都抓不到`);
+for (const id of Object.keys(HUMANS)) assert.ok(habitatsOf(id).length || HUMANS[id].star === 4, `${id} 哪裡都抓不到`); // 神級人類的位置在 data/gods.js（gods.test.mjs 會檢查）
 // ── 進化後的人類：普通地形沒有。主線地圖的特殊地點剛好藏三種，每一種只住一個地方；景點大地圖的特殊地點各藏一種，十個都不一樣 ──
 {
   const hidden = (trip) => Object.values(AREAS).filter((a) => !!MAPS[a.map].trip === trip).flatMap((a) => a.rare), evolved = RECIPES.map((r) => r.to);
   assert.deepEqual(hidden(false).sort(), [...evolved].sort(), '藏在特殊地點的，要剛好是全部合成得出來的人類，不能重複');
   assert.ok(hidden(true).every((id) => evolved.includes(id)) && new Set(hidden(true)).size === TRIP_IDS.length, '景點藏的進化人類不能重複');
   for (const [id, a] of Object.entries(AREAS)) {
-    assert.equal(a.rare.length, !a.special ? 0 : MAPS[a.map].trip ? 1 : 3, `${id} 藏的進化人類數量不對`);
+    assert.ok(!a.special ? !a.rare.length : MAPS[a.map].trip ? a.rare.length === 1 : a.rare.length === 2 || a.rare.length === 3, `${id} 藏的進化人類數量不對`);
     for (const e of a.encounters) assert.ok(!evolved.includes(e.species), `${HUMANS[e.species].name}要用合成的，不能在 ${id} 常常出現`);
   }
 }
@@ -312,7 +312,7 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
     assert.ok(HUMANS[r.a] && HUMANS[r.b] && HUMANS[r.to] && r.hint, `配方 ${r.id} 有問題`);
     assert.ok(strong(r.to) >= Math.max(strong(r.a), strong(r.b)) + 20, `配方 ${r.id}：合成出來的要比材料強`);
   }
-  for (const id of Object.keys(HUMANS)) assert.ok(RECIPES.some((r) => [r.a, r.b, r.to].includes(id)), `${HUMANS[id].name}沒有用在任何配方裡`);
+  for (const id of Object.keys(HUMANS)) assert.ok(HUMANS[id].star === 4 || RECIPES.some((r) => [r.a, r.b, r.to].includes(id)), `${HUMANS[id].name}沒有用在任何配方裡`);
   // 傳承來的招式可以拿去連線
   const heir = human('ACE', 8);
   assert.ok(synthPlan(heir, [human('THING')]).inherit.includes('ROCK_PUNCH'));

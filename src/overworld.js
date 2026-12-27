@@ -270,6 +270,24 @@ export function drawFlight(g, animal, human, x, y, now, scale = 1) {
   sprite(animal, x + sway - s * 0.42, y - s * (human ? 1.62 : 1), scale * 0.85);
 }
 
+/** 神級人類身上的光：一圈一圈往外擴，顏色跟屬性走 */
+function halo(x, y, element, now) {
+  const col = ELEMENT_COL[element];
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y - 16, 4, x, y - 16, 40);
+  g.addColorStop(0, '#fff8d8'); g.addColorStop(0.35, col); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.globalAlpha = 0.5 + 0.15 * Math.sin(now / 300);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 40, y - 56, 80, 80);
+  ctx.strokeStyle = col; ctx.lineWidth = 2;
+  for (const d of [0, 0.5]) {
+    const k = (now / 1800 + d) % 1;
+    ctx.globalAlpha = 0.8 * (1 - k);
+    ctx.beginPath(); ctx.ellipse(x, y, 10 + 24 * k, 4 + 9 * k, 0, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawWorld(now) {
   const m = currentMap();
   const { x: camX, y: camY } = camera();
@@ -309,7 +327,10 @@ export function drawWorld(now) {
     layers.push([p.y * TILE, () => {
       if (n.awake) aura(x + 16, y + 14, 26, now);
       if (n.prop) drawProp(n.prop, n.sprite, n.prop === 'table' && !n.sprite ? x + 32 : x + 16, y + 31, now); // 沒有坐著誰的圓桌佔兩格
-      else if (n.sprite) sprite(n.sprite, x + 2, y + 2, 1, { flip: n.pace ? Math.cos(now / 1300 + p.y) < 0 : n.trainer && p.x > G.pos.x });
+      else if (n.big) { // 神級人類、一群人：畫大一點，一樣站在那一格上
+        if (n.god) halo(x + 16, y + 26, HUMANS[n.sprite].element, now);
+        sprite(n.sprite, x + 16 - 14 * n.big, y + 30 - 28 * n.big, n.big);
+      } else if (n.sprite) sprite(n.sprite, x + 2, y + 2, 1, { flip: n.pace ? Math.cos(now / 1300 + p.y) < 0 : n.trainer && p.x > G.pos.x });
     }]);
   }
   if (room) for (const t of m.tall ?? []) layers.push([(t.at(-1) - 1) * TILE, () => drawTall(room.back, t, camX, camY)]);

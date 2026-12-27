@@ -5,4 +5,6 @@ import { isLocal } from './data/areas.js';
 
 /** 圖鑑資料有寫 star 就用寫的，沒寫就照出沒方式算 */
 export const starsOf = (species) => HUMANS[species]?.star ?? (recipeTo(species) ? 3 : isLocal(species) ? 2 : 1);
+/** 神級：全世界只有一位（data/gods.js） */
+export const isGod = (species) => HUMANS[species]?.star === 4;
 export const STAR_NAMES = [null, '普通', '地區限定', '進化後', '神級'];

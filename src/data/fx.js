@@ -156,11 +156,19 @@ export const FX = {
   MOP_SWEEP: ['sweep', 'mop', { kind: 'water' }],
   ROPE_SWING: ['swoop', 'boot', { rope: true, turn: 0.5, burst: 'star' }],
   SQUEEGEE_SLASH: ['slash', 'squeegee'],
+
+  // ── 神級人類 ──
+  ERUPTION: ['drop', 'volcano', { big: 1.5, burst: 'fire', dust: 'fire' }],
+  SELFIE_FLASH: ['flash', 'cameraflash'],
+  PLASTIC_WAVE: ['wave', 'trashwave', { kind: 'water', burst: 'water' }],
+  STRAW_TRIDENT: ['stab', 'strawtrident', { kind: 'water', burst: 'water' }],
+  MUD_ASSEMBLY: ['volley', 'clayman', { kind: 'mud', burst: 'rock', spin: 1 }],
+  PATCH_SKY: ['heal', 'skystone', { extra: 'star' }],
 };
 
 /** 道具在圖上朝哪個方向（弧度；往右是 0，往右上是負的）。刺、揮、射的動作要靠它對準 */
 export const TILT = {
-  charskewer: -0.45, tongs: -0.6, plunger: -0.35, fishnet: -0.85, firetrident: -0.75, bbqspear: 0, beak: 0.1,
+  charskewer: -0.45, tongs: -0.6, plunger: -0.35, fishnet: -0.85, firetrident: -0.75, strawtrident: -0.75, bbqspear: 0, beak: 0.1,
   hothammer: -0.9, bamboo: -0.88, keyboard: -0.2, tuna: -0.05, cutlet: -0.35, pickaxe: -0.85, braid: -0.4,
   elecfan: 0, rockfist: -0.08, demonfist: -0.1, waterfist: -0.08, fist: 0, gauntlet: 0, waterarrow: 0, firehose: -0.25, hairdryer: 0,
 };

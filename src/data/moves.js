@@ -391,7 +391,7 @@ export const MOVES = {
     text: '{user}：「萬事俱備，只欠東風。」東風來了。',
   },
   EIGHT_TRIGRAMS: {
-    name: '八卦陣迷霧', kind: 'attack', element: 'WIND', pp: 15, power: 55, accuracy: 100,
+    name: '八卦陣迷霧', kind: 'attack', element: 'WIND', pp: 15, power: 70, accuracy: 100,
     effect: { stat: 'acc', stages: -1, target: 'foe', chance: 0.4, limit: 2 },
   },
   GUST_WARNING: { name: '強烈陣風警報', kind: 'attack', element: 'WIND', pp: 20, power: 40, accuracy: 100, priority: 1 },
@@ -402,8 +402,8 @@ export const MOVES = {
   },
 
   // ── 2026-12-23 新增 14 隻的招式 ──
-  THUNDER_FIST: { name: '雷電鐵手套', kind: 'attack', element: 'FIRE', pp: 10, power: 75, accuracy: 90, },
-  GOAT_LUNCH: { name: '山羊便當', kind: 'status', element: 'FIRE', pp: 5, accuracy: 100, effect: { heal: 0.5 }, text: '{user}啃了一口山羊補充體力。山羊看起來已經習慣了。', },
+  THUNDER_FIST: { name: '雷電鐵手套', kind: 'attack', element: 'WIND', pp: 10, power: 80, accuracy: 90, },
+  GOAT_LUNCH: { name: '山羊便當', kind: 'status', element: 'WIND', pp: 5, accuracy: 100, effect: { heal: 0.5 }, text: '{user}啃了一口山羊補充體力。山羊看起來已經習慣了。', },
   FLAME_FORK: { name: '烈火三叉戟', kind: 'attack', element: 'FIRE', pp: 15, power: 50, accuracy: 100, effect: { status: 'burn', target: 'foe', chance: 0.2 }, },
   CROWD_CHEER: { name: '全場歡呼', kind: 'status', element: 'FIRE', pp: 10, accuracy: 100, effect: { stat: 'atk', stages: 2, target: 'self' }, text: '{user}對著空氣揮手，不知道哪裡傳來一陣歡呼聲。', },
   LAMP_BEAM: { name: '落地燈光束', kind: 'attack', element: 'FIRE', pp: 10, power: 70, accuracy: 95, },
@@ -430,4 +430,11 @@ export const MOVES = {
   MOP_SWEEP: { name: '拖把橫掃', kind: 'attack', element: 'WIND', pp: 15, power: 40, accuracy: 100, effect: { stat: 'acc', stages: -1, target: 'foe', chance: 0.5, limit: 2 }, },
   ROPE_SWING: { name: '盪繩飛踢', kind: 'attack', element: 'WIND', pp: 20, power: 50, accuracy: 100, priority: 1, },
   SQUEEGEE_SLASH: { name: '玻璃刮刀斬', kind: 'attack', element: 'WIND', pp: 10, power: 70, accuracy: 95, },
+  // ── 神級人類的招式 ──
+  ERUPTION: { name: '火山大噴發', kind: 'attack', element: 'FIRE', pp: 8, power: 95, accuracy: 85, effect: { status: 'burn', target: 'foe', chance: 0.3 }, },
+  SELFIE_FLASH: { name: '先拍再說', kind: 'status', element: 'FIRE', pp: 15, accuracy: 100, effect: { stat: 'acc', stages: -1, target: 'foe', limit: 2 }, text: '喀嚓喀嚓喀嚓！{foe}的眼前只剩下一片白光。', },
+  PLASTIC_WAVE: { name: '微塑膠海嘯', kind: 'attack', element: 'WATER', pp: 8, power: 95, accuracy: 85, effect: { stat: 'def', stages: -1, target: 'foe', chance: 0.3 }, },
+  STRAW_TRIDENT: { name: '吸管三叉戟', kind: 'attack', element: 'WATER', pp: 15, power: 60, accuracy: 100, drain: 0.5, },
+  MUD_ASSEMBLY: { name: '量產甩泥', kind: 'attack', element: 'EARTH', pp: 10, power: 27, accuracy: 95, hits: [2, 5], },
+  PATCH_SKY: { name: '五色石補天', kind: 'status', element: 'EARTH', pp: 5, accuracy: 100, effect: { heal: 0.5 }, text: '{user}拿出一顆五色石，把自己裂開的地方補好了。', },
 };

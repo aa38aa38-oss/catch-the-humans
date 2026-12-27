@@ -15,7 +15,7 @@ let shot = null; // 目前這一招（多段攻擊共用）
 
 
 export async function loadFx() {
-  [bursts, ...sheets] = await Promise.all(['bursts', 'props1', 'props2', 'props3'].map((n) => loadImage(`art/fx/${n}.png`)));
+  [bursts, ...sheets] = await Promise.all(['bursts', 'props1', 'props2', 'props3', 'props4'].map((n) => loadImage(`art/fx/${n}.png`)));
 }
 
 // ───────── 聲音 ─────────

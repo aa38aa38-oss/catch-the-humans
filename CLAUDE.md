@@ -25,6 +25,7 @@
 - 主線故事：文字 `src/data/story.js`（開場、圖卡、勁敵、結局）、規則 `src/story.js`；天王本領：`src/tricks.js`，難度用 `node scripts/balance.mjs 300 boss` 看
 - 救援劇情：文字 `src/data/rescues.js`、規則 `src/rescue.js`（覺醒的人類、救出來的牲畜、圓桌結局）；流程在 `main.js` 的 `rescueTalk`、`tableTalk`
 - 101 層挑戰：文字與樓層 `src/data/tower.js`、規則 `src/tower.js`、電梯畫面 `src/tower-screen.js`；流程在 `main.js` 的 `towerTalk`、`climb`；難度用 `node scripts/balance.mjs 150 tower` 看
+- 神級人類：`src/data/gods.js`、`src/gods.js`；再戰天王（銀金徽章）：`src/data/rematch.js`、`src/rematch.js`；拍賣場：`src/data/auction.js`、`src/auction.js`；養殖場升級：`src/data/upgrades.js`、`src/upgrades.js`
 - 等級規則：`src/levels.js`（野生、訓練家都跟著隊伍走，不要寫死等級）；改數值後跑 `node scripts/balance.mjs` 看勝率
 - 景點大地圖（西門町、故宮、九份…共 10 張）：全部資料和文字 `src/data/maps/trips.js`、規則 `src/trip.js`；圖的原稿 `art/source/maps/` → `python scripts/process-maps.py` → `art/rooms/代號.webp`；流程在 `main.js` 的 `arrive`、`stampTalk`
 - 地圖：`src/data/maps/`；關卡劇情與地圖地點：`src/data/stages.js`；特殊能力：`src/data/skills.js`；道具：`src/data/items.js`；像素圖：`src/sprites.js`（暫時版，之後換圖檔）

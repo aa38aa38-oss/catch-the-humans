@@ -140,14 +140,14 @@ export const HARBOR = region({
     after: ['企鵝船長：「下一班船載的是人類罐頭。開玩笑的……大概。」'],
   },
   people: [
-    { x: 7, y: 18, sprite: 'SALES', lines: ['狐狸推銷員：「漁船保險、人類保險，通通有。」', '「人類逃跑險不理賠喔。」'] },
+    { x: 7, y: 18, sprite: 'SALES', action: 'auction' },
     { x: 14, y: 16, sprite: 'NPC_MONKEY', lines: ['猴子觀光客：「我來拍港邊夕陽。」', '「順便拍幾張關在籠子裡的人類，以前他們都這樣拍我。」'] },
     { x: 6, y: 8, sprite: 'STAFF', lines: ['柴犬站務員：「調來港口支援了。」', '「合成強化的時候，同一種人類當材料最划算。」'] },
   ],
   heal: ['豬店員：「虱目魚粥上桌！豬肉的部分，一樣沒有。」'],
   shop: ['浣熊店員：「港口免稅店！貨色比車站齊。」'],
   factory: ['港口貨櫃合成廠。門口貼著：「活體進，精品出。」'],
-  labels: [{ x: 23.5, y: 16.1, text: '★冷凍貨櫃' }],
+  labels: [{ x: 23.5, y: 16.1, text: '★冷凍貨櫃' }, { x: 7, y: 17.2, text: '拍賣場' }],
 });
 
 export const GORGE = region({
@@ -245,18 +245,18 @@ export const TOWER101 = region({
   ],
   boss: {
     id: 'BOSS_EAGLE', name: '天王・老鷹董事長', sprite: 'BOSS_EAGLE', reward: 5000, badge: '蒼空徽章', leader: true, champion: true, trick: 'TAKEOFF',
-    team: [t('WINDOW_FLYER', -1, 'PRIME'), t('BATMAN', 0, 'PRIME'), t('STORM', -1, 'PRIME'), t('ZHUGE', -1, 'A5'), t('AKAINU', -1, 'PRIME'), t('SUPERMAN', 1, 'A5')],
+    team: [t('WINDOW_FLYER', -1, 'PRIME'), t('BATMAN', 0, 'PRIME'), t('STORM', -1, 'PRIME'), t('THOR', -1, 'A5'), t('AKAINU', -1, 'PRIME'), t('SUPERMAN', 1, 'A5')],
     intro: ['老鷹董事長：「從這裡往下看，人類和飼料沒有分別。」', '「四大天王，風之座。前面三位只是我的部門主管。」', '「讓我看看，你值不值得接手這座牧場。」'],
     win: ['老鷹董事長：「……漂亮。」', '「蒼空徽章，還有整座城市，都是你的了。」'],
     after: ['老鷹董事長：「我退休了。記得，人類要定時餵食。」'],
   },
   people: [
-    { x: 7, y: 18, sprite: 'SALES', lines: ['狐狸推銷員：「頂樓景觀套房，附人類管家。」', '「管家會逃跑，需另外加購鐵鍊。」'] },
+    { x: 7, y: 18, sprite: 'SALES', action: 'auction', lines: ['狐狸推銷員：「頂樓景觀套房，附人類管家。」', '「管家會逃跑。要換新的，這邊請。」'] },
     { x: 14, y: 16, sprite: 'PIGEON', lines: ['鴿子列車長：「休假來看風景。」', '「你的人類比上次壯多了。咕。」'] },
     { x: 13, y: 8, sprite: 'NPC_DUCK', lines: ['鴨阿伯：「我爬樓梯上來的。91 層。」', '「右上角大石頭後面有避雷針，打雷會掉人類下來。掉的都很稀有。」'] },
   ],
   heal: ['豬店員：「頂樓分店！小籠包是高麗菜餡的，請安心。」'],
   shop: ['浣熊店員：「頂樓旗艦店，黃金球現貨供應。」'],
   factory: ['101 頂樓合成中心。電梯廣播：「原料請走貨梯。」'],
-  labels: [{ x: 10, y: 0.3, text: '董事長室' }, { x: 17, y: 0.3, text: '★避雷針' }, { x: 15, y: 15.5, text: '電梯' }],
+  labels: [{ x: 10, y: 0.3, text: '董事長室' }, { x: 17, y: 0.3, text: '★避雷針' }, { x: 15, y: 15.5, text: '電梯' }, { x: 7, y: 17.2, text: '拍賣場' }],
 });

@@ -5,7 +5,14 @@ import {
   fill, pick, tag, rollWild, RADAR_LUCK, hasPp, STRUGGLE, makeFighter,
 } from './battle.js';
 import { createCapture, press, update, ring, quickChance, chaosOf, RHYTHM, QUICK_AFTER } from './capture.js';
-import { starsOf } from './stars.js';
+import { starsOf, isGod } from './stars.js';
+import { GODS, GOD_TIPS } from './data/gods.js';
+import { godOpen, ownsGod, newClues, godGifts, godIn } from './gods.js';
+import { rematchOf, rematchTrainer, MEDAL } from './rematch.js';
+import { UPGRADES } from './data/upgrades.js';
+import { upgraded, wildGrades, FEED_SHARE } from './upgrades.js';
+import { AUCTION_INTRO, PITCH, BIDDERS, BOLD, SOLD, LOST } from './data/auction.js';
+import { currentLot, lotWait, closeLot, step, bold, answer } from './auction.js';
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
@@ -43,7 +50,7 @@ import { ALBUM, ALBUM_FULL, NEARBY } from './data/maps/trips.js';
 import { locate, radarNow } from './radar.js';
 import { radarScreen, drawRadar, recipeScreen, drawRecipes, drawEvolve, resetEvolve, callName } from './radar-screen.js';
 import { recipeTo } from './data/recipes.js';
-import { synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS, MAX_BOOST } from './ranch.js';
+import { boostedName, synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS, MAX_BOOST } from './ranch.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
 import { MAPS } from './data/maps/index.js';
@@ -449,10 +456,16 @@ function drawStory(now) {
       ctx.beginPath(); ctx.roundRect(8, 8, textWidth(STORY.title) + 18, 24, 5); ctx.fill();
       text(STORY.title, 17, 11, '#ffe07a');
     }
+    if (STORY.tag) { // 拍賣場的價錢牌
+      const [big, small] = STORY.tag(), w = Math.max(textWidth(big), textWidth(small)) + 26;
+      box(W - w - 6, 6, w, 52);
+      text(small, W - 19, 14, C.soft, FONT, 'right');
+      text(big, W - 19, 34, C.win, FONT, 'right');
+    }
   } else if (G.animal) sprite(G.animal.species, W / 2 - 56, 50, 4);
   box(0, 192, W, 96);
   drawText();
-  if (STORY && !UI.menu) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
+  if (STORY && !STORY.tag && !UI.menu) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
   drawMenu();
 }
 
@@ -783,6 +796,18 @@ async function arrive() {
     music(mapSong(id));
     scene = 'world';
   }
+  for (const g of newClues()) { // 打贏天王之後，唐先生留下來的東西：神級人類的線索
+    save();
+    jingle('levelup');
+    await say(`★ 得到線索「${g.clue}」！\n這是唐先生留下來的東西。`);
+    await say(g.tip);
+  }
+  for (const line of godGifts()) {
+    save();
+    await say(line);
+    jingle('badge');
+    await say('★ 得到了「神級寶貝球」！\n全世界沒有幾顆，丟之前先想清楚。');
+  }
   for (const w of MAPS[id].warps ?? []) needRoom(w.to); // 旁邊的景點先開始載圖，走過去才不用等
   if ((stage || trip) && !G.flags[`STORY:${id}`]) {
     const more = trip && firstTrip(id) ? ALBUM : [];
@@ -880,6 +905,7 @@ async function talk(thing) {
   if (thing.object) return useObject(thing);
   if (thing.rescue) return rescueTalk(thing.rescue);
   if (thing.rival) return rivalTalk(thing.rival);
+  if (thing.god) return godTalk(thing.god);
   if (thing.action === 'tang') return tangTalk();
   if (thing.action === 'table') return tableTalk();
   if (thing.action === 'tower') return towerTalk();
@@ -888,6 +914,7 @@ async function talk(thing) {
   if (thing.shop) return shopMenu();
   if (thing.action === 'reset') { resetRocks(); sfx('drop'); return say('轟隆轟隆……石頭都滾回原位了。'); }
   if (thing.action === 'ranch') return ranchMenu();
+  if (thing.action === 'auction') return auctionTalk();
   if (thing.action === 'secret') return SAVE_LOCK.on ? say('你已經在暗門裡面了。') : secretDoor();
   if (!thing.heal) return;
   const rest = thing.heal === true ? BENTO : thing.heal; // 景點的休息處有自己的說法
@@ -1516,17 +1543,103 @@ async function ranchMenu() {
     music('ranch');
     scene = 'world';
     show(`錢包：${G.money} 元`, 140);
-    const i = await menu(['合成', '出貨', '查看人類', '隊伍', '離開'], { x: 160, y: 56, w: 160, h: 168, rowH: 28 });
+    const opts = ['合成', '出貨', '查看人類', '隊伍', '升級', '離開'], pick1 = opts[await menu(opts, { x: 160, y: 16, w: 160, h: 194, rowH: 28 })];
     clearText();
-    if (i < 0 || i === 4) return;
-    if (!G.humans.length && i !== 3) {
+    if (!pick1 || pick1 === '離開') return;
+    if (!G.humans.length && !['隊伍', '升級'].includes(pick1)) {
       await say('養殖場裡還沒有人類。先去抓一些回來吧。');
       continue;
     }
-    if (i === 0 && (await synthMenu())) return; // 用雷達去找材料：直接回到地圖
-    if (i === 1) await shipMenu();
-    if (i === 2) await herdScreen();
-    if (i === 3) await teamScreen();
+    if (pick1 === '合成' && (await synthMenu())) return; // 用雷達去找材料：直接回到地圖
+    if (pick1 === '出貨') await shipMenu();
+    if (pick1 === '查看人類') await herdScreen();
+    if (pick1 === '隊伍') await teamScreen();
+    if (pick1 === '升級') await upgradeMenu();
+  }
+}
+
+/** 養殖場升級：買了就永遠有效 */
+async function upgradeMenu() {
+  for (let at = 0; ;) {
+    scene = 'ranch';
+    show(`要幫養殖場添購什麼？\n錢包：${G.money} 元`);
+    at = await menu(UPGRADES.map((u) => u.name), { ...LIST_BOX, extra: (i) => {
+      const u = UPGRADES[i], has = upgraded(u.id), X = 190, w = W - X - 20;
+      text(u.name, X, 20, '#3c7a3c');
+      text(has ? '✔ 裝好了' : `${u.price} 元`, X, 44, has ? C.good : G.money < u.price ? C.hpR : C.ink);
+      wrap(u.effect, w).forEach((l, k) => text(l, X, 74 + k * 21, C.soft));
+    } }, { start: at });
+    if (at < 0) return clearText();
+    const u = UPGRADES[at];
+    if (upgraded(u.id)) { await say(u.story); continue; }
+    if (G.money < u.price) { await say('錢不夠。去打天王，或者多出貨幾隻吧。'); continue; }
+    show(`${u.name}要 ${u.price} 元。\n要裝嗎？`);
+    if ((await menu(['裝', '再想想'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) continue;
+    G.money -= u.price;
+    G.flags[`UP:${u.id}`] = true;
+    save();
+    jingle('levelup');
+    await say(`養殖場裝好了「${u.name}」！\n${u.effect.length <= 21 ? u.effect : '從今天起，永遠有效。'}`);
+    await say(u.story);
+  }
+}
+
+/** 人類拍賣場：一次拍一隻，喊價喊到沒有人跟就是你的 */
+async function auctionTalk() {
+  if (!G.flags['MET:AUCTION']) for (const line of AUCTION_INTRO) await say(line);
+  G.flags['MET:AUCTION'] = true;
+  const lot = currentLot();
+  save();
+  if (!lot) return say(`狐狸拍賣官：「下一批還在卸貨。\n再打個 ${lotWait()} 場，就差不多了。」`);
+  show('狐狸拍賣官：「剛好有一隻要上台。\n要進來看看嗎？」');
+  if ((await menu(['進場', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  const { name } = HUMANS[lot.species], of = (list) => pick(list);
+  await Promise.race([needArt('AUCTION'), sleep(2500)]);
+  inStory('AUCTION', '人類拍賣場');
+  STORY.cast = [[lot.species, 252, 3.6]];
+  let price = lot.price, by = null; // by：現在最高價是誰喊的（null 還沒有人喊）
+  STORY.tag = () => [`${price} 元`, by === null ? '起標價' : BIDDERS[by].name];
+  try {
+    markSeen(lot.species);
+    await say(PITCH[lot.pitch]);
+    await say(`${boostedName(name, lot.boost)}　${gradeOf(lot.gradeId).name}\n${ELEMENT_NAMES[HUMANS[lot.species].element]}屬性。起標價 ${price} 元！`);
+    for (;;) {
+      const low = by === null ? price : price + step(price), high = bold(low);
+      show(`錢包 ${G.money} 元。\n${by === null ? '要喊價嗎？' : `${BIDDERS[by].name}喊到 ${price} 元了。`}`);
+      const i = await menu([`喊 ${low} 元`, `喊 ${high} 元`, by === null ? '先不要' : '放棄'], { x: 8, y: 66, w: 156, h: 118, rowH: 32 });
+      if (i < 0 || i === 2) {
+        if (by === null) return; // 還沒喊過：下次來還是同一隻
+        closeLot();
+        save();
+        await say(BIDDERS[1 - by].quit);
+        return await say(fill(LOST, { who: BIDDERS[by].name }));
+      }
+      const bid = i ? high : low;
+      if (bid > G.money) { await say('狐狸拍賣官看了看你的錢包，\n幫你把牌子輕輕放了下來。'); continue; }
+      sfx('clank');
+      if (i) await say(BOLD);
+      const was = by, r = answer(lot, bid, !!i);
+      price = r.price;
+      by = r.by;
+      if (by >= 0) { await say(`${BIDDERS[by].name}舉牌：${price} 元！\n${of(BIDDERS[by].lines)}`); continue; }
+      by = was ?? 0;
+      STORY.tag = () => [`${price} 元`, '你'];
+      await say(BIDDERS[was ?? (Math.random() < 0.5 ? 0 : 1)].quit);
+      jingle('badge');
+      G.money -= price;
+      const ind = createIndividual('human', lot.species, power(), lot.gradeId, { no: G.nextNo++, boost: lot.boost });
+      G.humans.push(ind);
+      markCaughtSpecies(ind);
+      closeLot();
+      save();
+      await say(SOLD);
+      await showCard(ind, `${nameOf(ind)}送到養殖場了。\n耳標編號 ${pad3(ind.no)}。`);
+      return;
+    }
+  } finally {
+    clearText();
+    STORY = null;
+    scene = 'world';
   }
 }
 
@@ -1577,7 +1690,7 @@ async function doSynth(recipe = null) {
   if (!main) return;
   const mats = [];
   while (mats.length < MAX_MATERIALS) {
-    const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h) && (!recipe || mats.length || recipeFor(main, [h]) === recipe));
+    const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h) && !isGod(h.species) && (!recipe || mats.length || recipeFor(main, [h]) === recipe));
     if (!pool.length) break;
     const label = (h) => star(recipeFor(main, [h]), h); // 能觸發配方的材料標星號
     const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給牠？（★ 會進化）', pool, { label, main, note: (h) => feedNote(main, mats, h) });
@@ -1639,7 +1752,9 @@ async function doSynth(recipe = null) {
 }
 
 async function shipMenu() {
-  const h = await pickHuman('要出貨哪一隻？', G.humans, { label: (x) => `${shortLabel(x)} ${shipPrice(x)}元` });
+  const list = G.humans.filter((x) => !isGod(x.species)); // 神級人類不能出貨
+  if (!list.length) return say('冷藏車司機看了一眼：\n「這位我載不起。」神級人類不能出貨。');
+  const h = await pickHuman('要出貨哪一隻？', list, { label: (x) => `${shortLabel(x)} ${shipPrice(x)}元` });
   if (!h) return;
   const price = shipPrice(h);
   show(`${nameOf(h)}可以賣 ${price} 元。出貨之後就回不來了。`);
@@ -1658,6 +1773,12 @@ async function shipMenu() {
  * 還去不了就說明原因，回傳 false。進化後的人類要用合成的：改成打開牠的配方
  */
 async function hunt(id) {
+  if (GODS[id]) { // 雷達收不到神，只能照線索去找
+    const { boss, clue, at } = GODS[id];
+    await say(ownsGod(id) ? '祂已經住在養殖場了。\n全世界只有這一位。' : godOpen(id) ? `雷達收不到神的訊號。\n帶著「${clue}」，去${MAPS[at[0]].name}看看。`
+      : `雷達收不到神的訊號。\n先打贏${MAPS[CARDS[boss].map].name}的天王，才會有線索。`);
+    return false;
+  }
   if (recipeTo(id)) return recipeBook({ to: id });
   const spot = locate(id), name = callName(id);
   if (spot.locked) { await say(`${name}在${spot.name}。\n${spot.locked}`); return false; }
@@ -1794,6 +1915,13 @@ async function pickRow(from, n, { title = null, start = from } = {}) {
   return i < 0 ? -1 : from + i;
 }
 
+/** 一隊只能有一位神。ind 加進 team（換掉 out）會撞到的話說一聲，回傳 true */
+async function godsClash(team, ind, out = null) {
+  const g = godIn(team.filter((x) => x !== out), ind);
+  if (g) await say(`一隊只能有一位神。\n${nameOf(g)}和${nameOf(ind)}會搶著坐主位。`);
+  return !!g;
+}
+
 /** lock：101 層挑戰的途中，成員固定，只能看能力、換招式、換順序 */
 async function teamScreen({ lock = false } = {}) {
   let at = 0;
@@ -1811,7 +1939,7 @@ async function teamScreen({ lock = false } = {}) {
     if (!ind) { // 空位：從下面挑一隻上來
       if (!bench.length) { await say('沒有其他人類可以上場。先去抓一些回來吧。'); continue; }
       const j = await pickRow(TEAM_SLOTS, bench.length, { title: '要讓誰上場？' });
-      if (j < 0) continue;
+      if (j < 0 || (await godsClash(team, list[j]))) continue;
       at = team.push(list[j]) - 1;
       setTeamOrder(team);
       save();
@@ -1829,17 +1957,17 @@ async function teamScreen({ lock = false } = {}) {
     }
     if (c === '換別隻') {
       const j = await pickRow(TEAM_SLOTS, bench.length, { title: `${nameOf(ind)}要換成誰？` });
-      if (j >= 0) { team[at] = list[j]; setTeamOrder(team); }
+      if (j >= 0 && !(await godsClash(team, list[j], ind))) { team[at] = list[j]; setTeamOrder(team); }
     }
     if (c === '移出隊伍') setTeamOrder(team.filter((x) => x !== ind));
-    if (c === '換上場' && !full) { at = team.push(ind) - 1; setTeamOrder(team); }
+    if (c === '換上場' && !full && !(await godsClash(team, ind))) { at = team.push(ind) - 1; setTeamOrder(team); }
     if (c === '換上場' && full) {
       let j = 0;
       while ((j = await pickRow(0, TEAM_SLOTS, { title: `${nameOf(ind)}上場，換下誰？`, start: j })) >= 0 && team[j].kind === 'animal') {
         await say('家畜一定要在隊伍裡。換別隻吧。');
         clearText();
       }
-      if (j >= 0) { team[j] = ind; at = j; setTeamOrder(team); }
+      if (j >= 0 && !(await godsClash(team, ind, team[j]))) { team[j] = ind; at = j; setTeamOrder(team); }
     }
     save();
   }
@@ -2124,6 +2252,7 @@ async function fieldBag(at = 'world') {
     const id = await chooseItem('要用什麼？（B 關閉）', (it) => it.use !== 'battle' && (at === 'world' || it.kind !== 'repel'));
     if (!id) return;
     const it = ITEMS[id];
+    if (it.kind === 'broken') { await say(it.desc); continue; }
     if (it.kind === 'repel') {
       if (G.repel > 0) { await say(`驅人噴霧的效果還有 ${G.repel} 步。`); continue; }
       G.repel = it.steps;
@@ -2198,11 +2327,13 @@ async function fieldBag(at = 'world') {
 async function battleBag(canCatch, why = '不能收服別人養的人類！') {
   for (;;) {
     const foe = canCatch && active(B.st, 1).species; // 選球的時候，旁邊寫這顆球的節奏會不會亂
-    const id = await chooseItem('要用什麼？', (it) => it.use !== 'field', (it) => (foe && it.kind === 'ball' ? `　${RHYTHM[chaosOf(it.star, starsOf(foe))]}` : ''));
+    const id = await chooseItem('要用什麼？', (it) => it.use !== 'field' && it.use !== 'none', (it) => (!foe || it.kind !== 'ball' ? '' : isGod(foe) !== (it.star === 4) ? '　抓不住' : `　${RHYTHM[chaosOf(it.star, starsOf(foe))]}`));
     if (!id) return null;
     const it = ITEMS[id];
     if (it.kind === 'ball') {
       if (!canCatch) { await say(why); continue; }
+      if (isGod(foe) && it.star < 4) { await say(`${it.name}還沒碰到祂，自己就先打開了。\n抓神，要用「神級寶貝球」。`); continue; }
+      if (!isGod(foe) && it.star === 4) { await say(`神級寶貝球看了${HUMANS[foe].name}一眼，不想打開。\n它只收神級人類。`); continue; }
       return { ball: id };
     }
     const side = B.st.sides[0];
@@ -2285,11 +2416,12 @@ function drawDexSide(id) {
     text(gradeOf(G.best[id]).name, X + w, 143, GRADE_COL[G.best[id]]);
     text(`×${G.humans.filter((k) => k.species === id).length}`, W - 16, 143, C.ink, FONT, 'right');
   } else text(seen ? '還沒抓到' : '還沒遇過', X + w, 143, C.soft);
-  const where = habitatsOf(id), make = recipeTo(id);
-  if (make) text('要用合成的', X, 164, C.radar);
+  const where = habitatsOf(id), make = recipeTo(id), god = GODS[id];
+  if (god) text(godOpen(id) || G.best[id] ? MAPS[god.at[0]].name : '還沒有線索', X, 164, C.win);
+  else if (make) text('要用合成的', X, 164, C.radar);
   else if (isLocal(id)) text(`★限定 ${where[0].spot}`, X, 164, C.win);
   else text(`${where[0].place}${where.length > 1 ? `等${where.length}處` : ''}`, X, 164, C.soft);
-  text(`A ${seen ? '看介紹' : make ? '看配方' : '用雷達找'}　B 返回`, TEXT_X, 242);
+  text(`A ${seen ? '看介紹' : god ? '看線索' : make ? '看配方' : '用雷達找'}　B 返回`, TEXT_X, 242);
 }
 
 /** 回傳 true 表示打開了雷達，要回到地圖 */
@@ -2312,7 +2444,7 @@ async function speciesDex() {
     CARD = { species: id, gradeId: G.best[id] ?? null, dex: true, owned: G.humans.filter((h) => h.species === id).length };
     scene = 'card';
     await say(G.best[id] ? HUMANS[id].dex : '只有遠遠看過。抓到之後才知道牠的肉質。', { wait: false });
-    if ((await menu(['返回', recipeTo(id) ? '看配方' : '用雷達找'], { x: 180, y: 0, w: 140, h: 86, rowH: 30 })) === 1 && (await hunt(id))) return true;
+    if ((await menu(['返回', GODS[id] ? '看線索' : recipeTo(id) ? '看配方' : '用雷達找'], { x: 180, y: 0, w: 140, h: 86, rowH: 30 })) === 1 && (await hunt(id))) return true;
   }
 }
 
@@ -2392,25 +2524,26 @@ const ACTION_BOX = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 
 const power = () => teamPower(teamInds().map((x) => x.level));
 
 async function wildBattle(areaId, force = null) {
-  const w = force ?? rollWild(AREAS[areaId], Math.random, GRADES, power(), G.radar, RADAR_LUCK[saved('PIG') ? 'sharp' : 'normal']);
-  const wild = createIndividual('human', w.species, w.level, w.gradeId);
+  const w = force ?? rollWild(AREAS[areaId], Math.random, wildGrades(), power(), G.radar, RADAR_LUCK[saved('PIG') ? 'sharp' : 'normal']);
+  const god = force?.god ? GODS[w.species] : null; // 神級人類：全世界只有一位（godTalk）
+  const wild = createIndividual('human', w.species, w.level, w.gradeId, { boost: w.boost ?? 0 });
   const st = createBattle({ mode: 'wild', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), [wild]] });
   startBattleView(st, 0);
   B.ground = currentMap().look?.[AREAS[areaId]?.tile];
-  music('battle');
+  music(god ? 'boss' : 'battle');
   const joined = new Set([active(st, 0).uid]);
   B.onSwitch = (s, f) => s === 0 && joined.add(f.uid);
   await battleIntro();
   B.view[1].info = true;
   const e = active(st, 1);
   markSeen(e.species);
-  const v = { animal: nameOf(G.animal), human: e.name };
+  const v = { animal: nameOf(G.animal), human: HUMANS[e.species].name };
   B.news = e.species === G.radar && !force ? ['★ 雷達要找的就是牠！'] : HUMANS[e.species].news ?? null;
   await say(fill(pick(HUMANS[e.species].lines.appear), v));
   const rivalLine = HUMANS[e.species].rival?.[G.animal.species];
   if (rivalLine) await say(rivalLine);
   B.news = null;
-  if (e.gradeId === 'A5') {
+  if (e.gradeId === 'A5' && !god) {
     // A5 和牛：稀有的「閃光」，要有儀式感
     sfx('caught');
     for (let k = 0; k < 3; k++) await tween(140, (t) => (fx.flash = 0.9 * (1 - t)));
@@ -2424,7 +2557,7 @@ async function wildBattle(areaId, force = null) {
     sfx('ping');
     await say(`★ 地區限定！\n${e.name}只有「${habitatsOf(e.species)[0].spot}」才抓得到。`);
   }
-  if (starsOf(e.species) > 1 && !G.flags['TIP:STAR']) {
+  if (starsOf(e.species) > 1 && !god && !G.flags['TIP:STAR']) {
     G.flags['TIP:STAR'] = true;
     await say('星星越多的人類，在球裡越會亂動。\n背包裡每一顆球旁邊，會寫節奏亂不亂。');
   }
@@ -2463,14 +2596,15 @@ async function wildBattle(areaId, force = null) {
           markCaught(ind);
           music(null);
           jingle('capture');
-          const lines = [...HUMANS[e.species].lines.caught, ...GENERIC_CAUGHT];
+          const lines = [...HUMANS[e.species].lines.caught, ...(god ? [] : GENERIC_CAUGHT)];
           await showCard(ind, fill(pick(lines), { ...v, grade: gradeOf(e.gradeId).name, no: pad3(ind.no) }));
-          if (G.team.length < TEAM_HUMANS) {
+          const other = godIn(teamInds(), ind); // 一隊只能有一位神
+          if (G.team.length < TEAM_HUMANS && !other) {
             G.team.push(ind.uid);
-            await say(`${e.name}加入了隊伍！`);
+            await say(`${v.human}加入了隊伍！`);
             // 抓到第一個人類：家畜自動退到隊伍最後面
             if (G.humans.length === 1 && teamInds().at(-1) === G.animal) await say(`${nameOf(G.animal)}退到隊伍最後面。\n從現在起，打架是人類的工作。`);
-          } else await say(`隊伍滿了。${e.name}被拴進了養殖場。`);
+          } else await say(other ? `隊伍裡已經有${nameOf(other)}了。\n${v.human}先住進養殖場。` : `隊伍滿了。${v.human}被拴進了養殖場。`);
           // 回到地圖時的提示：雷達關掉了、可以去合成了
           if (ready) toast('★ 合成的材料齊了！', `${HUMANS[ready.a].name}＋${HUMANS[ready.b].name}\n去合成工廠看看會變成誰。`, C.win);
           else if (G.radar === e.species) toast(`抓到${e.name}了！`, '雷達先關掉。想找下一隻，再打開選單的「雷達」。');
@@ -2480,6 +2614,11 @@ async function wildBattle(areaId, force = null) {
         }
         // 收服失敗：人類撐破球，戰鬥繼續，這一回合換對方出手
         await say(fill(pick(HUMANS[e.species].lines.breakout), v));
+        if (r.ball === 'GOD_BALL') {
+          addItem('GOD_CRACK', 1);
+          save();
+          await say('神級寶貝球裂了一條縫，不能再丟了。\n先收進背包。拿去超商，花點錢能修好。');
+        }
         action = { type: 'pass' };
       }
     } else {
@@ -2492,10 +2631,11 @@ async function wildBattle(areaId, force = null) {
     if (st.winner === 0) {
       music(null);
       jingle('victory');
-      for (const s of TEXT.humanFainted.slice(1)) await say(fill(s, v));
-      const coins = e.level * 3;
+      if (god) await say(god.leave);
+      else for (const s of TEXT.humanFainted.slice(1)) await say(fill(s, v));
+      const coins = e.level * (god ? 20 : 3);
       G.money += coins;
-      await say(`野生人類掉了 ${coins} 元零錢。`);
+      await say(god ? `地上掉了 ${coins} 元香油錢。` : `野生人類掉了 ${coins} 元零錢。`);
       return afterBattle(joined, expReward(e));
     }
     if (st.winner === 1) {
@@ -2513,7 +2653,9 @@ async function wildBattle(areaId, force = null) {
 async function trainerTalk(tr) {
   if (G.flags[tr.id]) {
     if (tr.champion && finalOpen()) return finaleAgain();
-    for (const line of tr.after) await say(withAnimal(line));
+    const re = rematchOf(tr.id); // 再戰天王：先聽他說最近過得怎樣
+    if (re?.rank) return rematch(tr, re);
+    for (const line of re?.done ?? tr.after) await say(withAnimal(line));
     return;
   }
   for (const line of tr.intro) await say(withAnimal(line));
@@ -2522,6 +2664,15 @@ async function trainerTalk(tr) {
     return;
   }
   await trainerBattle(tr);
+}
+
+/** 回來找打贏過的天王再比一場：贏了徽章鑲銀框、金框 */
+async function rematch(tr, { rank, talk }) {
+  for (const line of talk) await say(withAnimal(line));
+  if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去便當店休息吧。');
+  show(`他好像變強了。要再比一場嗎？\n（贏了，${tr.badge}會鑲上${MEDAL[rank].name}框）`);
+  if ((await menu(['再比一場', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  await trainerBattle(rematchTrainer(tr, rank));
 }
 
 /**
@@ -2536,7 +2687,7 @@ async function trainerBattle(tr) {
     const key = `LV:${tr.id}`, base = trainerPower(power(), G.flags[key] ?? null);
     G.flags[key] ??= base;
     const levels = trainerLevels(tr.team, base);
-    foes = tr.team.map((t, i) => createIndividual(t.kind ?? 'human', t.species, levels[i], t.gradeId, t.awake ? { awake: true } : {}));
+    foes = tr.team.map((t, i) => createIndividual(t.kind ?? 'human', t.species, levels[i], t.gradeId, { ...(t.awake && { awake: true }), ...(t.boost && { boost: t.boost }) }));
   }
   const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes], trick: tr.trick && { id: tr.trick, rank: tr.rank ?? 0 } });
   const pet = st.sides[0].team.findIndex((f) => f.kind === 'animal' && f.hp > 0);
@@ -2598,12 +2749,13 @@ async function trainerBattle(tr) {
       if (tr.reward) {
         G.money += tr.reward;
         sfx('caught');
-        await say(`得到了 ${tr.reward} 元！`);
+        const more = Object.entries(tr.gift ?? {}).map(([id, n]) => { addItem(id, n); return `\n還有 ${n} 包${ITEMS[id].name}！`; }).join('');
+        await say(`得到了 ${tr.reward} 元！${more}`);
       }
       if (tr.badge) {
         G.flags[`BADGE:${tr.badge}`] = true;
         jingle('badge');
-        await showBadge(badgeOf(tr.badge), () => say(`★ 得到了「${tr.badge}」！ ★\n打開選單的「徽章盒」，可以翻到背面看。`));
+        await showBadge(badgeOf(tr.badge), () => say(tr.rank ? `★ 「${tr.badge}」鑲上了${MEDAL[tr.rank].name}框！ ★` : `★ 得到了「${tr.badge}」！ ★\n打開選單的「徽章盒」，可以翻到背面看。`));
       }
       const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * (tr.exp ?? 1.5));
       await afterBattle(joined, exp, false, { brief: !!lift });
@@ -2649,6 +2801,28 @@ async function rivalTalk({ n, map }) {
   save();
   jingle('rest');
   await playStory([[map, R.places[map], stand], [map, TEA, [['#tea', 306, 2]]]], R.name);
+  scene = 'world';
+}
+
+/** 神級人類：第一次見面先聊幾句，想打再打。用神級寶貝球抓到，祂就住進養殖場 */
+async function godTalk(id) {
+  const g = GODS[id], { name } = HUMANS[id], title = `神級人類　${name}`;
+  if (!G.flags[`MET:${id}`]) {
+    music('boss');
+    await playStory(g.meet.map((t) => [g.art, t]), title);
+    G.flags[`MET:${id}`] = true;
+    save();
+    scene = 'world';
+    if (!itemCount('GOD_BALL')) for (const t of GOD_TIPS) await say(t);
+  } else await say(g.again);
+  if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去休息吧。');
+  const n = itemCount('GOD_BALL');
+  show(n ? `要挑戰${name}嗎？\n（神級寶貝球 ×${n}）` : `要挑戰${name}嗎？\n（沒有神級寶貝球，只能先打打看）`);
+  if ((await menu(['挑戰', '等一下'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  await wildBattle(null, { species: id, level: Math.max(5, Math.min(LEVEL_CAP, power() + 2)), gradeId: 'A5', boost: g.boost, god: true });
+  if (!ownsGod(id)) return;
+  music('ranch');
+  await playStory([['RANCH', g.home, [[id, W / 2, 4.4]]]], title);
   scene = 'world';
 }
 
@@ -2710,6 +2884,7 @@ async function tangTalk() {
  */
 async function afterBattle(joined, exp, wiped = false, { stay = false, brief = false } = {}) {
   scene = 'battle';
+  G.count.battles = (G.count.battles ?? 0) + 1;
   for (const f of B.st.sides[0].team) {
     const ind = findInd(f.uid);
     if (!ind) continue;
@@ -2735,6 +2910,7 @@ async function afterBattle(joined, exp, wiped = false, { stay = false, brief = f
       const newMax = makeFighter(ind, 0, 0).stats.hp;
       if (ind.hp != null) ind.hp = Math.min(newMax, ind.hp + newMax - oldMax); // 升級多出來的體力直接加上去
     }
+    if (upgraded('FEEDER')) for (const ind of benchHumans()) gainExp(ind, Math.ceil(exp * FEED_SHARE)); // 自動餵食機：養殖場裡的也在長大，不用多按 A
   }
   if (wiped) {
     healAll();
@@ -3021,7 +3197,7 @@ if (location.hash === '#debug') {
     get text() { return UI.text?.lines.join(''); },
     get battle() { return B; },
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
-    fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk },
+    fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk },
     go: async (f) => { await f(); scene = 'world'; },
   };
 }

@@ -5,7 +5,7 @@
 // 後面十個是景點大地圖（maps/trips.js）：普通地形放那一關已經看過的人類；特殊地點沒有限定人類，只藏一種進化後的人類，
 //   那一種在這裡比較容易遇到（看板和路人會暗示是誰）。限定人類還是只住原本的特殊地點。
 // 一行：格子代號: [地點名稱, { 人類代號: 出現權重 }]，數字越大越常出現。每到一張新地圖都有沒看過的人類，配方也跟著一張一張開放。
-// 特殊地點的第三項是藏在那裡的三種「進化後的人類」：平常要用合成的（data/recipes.js），在那裡偶爾會遇到。
+// 特殊地點的第三項是藏在那裡的兩三種「進化後的人類」：平常要用合成的（data/recipes.js），在那裡偶爾會遇到。
 //   每一種只住一個特殊地點，普通地形不放，不然就沒有人要合成了。
 // 野生人類的等級跟著玩家的隊伍走，每個地方都一樣；特殊地點的會強一點。規則見 src/levels.js。
 const PLACES = {
@@ -20,7 +20,7 @@ const PLACES = {
     F: ['便當廚房', { CHEN_PINGWEI: 3, CHEF: 3, ACE: 2, ASH: 1 }],
     E: ['施工區', { BIAO_GE: 4, COLONEL: 2, MASON: 2 }],
     V: ['冷氣口', { IRON_FAN: 4, MOUNTAIN_MONKEY: 3, WEATHERMAN: 1 }],
-    X: ['棋盤格', { RYOTSU: 5, BIAO_GE: 1, IRON_FAN: 1, CHEN_PINGWEI: 1 }, ['ZHUGE', 'OLD_MAGE', 'RAMSAY']] },
+    X: ['棋盤格', { RYOTSU: 5, BIAO_GE: 1, IRON_FAN: 1, CHEN_PINGWEI: 1 }, ['OLD_MAGE', 'RAMSAY']] },
   TPE_PLATFORM: { name: '地下月台',
     W: ['積水區', { RAFTING: 3, FIREFIGHTER: 2, ANGLER: 2 }],
     F: ['冒煙區', { GLADIATOR: 4, CHEN_PINGWEI: 2, ASH: 2 }],
@@ -117,7 +117,7 @@ const PLACES = {
     F: ['河邊營火', { ACE: 4, ASH: 3, GLADIATOR: 1 }],
     E: ['運煤場', { MINER: 4, COLONEL: 2, THING: 2 }],
     V: ['芒草坡', { DANCING_UNCLE: 4, WEATHERMAN: 2, MOUNTAIN_MONKEY: 2 }],
-    X: ['天燈廣場', { DANCING_UNCLE: 3, ACE: 3, WEATHERMAN: 2, ASH: 2, IRON_FAN: 1 }, ['ZHUGE']] },
+    X: ['天燈廣場', { DANCING_UNCLE: 3, ACE: 3, WEATHERMAN: 2, ASH: 2, IRON_FAN: 1 }, ['THOR']] },
 };
 
 const SPOT_ELEMENT = { W: 'WATER', F: 'FIRE', E: 'EARTH', V: 'WIND', X: null, '~': 'WATER' };

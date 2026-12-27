@@ -13,6 +13,7 @@ import { G, save } from './save.js';
 import { nameOf } from './individual.js';
 import { hasSkill, isSeen } from './field.js';
 import { locate } from './radar.js';
+import { habitatsOf } from './data/areas.js';
 import { owned, recipeState, recipesOf, completedBy } from './ranch.js';
 
 let V = null; // 現在畫什麼。雷達：{ list, index, top }；配方筆記：{ list, i, factory }
@@ -37,7 +38,7 @@ const LW = 196, TOP_H = 204, ROW = 24, ROWS = 10; // 左欄寬、右上框的高
 /** 排序：正在找的 → 抓到就能合成的、材料齊了的 → 還沒抓過的 → 要用合成的 → 抓過的 → 還去不了的；同一組裡近的在前面，特殊地點的在後面 */
 function radarList() {
   const memo = {};
-  return Object.keys(HUMANS).map((id) => {
+  return Object.keys(HUMANS).filter((id) => habitatsOf(id).length).map((id) => { // 野外遇不到的（神級人類），雷達收不到
     const spot = locate(id, memo), make = recipeTo(id);
     const star = make ? recipeState(make).ready && !G.best[id] : completedBy(id).length > 0;
     return { id, spot, make, star, off: !make && !!spot.locked, rank: id === G.radar ? 0 : !make && spot.locked ? 5 : star ? 1 : G.best[id] ? 4 : make ? 3 : 2 };
@@ -73,7 +74,7 @@ export function drawRadar() {
 
   box(0, 0, LW, H);
   text('要找誰？', 14, 13);
-  text(`${Object.keys(G.best).length}/${list.length}`, LW - 16, 13, C.soft, FONT, 'right');
+  text(`${list.filter((x) => G.best[x.id]).length}/${list.length}`, LW - 16, 13, C.soft, FONT, 'right');
   list.slice(V.top, V.top + ROWS).forEach((x, k) => {
     const y = 40 + k * ROW;
     if (V.top + k === V.index) cursor(12, y);

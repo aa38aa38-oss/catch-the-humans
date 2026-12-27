@@ -712,7 +712,7 @@ export const PINGXI = trip({
     ['PINGXI', '平溪。火車從店門口擠過去，\n天燈從頭頂上飄過去。'],
   ],
   trainers: [
-    [27, 24, { id: 'PX_FOX', name: '賣天燈的狐狸', sprite: 'SALES', reward: 1100, team: [t('ACE', -1, 'PRIME'), t('BATMAN', -1, 'PRIME'), t('ZHUGE', 0, 'PRIME')],
+    [27, 24, { id: 'PX_FOX', name: '賣天燈的狐狸', sprite: 'SALES', reward: 1100, team: [t('ACE', -1, 'PRIME'), t('BATMAN', -1, 'PRIME'), t('THOR', 0, 'PRIME')],
       intro: ['賣天燈的狐狸：「一盞兩百！輸了加購一隻人類，幫你綁上去。」'], win: ['賣天燈的狐狸：「我許願……下次讓我贏。」'], after: ['賣天燈的狐狸：「大家的願望都一樣：發財、健康、今晚不要吃雞。」'] }],
     [8, 15, { id: 'PX_DOG', name: '平溪線柴犬', sprite: 'STAFF', reward: 1050, team: [t('RONALD', -1), t('IRON_FAN', -1, 'PRIME'), t('MUSTANG', 0, 'PRIME')],
       intro: ['平溪線柴犬：「火車還有十分鐘才來！夠打一場！」'], win: ['平溪線柴犬：「誤點了……」'], after: ['平溪線柴犬：「這條鐵路以前載煤炭，現在載觀光客。一樣黑著臉。」'] }],
@@ -720,7 +720,7 @@ export const PINGXI = trip({
   people: [
     { x: 16, y: 16, sprite: 'NPC_TURTLE', lines: ['烏龜阿嬤：「阿嬤的天燈寫了八十年，都是同一句：不要被燉。」'] },
     { x: 11, y: 11, sprite: 'NPC_MONKEY', lines: ['猴子觀光客：「十分瀑布像一張簾子。人類在下面喊：好冰！好冰！」'] },
-    { x: 33, y: 18, sprite: 'NPC_RABBIT', lines: ['兔子上班族：「發明天燈的人叫孔明，聽說他本人常常回來驗收。」'] },
+    { x: 33, y: 18, sprite: 'NPC_RABBIT', lines: ['兔子上班族：「發明天燈的人叫孔明，聽說他本人常常回來驗收。」', '「他沒來的日子都在打雷。有個人被劈了，還笑得很大聲。」'] },
     { x: 24, y: 12, sprite: 'NPC_FROG', lines: ['青蛙外送員：「火車來的時候，大家把桌子收起來。火車走了，再把人類收回來。」'] },
     { x: 38, y: 22, prop: 'busstop', lines: ['飛天客運站牌。往台北101 頂樓。', '「逆風的時候，請人類下車推。」'] },
     board(9, 12, '平溪線，1921 年為了運煤蓋的鐵路。', '「火車經過請禮讓。人類經過不用。」'),

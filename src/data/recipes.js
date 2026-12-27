@@ -21,7 +21,6 @@ export const RECIPES = [
   r('R_SPARTA', 'GLADIATOR', 'MASON', 'SPARTAN', '競技場的漢子學會了砌牆。'),
   // 士林夜市
   r('R_SNAP', 'FIREFIGHTER', 'TANG_KI', 'MUSTANG', '一桶水遇上過火的腳，鍋子就滾了。'),
-  r('R_WIND', 'WEATHERMAN', 'TANG_KI', 'ZHUGE', '會看天氣，又會作法。'),
   r('R_WIZARD', 'TONGSHEN', 'RETAKE_WITCH', 'OLD_MAGE', '熬夜準備補考，一考就是四十年。'),
   r('R_QUEEN', 'COLONEL', 'CHEN_CAIYOU', 'AMAZON', '女王的盔甲做好防水，就能出海打仗。'),
   r('R_KUNGFU', 'BRUCE_LEE', 'BEGGAR_CHIEF', 'HUO_YUANJIA', '兩位高手過招，影子多了一個。'),

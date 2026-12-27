@@ -9,9 +9,11 @@ const ROWS = 5;
 /** 畫面狀態（null = 沒開商店） */
 export const SHOPUI = { state: null };
 
+/** 現在有沒有賣：只有一個的買走就沒了；修理服務要有壞掉的東西才出現 */
+const onSale = (id) => (ITEMS[id].once ? !G.flags[`BOUGHT:${id}`] : !ITEMS[id].fix || itemCount(ITEMS[id].fix) > 0);
 const list = (tab) => (TABS[tab] === '賣出'
-  ? SHOP.filter((id) => itemCount(id) > 0)
-  : SHOP.filter((id) => ITEMS[id].cat === TABS[tab]));
+  ? SHOP.filter((id) => itemCount(id) > 0 && !ITEMS[id].once)
+  : SHOP.filter((id) => ITEMS[id].cat === TABS[tab] && onSale(id)));
 const locked = (id) => (ITEMS[id].need ?? 0) > badgeCount();
 
 export function drawShop() {
@@ -40,7 +42,7 @@ export function drawShop() {
       text('▶', 16, y, C.ink);
     }
     text(!selling && locked(id) ? `？？？（要 ${it.need} 個徽章）` : it.name, 34, y, col);
-    if (selling || !locked(id)) text(`持有 ${itemCount(id)}`, 250, y, C.soft, FONT, 'right');
+    if (selling || !locked(id)) text(it.fix ? `待修 ${itemCount(it.fix)}` : `持有 ${itemCount(id)}`, 250, y, C.soft, FONT, 'right');
     if (selling || !locked(id)) text(`${selling ? sellPrice(id) : it.price} 元`, W - 18, y, col, FONT, 'right');
   });
   box(0, 208, W, 80);
@@ -79,7 +81,8 @@ export async function openShop(setScene) {
     } else if (id) {
       if (!selling && locked(id)) { sfx('faint'); continue; }
       const unit = selling ? sellPrice(id) : ITEMS[id].price;
-      const max = selling ? itemCount(id) : Math.min(99, Math.floor(G.money / unit));
+      const { once, fix } = ITEMS[id];
+      const max = selling ? itemCount(id) : Math.min(once ? 1 : fix ? itemCount(fix) : 99, Math.floor(G.money / unit));
       if (max < 1) {
         setScene('world');
         await say('錢不夠。去抓人類、打訓練家，或回養殖場出貨吧。');
@@ -120,7 +123,9 @@ async function trade(id, n, selling, setScene) {
     addItem(id, -n);
   } else {
     G.money -= it.price * n;
-    addItem(id, n);
+    if (it.once) G.flags[`BOUGHT:${id}`] = true;
+    if (it.fix) addItem(it.fix, -n);
+    addItem(it.fix ? 'GOD_BALL' : id, n);
     if (it.kind === 'ball') bonus = Math.floor(n / BONUS_EVERY);
     if (bonus) addItem('BALL', bonus);
   }
@@ -129,7 +134,7 @@ async function trade(id, n, selling, setScene) {
   SHOPUI.state.qty = null;
   setScene('world');
   await say(selling ? `賣掉了 ${n} 個${it.name}，拿到 ${sellPrice(id) * n} 元。`
-    : `買了 ${n} 個${it.name}！${bonus ? `店員多送了 ${bonus} 顆寶貝球。` : ''}`);
+    : it.fix ? `修好了 ${n} 顆神級寶貝球！\n聞起來有一點薄荷味。` : `買了 ${n} 個${it.name}！${bonus ? `店員多送了 ${bonus} 顆寶貝球。` : ''}`);
   clearText();
   setScene('shop');
 }

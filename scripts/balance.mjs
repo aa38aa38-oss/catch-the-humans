@@ -17,6 +17,7 @@ import { ZONES } from '../src/data/tower.js';
 import { guardOf, guardTeam, mirrorTeam, nextFloor, isBoss } from '../src/tower.js';
 import { RIVAL_TEAMS, RIVAL_PLUS } from '../src/data/story.js';
 import { trickAim, trickDamage } from '../src/tricks.js';
+import { rematchTrainer } from '../src/rematch.js';
 
 const N = Number(process.argv[2]) || 300, ONLY = process.argv[3];
 const part = (name) => !ONLY || ONLY === name;
@@ -107,7 +108,7 @@ for (const [id, near, top] of STOPS) for (const n of MAPS[id].npcs ?? []) {
 
 // ── 天王的本領：沒有本領／看不懂提示／照提示打（rank 0、1、2 = 第一次、再戰、三戰），隊伍都帶剋屬性的＋有合成。勁敵三場 ──
 if (part('boss')) {
-  console.log('\n天王本領：隨便帶的隊伍（沒有本領／不理它／照提示打）｜剋屬性的隊伍（不理它／照提示打）｜剋屬性＋有合成（照提示打／再戰（銀）／三戰（金））');
+  console.log('\n天王本領：隨便帶的隊伍（沒有本領／不理它／照提示打）｜剋屬性的隊伍（不理它／照提示打）｜剋屬性＋有合成（照提示打）｜再戰（銀，走到下一站、強化 +2）、三戰（金，走完主線、強化 +5）：剋屬性＋有合成');
   const pct = (f) => { let win = 0, turns = 0; for (let i = 0; i < N; i++) { const st = f(); turns += st.turn; win += st.winner === 0; } return `${String(Math.round((win / N) * 100)).padStart(4)}%（${Math.round(turns / N)}）`; };
   for (const id of ORDER) for (const { trainer: tr } of MAPS[id].npcs ?? []) if (tr?.trick) {
     const main = HUMANS[tr.team.at(-1).species].element, counter = tr.trick === 'TICKET' ? null : fears(main);
@@ -116,7 +117,13 @@ if (part('boss')) {
       return fight(mine, tr.team.map((t, k) => createIndividual('human', t.species, lv[k], t.gradeId)), trick, wise);
     };
     const T = { id: tr.trick }, ready = { counter, synth: MADE[id] };
-    console.log(`${[run(null, false, {}), run(T, false, {}), run(T, true, {})].map(pct).join(' ')} ｜${[run(T, false, { counter }), run(T, true, { counter })].map(pct).join(' ')} ｜${[run(T, true, ready), run({ ...T, rank: 1 }, true, ready, 1), run({ ...T, rank: 2 }, true, ready, 2)].map(pct).join(' ')}  ${tr.name}`);
+    const again = (rank) => () => {
+      const at = rank === 1 ? Math.min(ORDER.length - 1, ORDER.indexOf(id) + 1) : ORDER.length - 1, re = rematchTrainer(tr, rank), boost = [0, 2, 5][rank];
+      const mine = team(at, TOP[ORDER[at]] ?? 45, { counter, synth: MADE[ORDER[at]] ?? 4 }).map((x) => (x.kind === 'human' ? { ...x, boost, gradeId: GRADES.findIndex((g) => g.id === x.gradeId) ? x.gradeId : 'PRIME' } : x));
+      const lv = trainerLevels(re.team, teamPower(mine.map((x) => x.level)));
+      return fight(mine, re.team.map((t, k) => createIndividual('human', t.species, lv[k], t.gradeId, { boost: t.boost })), { ...T, rank }, true);
+    };
+    console.log(`${[run(null, false, {}), run(T, false, {}), run(T, true, {})].map(pct).join(' ')} ｜${[run(T, false, { counter }), run(T, true, { counter })].map(pct).join(' ')} ｜${[run(T, true, ready), again(1), again(2)].map(pct).join(' ')}  ${tr.name}`);
   }
   console.log('勁敵：隨便帶／帶剋屬性的＋有合成');
   [['NIGHT_MARKET', 20], ['GORGE', 34], ['TOWER101', 43]].forEach(([id, top], n) => {

@@ -29,6 +29,25 @@ SHEETS = {
     'new21': ['NPC_TANG', 'VOLCANO', 'POSEIDON', 'NUWA'],
     'new22': ['FRESH', 'BURNOUT', 'BOBA', 'TYCOON', 'WINDY'],
 }
+# 一張裡有好幾個人是同一組的（排隊的人、開會的人）：照中間的空白分成幾組，一組切成一張
+GROUPS = {
+    'new23': ['NPC_HAMSTER', 'NPC_QUEUE', 'NPC_TANK', 'NPC_FARMER'],
+    'new24': ['NPC_MEETING', 'NPC_HERON', 'NPC_WOLF', 'NPC_CLAW'],
+}
+for sheet, names in GROUPS.items():
+    if sys.argv[1:] and sheet not in sys.argv[1:]: continue
+    im = Image.open(os.path.join(ROOT, 'art/source/sheets', sheet + '.png')).convert('RGB')
+    ink = im.convert('L').point(lambda v: 255 if v < 235 else 0)
+    cols = [x for x in range(im.width) if ink.crop((x, 0, x + 1, im.height)).getbbox()]
+    runs = []
+    for x in cols:
+        if runs and x - runs[-1][1] < 4: runs[-1][1] = x
+        else: runs.append([x, x])
+    while len(runs) > len(names): # 空白最窄的兩塊先併起來
+        i = min(range(len(runs) - 1), key=lambda k: runs[k + 1][0] - runs[k][1]); runs[i][1] = runs[i + 1][1]; del runs[i + 1]
+    for name, (x0, x1) in zip(names, runs):
+        _, y0, _, y1 = ink.crop((x0, 0, x1 + 1, im.height)).getbbox()
+        im.crop((x0 - 12, y0 - 12, x1 + 13, y1 + 13)).save(os.path.join(ROOT, 'art/source', name + '.png')); print(name, (x1 - x0 + 25, y1 - y0 + 24))
 
 def blobs(w, h, ok, diag):
     near = [(1, 0), (-1, 0), (0, 1), (0, -1)] + ([(1, 1), (1, -1), (-1, 1), (-1, -1)] if diag else [])

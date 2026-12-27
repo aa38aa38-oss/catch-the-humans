@@ -4,7 +4,7 @@
 import { ZONES, GUARDS } from './data/tower.js';
 import { HUMANS } from './data/humans.js';
 import { MAPS } from './data/maps/index.js';
-import { recipeTo } from './data/recipes.js';
+import { starsOf } from './stars.js';
 import { createIndividual, refillPp } from './individual.js';
 import { trainerLevels } from './levels.js';
 import { randomId } from './rng.js';
@@ -35,10 +35,10 @@ export const boostAt = (floor) => Math.min(ZONE, zoneIndex(floor) + (isBoss(floo
 export const countAt = (floor) => (isBoss(floor) ? 3 + (floor > 10) + (floor > 60) : 1);
 
 const BOSSES = Object.fromEntries(Object.values(MAPS).flatMap((m) => m.npcs ?? []).filter((n) => n.trainer?.leader).map((n) => [n.trainer.id, n.trainer]));
-/** 野外很難遇到的（合成才有）從第 31 層開始才會出現 */
+/** 野外很難遇到的（合成才有）從第 31 層開始才會出現；神級全世界只有一位，不會來這裡上班 */
 const pool = (floor) => {
   const el = zoneOf(floor).element;
-  return Object.keys(HUMANS).filter((id) => (!el || HUMANS[id].element === el) && (floor > 30 || !recipeTo(id)));
+  return Object.keys(HUMANS).filter((id) => (!el || HUMANS[id].element === el) && starsOf(id) < (floor > 30 ? 4 : 3));
 };
 
 /** 這一層的守衛和他的隊伍 { name, sprite, line, boss, team: [{ species, plus, gradeId, boost }] } */

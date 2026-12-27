@@ -8,12 +8,12 @@ const { passable, objectAt, npcAt, pushRock, removeObject, resetRocks } = await 
 const { rollWild, RARE_LUCK } = await import('./battle.js');
 const { recipeState, recipesOf, completedBy, owned } = await import('./ranch.js');
 const { HUMANS, GRADES } = await import('./data/index.js');
-const { AREAS } = await import('./data/areas.js');
+const { AREAS, habitatsOf } = await import('./data/areas.js');
 const { RECIPES, recipeTo } = await import('./data/recipes.js');
 const { MAPS } = await import('./data/maps/index.js');
 const { LANDING } = await import('./data/stages.js');
 const assert = (c, m) => { if (!c) { console.error('✘ ' + m); process.exit(1); } };
-const ids = Object.keys(HUMANS).filter((id) => !recipeTo(id)); // 雷達只找野外抓得到的；進化後的人類要用合成的
+const ids = Object.keys(HUMANS).filter((id) => !recipeTo(id) && habitatsOf(id).length); // 雷達只找野外抓得到的；進化後的人類要用合成的
 const stand = (map) => { const [x, y, dir] = LANDING[map]; G.pos = { map, x, y, dir }; resetRocks(); };
 const everywhere = () => { G.flags = Object.fromEntries([...Object.keys(MAPS).map((m) => `SEEN:${m}`), 'SKILL:CUT', 'SKILL:PUSH', 'SKILL:SWIM'].map((k) => [k, true])); };
 

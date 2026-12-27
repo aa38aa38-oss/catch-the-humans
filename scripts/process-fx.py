@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """把 Gemini 畫的招式特效圖切成遊戲用的圖。
 用法：python scripts/process-fx.py
-- art/source/fx/S1～S9.png（洋紅底，4×4，一格一個道具）→ art/fx/props1～3.png（去背、縮好，三張原圖排成一張）＋ src/data/fx-atlas.js（每個道具在哪裡）
+- art/source/fx/S1～S10.png（洋紅底，4×4，一格一個道具）→ art/fx/props1～4.png（去背、縮好，三張原圖排成一張）＋ src/data/fx-atlas.js（每個道具在哪裡）
 - art/source/fx/B1、B2.png（4×4，一橫排是一段爆炸動畫）→ art/fx/bursts.png（8 排 × 4 格，一格 96×96）
 要換某一個道具：重畫那一張、蓋掉原圖再跑一次。名字後面的數字是在畫面上的長邊（像素），- 代表左右翻面（道具一律朝右）。
 """
@@ -19,6 +19,7 @@ SHEETS = {
     'S6': 'blackgoo 84|giftsack 86|coalice 54|bamboo 86|gourd 56|waterarrow 80|python 88|rockfist 74|rockshield 92|demonfist 84|roar 88|shaker 56|cutlet 84|fridge 104|washer 92|handcart 92',
     'S7': 'cardboard 62|litterscoop 64|litterwall 92|ridge 100|taro 100|stonearm 74|barbell 100|brickwall 92|cement 84|selfie 72|pyramid 108|arrowshield 84|bbqspear 96|meteor 88|noodlecup 58|pickaxe 80',
     'S8': 'minecart 90|palmfan 84|sandcloud 110|cryballoon 66|redballoon 58|umbrib 70|umbrella 74|scooter 92|exhaust 82|shuriken 50|log 58|elecfan 76|beerbelly 74|glider 82|kite 78|hairdryer 66',
+    'S10': 'volcano 104|cameraflash 78|trashwave 104|strawtrident 92|clayman 52|skystone 76|resume 50|diploma 62|firelaptop 84|coffee 56|boba 34|sealcup 60|cash 46|goldbrick 78|vane 78|unlike 58',
     'S9': 'hairspray 60|altar 80|bagua 96|siren 62|typhoonmap 72|mooncake 50|moon 84|fist 62|braid 92|wand 64|mop 84|boot 70|squeegee 78|coins 40|fence 72|feathers 48',
 }
 
@@ -41,7 +42,7 @@ def cut_key(im):
     return out
 
 # 會發光、冒煙的道具：光暈和洋紅底混在一起，要去得乾淨一點（光由程式畫）
-GLOW = set('floorlamp moon sandcloud hairspray exhaust gauntlet butt hothammer siren steak incense hotpot noodlecup log crackerring cracker wand ecgheart meteor brawl elecfan firetrident shaker'.split())
+GLOW = set('floorlamp moon sandcloud hairspray exhaust gauntlet butt hothammer siren steak incense hotpot noodlecup log crackerring cracker wand ecgheart meteor brawl elecfan firetrident shaker volcano cameraflash skystone firelaptop coffee'.split())
 def unglow(cell, hard=False):
     px = cell.load()
     for y in range(cell.height):
@@ -75,7 +76,7 @@ def shrink(cell, size):
 
 props = []
 for sheet, names in SHEETS.items():
-    group = (int(sheet[1]) + 2) // 3
+    group = (int(sheet[1:]) + 2) // 3
     path = os.path.join(SRC, sheet + '.png')
     if not os.path.exists(path): print('缺', sheet); continue
     im = cut_key(Image.open(path)); n = im.width // 4
@@ -96,7 +97,7 @@ W, place = 1024, {}
 def save(im, name):
     im.quantize(256, method=Image.FASTOCTREE, dither=Image.Dither.NONE).save(os.path.join(ROOT, 'art/fx', name), optimize=True)
     print(name, im.size, round(os.path.getsize(os.path.join(ROOT, 'art/fx', name)) / 1024), 'KB')
-for group in (1, 2, 3):
+for group in (1, 2, 3, 4):
     x = y = row = 0; mine = []
     for _, name, im in sorted((p for p in props if p[0] == group), key=lambda p: -p[2].height):
         if x + im.width > W: x, y, row = 0, y + row + 1, 0

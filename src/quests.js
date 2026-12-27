@@ -9,6 +9,9 @@ import { nodeOf } from './data/stages.js';
 import { RESCUES } from './data/rescues.js';
 import { saved, rescueOpen, tableReady, TABLE_AT } from './rescue.js';
 import { LIFT_AT } from './tower.js';
+import { GODS } from './data/gods.js';
+import { godHere } from './gods.js';
+import { medals, nextRematch } from './rematch.js';
 import { TRIP_IDS, hasStamp, stampCount, stampAt, nextStamp } from './trip.js';
 
 const kinds = () => Object.keys(G.best).length;
@@ -26,6 +29,14 @@ const stamp = (id) => {
   const s = MAPS[id].trip.stamp;
   return { ...q(`STAMP_${id}`, `蓋「${s.name}」的章`, s.tip, stampAt(id), () => hasStamp(id), s.gift), side: true, local: true, open: () => !!G.flags[`SEEN:${id}`] };
 };
+/** 神級人類：打贏那一位天王就有線索。在附近才提示；主線走完再用箭頭一位一位帶過去。見過面就算完成 */
+const god = ([id, g]) => ({ ...q(`GOD_${id}`, g.quest[0], g.quest[1], g.at, () => !!G.flags[`MET:${id}`], { ESSENCE_BIG: 2 }), side: true, open: () => godHere(id) || !!G.flags[`MET:${id}`] });
+/** 再戰天王：有人可以比的時候才提示，箭頭指向那一位 */
+const medal = (rank, id, title, tip, reward) => ({
+  ...q(id, title, tip, null, () => medals(rank) === 5, reward, () => `${medals(rank)}/5`),
+  side: true, open: () => medals(rank) === 5 || !!nextRematch(rank),
+  get at() { return nextRematch(rank) ?? [G.pos.map, G.pos.x, G.pos.y]; },
+});
 /** 十個章都蓋滿：蓋下第十個就領獎。打完四大天王還沒蓋滿的話，用箭頭帶去下一個還沒蓋的 */
 const ALL_STAMPS = {
   ...q('STAMPS', '集滿十個景點紀念章', '每一關旁邊都有兩個景點，地標前面有紀念章。跟著箭頭去蓋。', null, () => stampCount() === TRIP_IDS.length, { GOLD_BALL: 5, FEED: 3 }, () => `${stampCount()}/${TRIP_IDS.length}`),
@@ -53,6 +64,9 @@ export const QUESTS = [
   { ...q('TABLE', '回養殖場吃飯', '五隻牲畜在養殖場的圓桌等你。主位是空的。', [TABLE_AT.map, TABLE_AT.x, TABLE_AT.y], () => !!G.flags.TABLE, { GOLD_BALL: 3 }), side: true, open: tableReady },
   { ...q('LIFT', '搭 101 大樓的電梯', '老鷹的電梯可以搭了，就在台北101 入口的右邊。先打到第 10 層看看。', LIFT, () => G.tower >= 10, { GOLD_BALL: 2 }), side: true, open: () => !!G.flags.CHAMPION },
   { ...q('TOP', '登上第 101 層', '樓層越高，對手強化越多。用合成把隊伍養強，才上得去。', LIFT, () => G.tower >= 101, { money: 9999 }, () => `${G.tower}/101`), side: true, local: true, open: () => G.tower >= 10 },
+  ...Object.entries(GODS).map(god),
+  medal(1, 'SILVER', '把徽章鑲上銀框', '打贏過的天王，過一陣子回去找他聊聊，可以再比一場。', { REVIVE: 3 }),
+  medal(2, 'GOLD', '把徽章鑲上金框', '天王這次會拿出全力。先把隊伍合成強一點再去。', { GOLD_BALL: 5 }),
   ...TRIP_IDS.map(stamp),
   ALL_STAMPS,
   q('DEX', '抓齊所有人類', '你已經是牧場之王了。剩下的人類，一個都別放過。', null, () => kinds() >= Object.keys(HUMANS).length, { money: 9999 },
