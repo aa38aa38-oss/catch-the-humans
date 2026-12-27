@@ -25,7 +25,8 @@ import { randomId } from './rng.js';
 import { exportCode, importCode, SAVE_LOCK } from './save.js';
 import { setTeamOrder, benchHumans, GRADE_ORDER } from './save.js';
 import { slotScreen, drawSlots } from './slots-screen.js';
-import { BADGES } from './data/badges.js';
+import { badgeScreen, drawBadges, loadBadges, showBadge, drawWonBadge } from './badge-screen.js';
+import { BADGES, badgeOf } from './data/badges.js';
 import { G, save, load, newGame, currentSlot, freeSlot, lastSlot, saveCopy, teamInds, findHuman, findInd, healAll, TEAM_HUMANS, ALWAYS_LAST } from './save.js';
 import { explore, drawWorld, drawProp, placeAt, appear, zoneArea, currentMap, camera, cutTree, fly, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
@@ -595,8 +596,9 @@ function drawWorldScene(now) {
 function render(now) {
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
-  const draw = { slots: drawSlots, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
+  drawWonBadge(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
     ctx.fillRect(0, 0, W, H);
@@ -1041,7 +1043,7 @@ async function topOfTower(prize) {
   scene = 'world';
   jingle('badge');
   await say(`★ 登上第 ${TOP} 層！ ★\n得到${prizeText(prize)}`);
-  if (prize.first) await say(`★ 得到了「${TOP_STORY.badge}」！ ★`);
+  if (prize.first) await showBadge(badgeOf(TOP_STORY.badge), () => say(`★ 得到了「${TOP_STORY.badge}」！ ★`));
 }
 
 /** 用方向鍵輸入數字（不用叫出手機鍵盤）：◀▶ 換位數、▲▼ 改數字、A 確定、B 取消 */
@@ -1638,8 +1640,8 @@ async function worldMenu() {
     clearText();
     const badges = Object.keys(G.flags).filter((k) => k.startsWith('BADGE:')).length;
     show(`錢包：${G.money} 元\n徽章：${badges} 個`, 150);
-    const items = ['任務', '地圖', '雷達', '隊伍', '背包', '人類圖鑑', '配方筆記', '屬性相剋', '連線對戰', '設定', '存檔', '回標題'];
-    const i = await menu(items, { x: 176, y: 0, w: 144, h: 288, rowH: 22 });
+    const items = ['任務', '地圖', '雷達', '隊伍', '背包', '徽章盒', '人類圖鑑', '配方筆記', '屬性相剋', '連線對戰', '設定', '存檔', '回標題'];
+    const i = await menu(items, { x: 176, y: 0, w: 144, h: 288, rowH: 20 });
     clearText();
     if (i < 0) return null;
     const pickd = items[i];
@@ -1651,6 +1653,7 @@ async function worldMenu() {
     if (pickd === '地圖' && (await openMap())) return null;
     if (pickd === '隊伍') await teamScreen();
     if (pickd === '背包') await fieldBag();
+    if (pickd === '徽章盒') { scene = 'badges'; await badgeScreen(); }
     if (pickd === '雷達') {
       scene = 'radar';
       const id = await radarScreen();
@@ -2517,7 +2520,7 @@ async function trainerBattle(tr) {
       if (tr.badge) {
         G.flags[`BADGE:${tr.badge}`] = true;
         jingle('badge');
-        await say(`★ 得到了「${tr.badge}」！ ★`);
+        await showBadge(badgeOf(tr.badge), () => say(`★ 得到了「${tr.badge}」！ ★\n打開選單的「徽章盒」，可以翻到背面看。`));
       }
       const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * (tr.exp ?? 1.5));
       await afterBattle(joined, exp, false, { brief: !!lift });
@@ -2846,6 +2849,7 @@ async function boot() {
   try { sessionStorage.removeItem('cth-retry'); } catch {} // 程式都載到了（見 index.html 的自動重試）
   await Promise.all([loadFont(), loadArt(), loadScenes()]);
   loadFx(); // 特效圖在背景載入，不拖慢標題畫面
+  loadBadges();
   requestAnimationFrame(render);
   // 檢查美術用：網址加 ?test-battle=代號，直接跟那隻人類打
   const t = new URLSearchParams(location.search).get('test-battle');

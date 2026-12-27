@@ -18,6 +18,9 @@
 - 招式：`src/data/moves.js`；出現地點：`src/data/areas.js`；家畜：`src/data/animals.js`
 - 招式特效：`src/data/fx.js`（每招一行，新增招式一定要加）、動作在 `src/fx-motions.js`；圖的原稿 `art/source/fx/` → `python scripts/process-fx.py` → `art/fx/`
 - 招式：學過的都留著，帶上場 4 招；規則 `src/individual.js`，畫面 `src/moves-screen.js`
+- 第二版企劃（已全部定案、做到哪一批）：`docs/第二版企劃.md`
+- 哪裡會遇敵、牲畜專用道：`src/wild.js`；星級：`src/stars.js`；收服節奏：`src/capture.js`
+- 徽章：資料 `src/data/badges.js`、畫面 `src/badge-screen.js`、圖 `python scripts/process-badges.py`；存檔 5 格的畫面：`src/slots-screen.js`
 - 雷達：規則 `src/radar.js`；雷達清單、配方筆記、能力畫面的「進化」頁 `src/radar-screen.js`
 - 救援劇情：文字 `src/data/rescues.js`、規則 `src/rescue.js`（覺醒的人類、救出來的牲畜、圓桌結局）；流程在 `main.js` 的 `rescueTalk`、`tableTalk`
 - 101 層挑戰：文字與樓層 `src/data/tower.js`、規則 `src/tower.js`、電梯畫面 `src/tower-screen.js`；流程在 `main.js` 的 `towerTalk`、`climb`；難度用 `node scripts/balance.mjs 150 tower` 看
