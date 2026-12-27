@@ -254,9 +254,10 @@ assert.notEqual(playOut(42), playOut(43), '不同種子要有不同結果');
   // 吃飽就睡：回滿、睡兩回合
   st = createBattle({ mode: 'wild', seed: 3, teams: [[mk('PIG', ['EAT_AND_SLEEP'])], [mk('THING', ['STONE_BODY'], 30, 'human')]] });
   active(st, 0).hp = 5;
-  runTurn(st, [{ type: 'move', index: 0 }, { type: 'move', index: 0 }]);
+  ev = runTurn(st, [{ type: 'move', index: 0 }, { type: 'move', index: 0 }]);
   assert.equal(active(st, 0).hp, active(st, 0).stats.hp);
   assert.equal(active(st, 0).status, 'sleep');
+  assert.ok(ev.some((e) => e.t === 'status' && e.side === 0 && e.status === 'sleep'), '事件要寫出變成什麼狀態，畫面才知道什麼時候標「睡」');
   // 必中：命中降到最低也打得到
   st = createBattle({ mode: 'wild', seed: 3, teams: [[mk('SHEEP', ['SCAPEGOAT'])], [mk('THING', ['STONE_BODY'], 30, 'human')]] });
   active(st, 0).stages.acc = -6;

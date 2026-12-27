@@ -131,21 +131,24 @@ function drawThrower(s) {
 }
 
 /** 我方資訊框的字從哪裡開始：名字太長（強化過的）就往左加寬，等級才排得進第一行，血條下面才有空位寫肉質 */
-const myLeft = (f) => Math.min(224, 356 - textWidth(`${f.name}Lv.${f.level}`) - (f.element ? 26 : 0));
+const myLeft = (f, status) => Math.min(224, 356 - textWidth(`${f.name}Lv.${f.level}`) - (f.element ? 26 : 0),
+  status && f.kind === 'human' ? 324 - textWidth(`${gradeOf(f.gradeId).name}${f.stats.hp}/${f.stats.hp}`) : 224); // 睡、燒的標籤夾在肉質和體力中間
+/** 畫面上的「睡」「燒」跟規則對齊（規則會先算完整個回合，播放時由事件一個一個改） */
+const syncStatus = () => [0, 1].forEach((s) => { B.view[s].status = active(B.st, s).status; });
 
 function drawInfo(s, now) {
   const f = shown(s);
   const v = B.view[s];
   if (!v.info) return;
-  const grade = (x, y, starX) => { // 肉質；A5 旁邊有一顆星星在閃
+  const grade = (x, y, starX) => { // 肉質；A5 旁邊有一顆星星在閃（沒給 starX 就不畫）
     const g = gradeOf(f.gradeId);
     text(g.name, x, y, GRADE_COL[g.id]);
-    if (g.id === 'A5' && Math.floor(now / 300) % 2) {
+    if (starX && g.id === 'A5' && Math.floor(now / 300) % 2) {
       ctx.fillStyle = '#f8d040';
       ctx.fillRect(starX + 3, y - 2, 3, 9); ctx.fillRect(starX, y + 1, 9, 3);
     }
   };
-  const statusChip = (x, y) => f.status && chip(f.status === 'sleep' ? '睡' : '燒', x, y, f.status === 'sleep' ? '#7a70b0' : '#d05030');
+  const statusChip = (x, y) => v.status && chip(v.status === 'sleep' ? '睡' : '燒', x, y, v.status === 'sleep' ? '#7a70b0' : '#d05030');
   if (posOf(s) === 'top') {
     box(6, 8, 178, 76);
     text(f.name, 20, 20);
@@ -166,14 +169,14 @@ function drawInfo(s, now) {
       chip(weak[0], 230, 60, weak[1]);
     }
   } else {
-    const L = myLeft(f), w = 362 - L;
+    const L = myLeft(f, v.status), w = 362 - L, human = f.kind === 'human';
     box(L - 14, 108, w + 30, 82);
     text(f.name, L, 120);
     text(`Lv.${f.level}`, 362, 120, C.ink, FONT, 'right');
     if (f.element) chip(ELEMENT_NAMES[f.element], L + 2 + textWidth(f.name), 119, ELEMENT_COL[f.element]);
-    else statusChip(L + 26, 120);
     hpBar(L, 144, w, v.hp, f.stats.hp);
-    if (f.kind === 'human') grade(L, 155, L + 67);
+    if (human) grade(L, 155, v.status ? 0 : L + 67); // 有標籤的時候，星星讓位
+    statusChip(L + (human ? textWidth(gradeOf(f.gradeId).name) + 5 : 0), 153);
     text(`${Math.ceil(v.hp)}/${f.stats.hp}`, 362, 155, C.ink, FONT, 'right');
     const ind = B.st.mode === 'wild' && (f.uid === G.animal.uid ? G.animal : findHuman(f.uid));
     if (ind) {
@@ -272,7 +275,7 @@ function drawBattle(now) {
   // 隊伍剩幾隻（小圓點）
   for (const s of [0, 1]) {
     const team = B.st.sides[s].team;
-    const top = posOf(s) === 'top', left = top ? 20 : myLeft(shown(s));
+    const top = posOf(s) === 'top', left = top ? 20 : myLeft(shown(s), B.view[s].status);
     team.forEach((f, i) => {
       ctx.fillStyle = f.hp > 0 ? C.ball : C.line;
       const x = left + i * 12;
@@ -1861,7 +1864,8 @@ async function play(events) {
         B.shake = 0;
       } else sfx('heal');
       await bar();
-    } else if (e.t === 'faint') {
+    } else if (e.t === 'status') v.status = e.status;
+    else if (e.t === 'faint') {
       sfx('faint');
       await tween(400, (k) => (v.drop = k));
       await say(L(`${tag(active(B.st, s))}倒下了！`));
@@ -1879,7 +1883,7 @@ async function play(events) {
       }
       const f = active(B.st, s);
       const side = posOf(s) === 'bottom' ? -1 : 1;
-      Object.assign(v, { f: null, vis: false, info: false, hp: f.hp, drop: 0, grow: 1, white: 0, x: side * 260 });
+      Object.assign(v, { f: null, vis: false, info: false, status: e.status, hp: f.hp, drop: 0, grow: 1, white: 0, x: side * 260 });
       B.onSwitch?.(s, f);
       if (f.kind === 'animal') {
         v.vis = true;
@@ -1897,6 +1901,7 @@ async function play(events) {
       await say(s === B.me ? '你投降了。' : '對手投降了。');
     }
   }
+  syncStatus();
 }
 
 /** 選技能，回傳行動或 null（按 B 返回） */
@@ -2078,6 +2083,7 @@ async function battleBag(canCatch, why = '不能收服別人養的人類！') {
       addItem(id, -1);
       f.status = null;
       f.sleepTurns = 0;
+      syncStatus();
       await say(`${f.name}塗了${it.name}，整隻清醒了！`);
     } else if (it.kind === 'stage') {
       if (j !== side.active) { await say('只能給場上的隊員用。'); continue; }

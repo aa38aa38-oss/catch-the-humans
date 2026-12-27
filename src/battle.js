@@ -145,7 +145,7 @@ function applyEffect(e, user, target, events, r, moveText, vars) {
       user.status = 'sleep';
       user.sleepTurns = e.rest;
       events.push({ t: 'text', text: fill(TEXT.restSleep, v) });
-      events.push({ t: 'status', side: user.side });
+      events.push({ t: 'status', side: user.side, status: user.status });
     }
     return;
   }
@@ -171,7 +171,7 @@ function applyEffect(e, user, target, events, r, moveText, vars) {
     if (e.status === 'sleep') who.sleepTurns = 1 + Math.floor(r() * 3);
     if (moveText) events.push({ t: 'text', text: fill(moveText, v) });
     events.push({ t: 'text', text: fill(pick(TEXT[e.status], r), v) });
-    events.push({ t: 'status', side: who.side });
+    events.push({ t: 'status', side: who.side, status: who.status });
   }
 }
 
@@ -190,7 +190,7 @@ function useMove(state, user, target, moveIndex, events) {
     }
     user.status = null;
     events.push({ t: 'text', text: fill(TEXT.wakeUp, vars) });
-    events.push({ t: 'status', side: user.side });
+    events.push({ t: 'status', side: user.side, status: user.status });
   }
 
   if (struggle) events.push({ t: 'text', text: fill(move.text, vars) });
@@ -252,7 +252,7 @@ function doSwitch(state, s, slot, events) {
   const out = side.team[side.active];
   out.stages = { atk: 0, def: 0, acc: 0 };
   side.active = slot;
-  events.push({ t: 'switch', side: s, slot, from: out.slot });
+  events.push({ t: 'switch', side: s, slot, from: out.slot, status: active(state, s).status });
 }
 
 const validSwitch = (state, s, slot) =>
