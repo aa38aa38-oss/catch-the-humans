@@ -1021,8 +1021,10 @@ async function tableTalk() {
   G.flags.TABLE = G.flags[`END:${i}`] = true;
   save();
   jingle('badge');
+  inStory(end.pages[0][0], title); // 畫面留在結局那張圖
   await say(`★ 結局 ${i + 1}／${TABLE.choices.length}「${end.name}」 ★`);
   if (!TABLE.choices.every((_, k) => G.flags[`END:${k}`])) await say('（再到圓桌坐一次，可以看另一個結局。）');
+  STORY = null;
   scene = 'world';
 }
 
@@ -2036,6 +2038,7 @@ function startBattleView(st, me, foeId = null) {
     st, me,
     view: [0, 1].map((s) => ({ hp: active(st, s).hp, x: (s === me ? 1 : -1) * 260, drop: 0, vis: true, info: false, blink: false })),
     thrower: [null, null], ball: null, cap: null, shake: 0,
+    used: {}, // 我方每一隻上次用的招式：下一回合的游標停在那裡
   };
   for (const s of [0, 1]) {
     const animal = st.sides[s].team.find((f) => f.kind === 'animal');
@@ -2214,7 +2217,9 @@ async function chooseMove() {
     await say(`${f.name}的招式全部用完了！`);
     return { type: 'move', index: STRUGGLE };
   }
-  let start = 0;
+  // 游標停在這一隻上次用過的招式；次數用完了，就停在還能用的第一招
+  const last = f.moves.indexOf(B.used[f.slot]);
+  let start = f.pp[last] > 0 ? last : f.pp.findIndex((n) => n > 0);
   const foe = active(B.st, 1 - B.me);
   for (;;) {
     clearText();
@@ -2229,7 +2234,10 @@ async function chooseMove() {
       },
     }, { start });
     if (i < 0) return null;
-    if (f.pp[i] > 0) return { type: 'move', index: i };
+    if (f.pp[i] > 0) {
+      B.used[f.slot] = f.moves[i];
+      return { type: 'move', index: i };
+    }
     start = i;
     await say(TEXT.noPp);
   }
@@ -3377,6 +3385,7 @@ if (location.hash === '#debug') {
     get menu() { return UI.menu?.items; },
     get text() { return UI.text?.lines.join(''); },
     get battle() { return B; },
+    get story() { return STORY; },
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
     fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
     go: async (f) => { await f(); scene = 'world'; },
