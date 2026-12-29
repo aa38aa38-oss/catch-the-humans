@@ -612,7 +612,7 @@ function drawGuide(now) {
     tip.lines.forEach((l, i) => text(l, 22, 34 + i * 19, C.ink));
     return;
   }
-  const label = r ? `雷達 ${callName(G.radar)}・${!r.here ? (r.hops ? r.place : r.spot) : G.repel ? '噴霧還在，牠不敢出來' : '就在這附近！'}` : q && `任務 ${questLabel(q)}`;
+  const label = r ? `雷達 ${callName(G.radar)}・${!r.here ? (r.hops ? r.place : r.spot) : G.repel ? '噴霧還在，他不敢出來' : '就在這附近！'}` : q && `任務 ${questLabel(q)}`;
   if (!label) return;
   ctx.fillStyle = r ? 'rgba(20,62,120,0.9)' : 'rgba(32,32,40,0.8)';
   ctx.beginPath(); ctx.roundRect(6, 6, textWidth(label) + 16, 24, 5); ctx.fill();
@@ -1443,7 +1443,7 @@ async function secretHumans() {
     if (i < 0) return;
     start = i;
     const id = ids[i];
-    const act = await menu(['跟牠對戰', '加入隊伍', '返回'], { x: 224, y: 120, w: 160, h: 130, rowH: 34 });
+    const act = await menu(['跟他對戰', '加入隊伍', '返回'], { x: 224, y: 120, w: 160, h: 130, rowH: 34 });
     if (act < 0 || act === 2) continue;
     const gradeId = await pickGrade();
     if (!gradeId) continue;
@@ -1573,7 +1573,7 @@ async function pickHuman(prompt, list, { label = shortLabel, main, note } = {}) 
 function feedNote(main, mats, h) {
   const { kind, boost, exp, block } = feedEffect(main, mats, h);
   if (block) return [block, C.hpR];
-  const who = { recipe: '★ 餵牠會進化', same: '跟主體同一種', element: '跟主體同屬性', other: '跟主體不同屬性' }[kind];
+  const who = { recipe: '★ 餵他會進化', same: '跟主體同一種', element: '跟主體同屬性', other: '跟主體不同屬性' }[kind];
   return [`${who}：${boost ? `強化 +${boost}　` : '只加'}經驗 +${exp}`, kind === 'recipe' ? C.win : boost ? '#3c7a3c' : C.soft];
 }
 
@@ -1719,7 +1719,7 @@ async function recipeBook(opt) {
 /** 選主體時的說明：這隻能不能進化、還缺誰 */
 function evolveNote(h) {
   const list = recipesOf(h.species), ready = list.find((x) => owned(x.partner));
-  if (ready) return [`★ 餵牠${HUMANS[ready.partner].name}就會進化！`, C.win];
+  if (ready) return [`★ 餵他${HUMANS[ready.partner].name}就會進化！`, C.win];
   if (!list.length) return ['餵同屬性的材料強化 +1，同一種 +2', C.soft];
   const id = list[0].partner;
   return [`還缺${callName(id)}，就能進化`, C.radar];
@@ -1738,7 +1738,7 @@ async function doSynth(recipe = null) {
     const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h) && !isGod(h.species) && (!recipe || mats.length || recipeFor(main, [h]) === recipe));
     if (!pool.length) break;
     const label = (h) => star(recipeFor(main, [h]), h); // 能觸發配方的材料標星號
-    const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給牠？（★ 會進化）', pool, { label, main, note: (h) => feedNote(main, mats, h) });
+    const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給他？（★ 會進化）', pool, { label, main, note: (h) => feedNote(main, mats, h) });
     if (!m) break;
     mats.push(m);
   }
@@ -2537,7 +2537,7 @@ async function speciesDex() {
     }
     CARD = { species: id, gradeId: G.best[id] ?? null, dex: true, owned: G.humans.filter((h) => h.species === id).length };
     scene = 'card';
-    await say(G.best[id] ? HUMANS[id].dex : '只有遠遠看過。抓到之後才知道牠的肉質。', { wait: false });
+    await say(G.best[id] ? HUMANS[id].dex : '只有遠遠看過。抓到之後才知道他的肉質。', { wait: false });
     if ((await menu(['返回', GODS[id] ? '看線索' : isCareer(id) ? '怎麼來的' : recipeTo(id) ? '看配方' : '用雷達找'], { x: 180, y: 0, w: 140, h: 86, rowH: 30 })) === 1 && (await hunt(id))) return true;
   }
 }
@@ -2633,7 +2633,7 @@ async function wildBattle(areaId, force = null) {
   const e = active(st, 1);
   markSeen(e.species);
   const v = { animal: nameOf(G.animal), human: HUMANS[e.species].name };
-  B.news = e.species === G.radar && !force ? ['★ 雷達要找的就是牠！'] : HUMANS[e.species].news ?? null;
+  B.news = e.species === G.radar && !force ? ['★ 雷達要找的就是他！'] : HUMANS[e.species].news ?? null;
   const seen = !god && reaction(G.animal.wear); // 牲畜穿得太顯眼，人類會多說一句
   await say(fill(seen ? `野生的{human}出現了！\n${seen}` : pick(HUMANS[e.species].lines.appear), v));
   const rivalLine = HUMANS[e.species].rival?.[G.animal.species];

@@ -15,6 +15,7 @@ const STORE = 'STORE'; // 學新招時多的一列：先存起來
 // from～to：現在可以選的範圍。first：已經選好的那一列。fresh：剛學會的招。glow：剛換好的列，亮一下
 let V = null;
 
+const ta = (ind) => (ind.kind === 'human' ? '他' : '牠'); // 人類用「他」，牲畜用「牠」
 const rowsOf = (ind) => [...Array.from({ length: MOVE_SLOTS }, (_, i) => ind.moves[i] ?? null), ...ind.stock];
 const rowY = (i) => (i < MOVE_SLOTS ? 36 + i * 23 : V.fresh ? 184 : 160 + (i - MOVE_SLOTS - V.top) * 23);
 const ppOf = (i) => (i < MOVE_SLOTS ? V.ind.pp?.[i] : V.ind.stockPp?.[V.rows[i]]) ?? MOVES[V.rows[i]].pp;
@@ -82,7 +83,7 @@ export function drawMoves(now) {
     else {
       ctx.fillStyle = '#ece8dc';
       ctx.fillRect(X - 5, 100, CW + 10, 88);
-      const tip = fresh ? '四招都不動，新招先收好。\n想用的時候，到「隊伍」選牠，再選「換招式」。' : rows[off] === null ? '這格是空的，直接帶上場。' : '再選一招，兩招就會互換。';
+      const tip = fresh ? `四招都不動，新招先收好。\n想用的時候，到「隊伍」選${ta(ind)}，再選「換招式」。` : rows[off] === null ? '這格是空的，直接帶上場。' : '再選一招，兩招就會互換。';
       wrap(tip, CW).forEach((l, i) => text(l, X, 106 + i * 21, C.soft));
     }
   } else {
@@ -184,5 +185,5 @@ export async function learnMove(ind, id, { enter, leave }) {
   const off = await learnScreen(ind, id);
   leave();
   if (off) sfx('ping');
-  await say(off ? `「${mv}」換上場了！\n「${MOVES[off].name}」存起來，之後可以換回來。` : `「${mv}」先存起來了。\n想用的時候：隊伍 → 選牠 → 換招式。`);
+  await say(off ? `「${mv}」換上場了！\n「${MOVES[off].name}」存起來，之後可以換回來。` : `「${mv}」先存起來了。\n想用的時候：隊伍 → 選${ta(ind)} → 換招式。`);
 }

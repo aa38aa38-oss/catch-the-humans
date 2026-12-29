@@ -101,7 +101,7 @@ export function drawRadar() {
 
   box(LW, TOP_H, W - LW, H - TOP_H);
   const far = spot.hops === 0 ? '就在這張地圖。' : hasSkill('FLY') && isSeen(spot.map) ? '可以直接飛過去。' : `要換 ${spot.hops} 張地圖。`;
-  const tip = make ? [star ? '★ 材料齊了！' : '要用合成的。', 'A 看配方'] : id === G.radar ? ['正在找牠。', 'A 關掉雷達'] : off ? wrap(spot.locked, W - LW - 30) : [...(star ? ['★ 抓到就能合成！'] : []), far, 'A 開始找'];
+  const tip = make ? [star ? '★ 材料齊了！' : '要用合成的。', 'A 看配方'] : id === G.radar ? ['正在找他。', 'A 關掉雷達'] : off ? wrap(spot.locked, W - LW - 30) : [...(star ? ['★ 抓到就能合成！'] : []), far, 'A 開始找'];
   tip.forEach((l, i) => text(l, X, TOP_H + 12 + i * 21, l[0] === '★' ? C.win : l[0] === 'A' ? C.radar : C.ink));
 }
 
@@ -182,7 +182,7 @@ export function drawRecipes(now) {
     status(id, x, have ? `有 ${owned(id)} 隻` : '還缺', have ? C.good : C.hpR);
     if (!way) return;
     middle(way.make ? '野外很少見' : way.spot.place, x, 183, C.soft);
-    middle(way.make ? '先把牠合成出來' : way.spot.spot, x, 202, C.soft);
+    middle(way.make ? '先把他合成出來' : way.spot.spot, x, 202, C.soft);
   });
   portrait(recipe.to, COLS[2] - 42, 44, 3, { known: found });
   middle(found ? HUMANS[recipe.to].name : '？？？', COLS[2], 138);
@@ -199,7 +199,7 @@ export function drawRecipes(now) {
   text(recipe.hint, 18, 233, C.soft);
   const [s, col] = ready ? [`★ 材料齊了！${factory ? 'A 開始合成' : '去合成工廠就能合成'}`, C.win]
     : goals.length > 1 ? [goals.some((id) => ways[id].make) ? 'A 選一隻先弄到手' : 'A 用雷達找其中一隻', C.radar]
-      : goals.length ? [ways[goals[0]].make ? 'A 看牠的配方' : 'A 用雷達找牠', C.radar] : [ways[missing[0]].stuck, C.ink];
+      : goals.length ? [ways[goals[0]].make ? 'A 看他的配方' : 'A 用雷達找他', C.radar] : [ways[missing[0]].stuck, C.ink];
   text(s, 18, 256, col);
   text('B 返回', W - 18, 256, C.soft, FONT, 'right');
   drawMenu();
@@ -214,7 +214,7 @@ export function drawEvolve(ind) {
   text(nameOf(ind), 18, 13);
   text(`Lv.${ind.level}`, W - 18, 13, C.ink, FONT, 'right');
   if (ind.species === NEWBIE) return drawCareers(ind);
-  text(list.length > 1 ? '合成時餵牠其中一隻，就會進化：' : list.length ? '合成時餵牠這一隻，就會進化：' : '牠已經進化到最後了。', 18, 34, C.soft);
+  text(list.length > 1 ? '合成時餵他其中一隻，就會進化：' : list.length ? '合成時餵他這一隻，就會進化：' : '他已經進化到最後了。', 18, 34, C.soft);
   if (!list.length) text('再餵同一種或同屬性的人類，還能強化。', 18, 56, C.soft);
   list.forEach(({ recipe, partner, spot }, k) => {
     const y = 62 + k * 100, X = 250, n = owned(partner), found = G.recipes.includes(recipe.id), make = recipeTo(partner);
@@ -225,7 +225,7 @@ export function drawEvolve(ind) {
     text(nameIf(partner), X, y);
     elementChip(partner, X, y + 21);
     text(n ? `有 ${n} 隻` : '還缺', X + 30, y + 22, n ? C.good : C.hpR);
-    text(n ? '★ 材料齊了！' : make ? '要先合成牠' : spot.place, X, y + 44, n ? C.win : C.soft);
+    text(n ? '★ 材料齊了！' : make ? '要先合成他' : spot.place, X, y + 44, n ? C.win : C.soft);
     text(n ? '去合成吧' : make ? '看配方筆記' : spot.spot, X, y + 64, C.soft);
   });
 }

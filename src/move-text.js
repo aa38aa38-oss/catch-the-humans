@@ -4,7 +4,7 @@ import { getMultiplier } from './elements.js';
 
 const STAT = { atk: '攻擊', def: '防禦', acc: '命中' };
 // 能力變化的好處，用白話講一次
-const WHY = { 'self atk': '打人更痛', 'self def': '被打比較不痛', 'foe atk': '打你比較不痛', 'foe def': '你打牠更痛', 'foe acc': '常常打不中你' };
+const WHY = { 'self atk': '打人更痛', 'self def': '被打比較不痛', 'foe atk': '打你比較不痛', 'foe def': '你打他更痛', 'foe acc': '常常打不中你' };
 const pct = (v) => `${Math.round(v * 100)}%`;
 
 function effectText(e) {
