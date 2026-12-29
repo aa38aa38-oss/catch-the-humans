@@ -2,6 +2,8 @@
 // 之後加地圖畫面、商店畫面時都共用這些。
 import { setMuted } from './music.js';
 import { getSprite, solid, SIZE } from './sprites.js';
+import { dressed, PAD, DW, DH } from './wear-art.js';
+import { lookOf } from './wear.js';
 
 // ───────── 畫布 ─────────
 // 內部畫布 384×288（4:3），再整體放大到螢幕。
@@ -463,16 +465,21 @@ export function cursor(x, y) {
   ctx.lineTo(x, y + 14);
   ctx.fill();
 }
-/** 畫一個角色。white：變成白影的程度 0~1 */
-export function sprite(id, x, y, scale = 4, { flip = false, smooth = false, white = 0 } = {}) {
-  const s = SIZE * scale, img = getSprite(id);
+/**
+ * 畫一個角色。white：變成白影的程度 0~1。
+ * wear：身上穿的衣服。不給就自己查（自己養的牲畜一定穿著牠的衣服）；別人的牲畜要給，null 是沒穿
+ */
+export function sprite(id, x, y, scale = 4, { flip = false, smooth = false, white = 0, wear = lookOf(id) } = {}) {
+  const s = SIZE * scale, img = getSprite(id), k = s / 112;
+  const worn = wear && dressed(id, wear); // 穿好的圖比較大張，四周多留了放帽子的空間
+  const put = (cv) => (worn ? ctx.drawImage(cv, x - PAD * k, y - PAD * k, DW * k, DH * k) : ctx.drawImage(cv, x, y, s, s));
   ctx.save();
   // 大圖縮很小（地圖上走路）時開平滑，不然會花掉
   ctx.imageSmoothingEnabled = smooth || img.width >= s * 3;
   ctx.imageSmoothingQuality = 'high';
   if (flip) { ctx.translate(x + s, y); ctx.scale(-1, 1); x = 0; y = 0; }
-  if (white < 1) ctx.drawImage(img, x, y, s, s);
-  if (white > 0) { ctx.globalAlpha *= white; ctx.drawImage(solid(id, '#ffffff'), x, y, s, s); }
+  if (white < 1) put(worn || img);
+  if (white > 0) { ctx.globalAlpha *= white; put(worn ? dressed(id, wear, '#ffffff') : solid(id, '#ffffff')); }
   ctx.restore();
 }
 /** 還沒遇過的人類：只畫剪影 */

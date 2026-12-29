@@ -9,7 +9,7 @@ def dress(a,hat=None,body=None,acc=None,side=''):
     o=Image.new('RGBA',(112+2*PAD,112+PAD)); o.paste(Image.open(f'{ROOT}art/humans/{a}{side}.png').convert('RGBA'),(PAD,PAD))
     for k,p in ((body,'body'),(hat,'hat')):
         if k: o.paste((0,0,0,0),(0,0),L(k,p+'_gone',a,side).getchannel('A'))
-    b,f=layer(acc,a) if acc else (None,None)
+    b,f=layer(acc,a,side) if acc else (None,None)
     if body: o.alpha_composite(L(body,'body',a,side))
     if f: o.alpha_composite(f)
     if hat: o.alpha_composite(L(hat,'hat',a,side))

@@ -1,4 +1,5 @@
-# 九套服飾給 Gemini 的提示詞（不寫任何真實人名）。用法：prompts.py <代號> → 印出 JSON 字串
+# 九套服飾給 Gemini 的提示詞（不寫任何真實人名）。用法：prompts.py <代號> [next|back|walk] → 印出 JSON 字串
+# next：同一個對話的下一套；back：戰鬥背面（附 base_BACK）；walk：走路三個方向（附 base_WALKS）
 import sys, json
 SETS={
  'TRAIN':('a navy-blue railway conductor\'s peaked cap with a red band, a gold cord and a small gold winged badge',
@@ -40,4 +41,20 @@ def prompt(k,first=True):
      f'(2) on the body: {cloth}. It covers the chest and shoulders and the back, fits the four-legged body, and leaves the face, the tail and the lower legs bare. '
      f'Nothing else is worn. In the empty bottom-right cell draw these three pieces alone, separate from each other and not worn by anyone: {items}. '
      'No text, no letters, no numbers, no ground shadows, no extra animals. Output one landscape picture with the same layout as the attached one.')
-if __name__=='__main__': print(json.dumps(prompt(sys.argv[1],len(sys.argv)<3)))
+def back(k):
+    hat,cloth,_=SETS[k]
+    return ('Do the same edit for the back view. The attached picture shows the same five farm animals (undressed) seen from behind, in the same 3 x 2 layout. '
+     'Keep every animal exactly as it is in the attached picture: same position, same size, same pose, same face, same colours, same dark outline, same flat green background. Do not move, redraw, rescale, mirror or crop them. '
+     f'Only ADD clothes, matching the design you drew before, seen from behind: (1) on the head: {hat}. (2) on the body: {cloth}. It covers the shoulders and most of the back and leaves the face, the rump, the tail and the lower legs bare. '
+     'Nothing else is worn. Leave the bottom-right cell empty. No text, no letters, no numbers, no ground shadows, no extra animals. Output one landscape picture with the same layout as the attached one.')
+def walk(k):
+    hat,cloth,_=SETS[k]
+    return ('Now do the same edit again, starting from the 5 x 3 sheet I attached last (the undressed walking animals), with a different outfit. Take the previous clothes off completely. '
+     'Keep every animal exactly as it is in the attached picture: same position, same size, same pose, same legs, same face, same colours, same dark outline, same flat green background. Do not move, redraw, rescale, mirror or crop them. '
+     'Only ADD clothes, in the same pixel-art style, with the same dark outline and the same soft shading, matching the design you drew before. All fifteen figures wear both pieces, and that includes the sheep and the white rooster in all three rows, fitted to each body and drawn from the correct viewing direction: '
+     f'(1) on the head: {hat}, no strap. It sits on top of the head and does not cover the eyes; ears, horns and the rooster\'s comb stay visible around it. '
+     f'(2) on the body: {cloth}. It covers the shoulders, the chest and most of the back, fits the four-legged body, and leaves the face, the rump, the tail and the lower legs bare. In the top row you see the back of the hat and the back of the clothes. '
+     'Nothing else is worn. No text, no letters, no numbers, no ground shadows, no extra animals or items. Output one landscape picture with the same 5 x 3 layout as the attached one.')
+if __name__=='__main__':
+    k,how=sys.argv[1],(sys.argv+['first'])[2]
+    print(json.dumps(back(k) if how=='back' else walk(k) if how=='walk' else prompt(k,how!='next')))

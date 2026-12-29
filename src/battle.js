@@ -50,7 +50,7 @@ export function makeFighter(ind, side, slot, levelOverride) {
   const pp = moves.map((id, i) => (keep && ind.pp?.length === moves.length ? Math.min(ind.pp[i], MOVES[id].pp) : MOVES[id].pp));
   return {
     uid: ind.uid, kind: ind.kind, species: ind.species, name: boostedName(sp.name, ind.boost), gradeId: grade.id, boost: ind.boost ?? 0,
-    element: ind.kind === 'animal' || ind.awake ? null : sp.element, awake: !!ind.awake,
+    element: ind.kind === 'animal' || ind.awake ? null : sp.element, awake: !!ind.awake, wear: ind.wear ?? null,
     moves: [...moves], pp, level, stats, hp,
     stages: { atk: 0, def: 0, acc: 0 }, status: null, sleepTurns: 0, healsUsed: 0,
     side, slot,

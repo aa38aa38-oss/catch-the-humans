@@ -81,7 +81,7 @@ export function drawSlots() {
     hot(12, y, W - 24, ROW, TAPS[i]);
     text(String(i + 1), 28, y + 15, on ? C.ball : C.soft, FONT, 'center');
     if (!d) { text('（空的）', 84, y + 15, C.soft); return; }
-    sprite(d.species, 40, y + 3, 40 / 28);
+    sprite(d.species, 40, y + 3, 40 / 28, { wear: d.wear });
     text(`${ANIMALS[d.species].name} Lv.${d.level}`, 88, y + 6);
     text(when(d.at), W - 22, y + 6, C.soft, FONT, 'right');
     text(d.map, 88, y + 25, C.soft);

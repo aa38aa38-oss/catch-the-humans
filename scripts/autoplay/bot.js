@@ -26,8 +26,8 @@ const badges = () => Object.keys(G.flags).filter((k) => k.startsWith('BADGE:')).
 // ───── 選單 ─────
 const choose = (n) => { UI.menu.index = n; tap('z'); };
 const find = (M, re) => M.items.findIndex((x) => re.test(typeof x === 'string' ? x : JSON.stringify(x)));
-const FIRST = [/^新遊戲$/, /就是牠/, /便當|休息|泡|喝|坐|吃|好啊|進去/, /救牠/, /^挑戰$/, /再比一場/, /下樓/, /讓他去/, /還是要丟/, /快速收服/, /^開門$/, /^合成$/];
-const LAST = [/換牠上場/, /投錢/, /進場/, /再走一次/];
+const FIRST = [/^新遊戲$/, /就是牠/, /便當|休息|泡|喝|坐|吃|好啊|進去/, /救牠/, /^挑戰$/, /再比一場/, /下樓/, /讓他去/, /還是要丟/, /快速收服/, /^開門$/, /^合成$/, /現在穿上/];
+const LAST = [/換牠上場/, /去換衣服/, /投錢/, /進場/, /再走一次/];
 let lastB = null, foeUid = null, turns = 0, throws = 0;
 function onMenu(M) {
   const items = M.items.map(String), key = items.join('｜').replace(/\d+/g, '#').slice(0, 90);

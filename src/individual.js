@@ -4,6 +4,7 @@
 import { ANIMALS, HUMANS, MOVES, speciesOf, gradeOf } from './data/index.js';
 import { randomId } from './rng.js';
 import { MAX_BOOST, boostedName } from './ranch.js';
+import { cleanLook } from './data/wear.js';
 
 export const MOVE_SLOTS = 4;
 
@@ -70,8 +71,8 @@ export function createIndividual(kind, species, level, gradeId = 'CHOICE', extra
 
 export const nameOf = (ind) => boostedName(speciesOf(ind.kind, ind.species).name, ind.boost);
 
-/** 轉成連線傳輸用的精簡格式（不含等級：PK 統一 Lv.50） */
-export const toWire = (ind) => ({ k: ind.kind === 'animal' ? 'a' : 'h', s: ind.species, g: ind.gradeId, m: ind.moves, b: ind.boost ?? 0 });
+/** 轉成連線傳輸用的精簡格式（不含等級：PK 統一 Lv.50）。w：牲畜身上穿的，沒穿就不寫 */
+export const toWire = (ind) => ({ k: ind.kind === 'animal' ? 'a' : 'h', s: ind.species, g: ind.gradeId, m: ind.moves, b: ind.boost ?? 0, ...(ind.wear && { w: ind.wear }) });
 
 /** 把對手傳來的資料還原成個體；資料不合法就回傳 null（對手的資料一律不信任） */
 export function fromWire(w, level, i = 0) {
@@ -84,5 +85,6 @@ export function fromWire(w, level, i = 0) {
     ? [...new Set(w.m)] : null;
   if (!moves) return null;
   const boost = kind === 'human' && Number.isInteger(w.b) && w.b >= 0 && w.b <= MAX_BOOST ? w.b : 0;
-  return { uid: `opp-${i}`, kind, species: w.s, level, exp: 0, gradeId, moves, boost };
+  const wear = kind === 'animal' && cleanLook(w.w);
+  return { uid: `opp-${i}`, kind, species: w.s, level, exp: 0, gradeId, moves, boost, ...(wear && { wear }) };
 }

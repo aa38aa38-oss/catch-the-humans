@@ -6,6 +6,7 @@ import { ITEMS, STARTING_BAG, STARTING_MONEY } from './data/items.js';
 import { ANIMALS, HUMANS } from './data/index.js';
 import { RECIPES, recipeTo } from './data/recipes.js';
 import { isGod } from './stars.js';
+import { cleanLook } from './data/wear.js';
 
 /** 存檔格：一共 5 格。第 1 格沿用以前的名字，所以舊的進度自動就是第 1 格 */
 export const SLOTS = 5;
@@ -156,7 +157,7 @@ export function slotInfo(n) {
   if (!d?.animal || !ANIMALS[d.animal.species]) return null;
   const flags = Object.keys(d.flags ?? {});
   return {
-    n, species: d.animal.species, level: d.animal.level, map: MAPS[d.pos?.map]?.name ?? '', money: d.money ?? 0, at: d.at ?? 0,
+    n, species: d.animal.species, wear: cleanLook(d.animal.wear), level: d.animal.level, map: MAPS[d.pos?.map]?.name ?? '', money: d.money ?? 0, at: d.at ?? 0,
     kinds: Object.keys(d.best ?? bestOf(d.humans ?? [])).length, badges: flags.filter((k) => k.startsWith('BADGE:')).map((k) => k.slice(6)),
   };
 }
@@ -240,6 +241,7 @@ export function load(n = slot) {
   if (!G.flags.ANIMAL_LAST) Object.assign(G, { animalSlot: ALWAYS_LAST, flags: { ...G.flags, ANIMAL_LAST: true } });
   // 隊伍上限以前是 5 隻，「永遠排最後」記成 4；現在 4 是真的第五個，要換成新的記法
   if (!G.flags.TEAM6) Object.assign(G, { animalSlot: G.animalSlot >= 4 ? ALWAYS_LAST : G.animalSlot, flags: { ...G.flags, TEAM6: true } });
+  for (const ind of [G.animal, ...G.barn]) if (ind.wear) ind.wear = cleanLook(ind.wear); // 認不得的衣服不要
   // 以前的招式會忘掉：把升級學過的補回來，放不下的存起來
   for (const ind of [G.animal, ...G.humans]) if (!ind.stock) {
     ind.moves ??= [];

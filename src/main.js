@@ -66,6 +66,9 @@ import { itemCount, addItem } from './save.js';
 import { SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg, roomArt, needRoom, needArt, drawObject } from './scenes.js';
 import { loadFx, cast, impact, endCast, drawFx, fxShake } from './battle-fx.js';
+import { loadWear, hatOver } from './wear-art.js';
+import { freshWear, reaction } from './wear.js';
+import { wearScreen, giftScreen, drawWear } from './wear-screen.js';
 import { drawFloor } from './habitat.js';
 import { playSynth, drawSynth } from './synth-scene.js';
 import { habitatsOf, isLocal } from './data/areas.js';
@@ -138,7 +141,10 @@ function drawFighter(s, now) {
     if (T.ready) ctx.translate(Math.sin(now / 28) * 2.4, 0);
   }
   if (f.awake && !v.drop) aura(cx, y + sz * 0.5, sz * 0.72, now);
-  if (!v.blink || Math.floor(now / 70) % 2) sprite(fighterArt(s, f), cx - sz / 2, y + v.drop * 112, 4 * sc, { flip, white: Math.max(v.white ?? 0, m.w) });
+  if (!v.blink || Math.floor(now / 70) % 2) {
+    const [k, down] = hatRoom(fighterArt(s, f), f.wear);
+    sprite(fighterArt(s, f), cx - (sz * k) / 2, y + v.drop * 112 + sz * (1 - k) + down, 4 * sc * k, { flip, white: Math.max(v.white ?? 0, m.w), wear: f.wear, smooth: k < 1 });
+  }
   if (T?.shell && grow === 1) iceShell(cx, p.y + 56, T.shell / TRICKS.SHELL.hits[T.rank], now);
   ctx.restore();
 }
@@ -165,6 +171,9 @@ function iceShell(x, y, k, now) {
   ctx.restore();
 }
 
+/** 戴很高的帽子（廚師帽、王冠）時縮小一點、往下站一點，帽子才不會被資訊框擋住或跑出畫面（腳藏在下面的框後面）。[縮放, 往下幾點] */
+const hatRoom = (id, look) => { const over = hatOver(id, look); return [Math.min(1, 118 / (110 + over)), over && Math.min(10, over + 2)]; };
+
 /** 家畜在我方時用背面圖 */
 const fighterArt = (s, f) => (posOf(s) === 'bottom' && f.kind === 'animal' && hasArt(`${f.species}_BACK`) ? `${f.species}_BACK` : f.species);
 
@@ -177,7 +186,8 @@ function drawThrower(s) {
   ctx.beginPath(); ctx.rect(0, 0, W, p.clip); ctx.clip();
   ctx.translate(p.x + 56 + t.x, p.y + 112);
   ctx.rotate(t.lean);
-  sprite(t.id, -56, -112, 4, { flip: t.flip });
+  const [k, down] = hatRoom(t.id, t.wear);
+  sprite(t.id, -56 * k, -112 * k + down, 4 * k, { flip: t.flip, wear: t.wear, smooth: k < 1 });
   ctx.restore();
 }
 
@@ -391,7 +401,7 @@ function drawTitle(now) {
   ball(W / 2, 114 + bob, 50, { alpha: 0.4, squash: Math.sin(now / 160) * 0.04 });
   text('人類捕捉計畫', W / 2, 14, C.ink, BIG, 'center');
   text('CATCH  THE  HUMANS', W / 2, 50, C.ball, FONT, 'center');
-  ANIMAL_ORDER.forEach((a, i) => sprite(a, 12 + i * 76, 196 + (i % 2) * 6, 2));
+  ANIMAL_ORDER.forEach((a, i) => sprite(a, 12 + i * 76, 196 + (i % 2) * 6, 2, { wear: null }));
   if (!UI.menu && Math.floor(now / 500) % 2) text('按 A 開始', W / 2, 172, C.ink, FONT, 'center');
   drawMenu();
 }
@@ -408,7 +418,7 @@ function drawSelect(now) {
       ctx.strokeStyle = C.ink; ctx.lineWidth = 3; ctx.stroke();
     }
     const hop = i === SEL ? Math.abs(Math.sin(now / 180)) * -4 : 0;
-    sprite(id, x + 9, y + 9 + hop, 2);
+    sprite(id, x + 9, y + 9 + hop, 2, { wear: null });
   });
   const a = ANIMALS[ANIMAL_ORDER[SEL]];
   box(0, 114, W, 174);
@@ -648,7 +658,7 @@ function drawWorldScene(now) {
 function render(now) {
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
-  const draw = { evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   drawWonBadge(now);
   if (fx.flash > 0) {
@@ -820,6 +830,7 @@ async function arrive() {
     save();
     await say(withAnimal(RIVAL_JOIN));
   }
+  await wearGifts();
   for (const w of MAPS[id].warps ?? []) needRoom(w.to); // 旁邊的景點先開始載圖，走過去才不用等
   if ((stage || trip) && !G.flags[`STORY:${id}`]) {
     const more = trip && firstTrip(id) ? ALBUM : [];
@@ -838,6 +849,20 @@ async function arrive() {
   }
   NOTICE = null;
   clearText();
+}
+
+/** 新衣服：打贏天王當場拿；走完結局、蓋滿章、打完 101 層的，回到地圖時拿。舊存檔沒拿過的一次補齊 */
+async function wearGifts() {
+  const got = freshWear();
+  if (!got.length) return;
+  const back = scene, first = !G.flags['TIP:WEAR'];
+  for (const w of got) G.flags[`WEAR:${w.id}`] = true;
+  G.flags['TIP:WEAR'] = true;
+  scene = 'wear';
+  if (await giftScreen(G.animal, got, G.pos.map)) await wearScreen(G.animal);
+  scene = back;
+  save();
+  if (first) await say('以後想換衣服：\n選單的「隊伍」→ 選牠 → 換衣服。');
 }
 
 /** 旁邊有景點可以逛：第一次來到這張主線地圖時提一次，不用按鍵。剛開始玩的時候先不要分心 */
@@ -1228,7 +1253,7 @@ function drawStats() {
   if (page.moves) return drawMovePage(ind, f, page, main);
   ctx.fillStyle = C.grass;
   ctx.beginPath(); ctx.roundRect(14, 14, 120, 120, 6); ctx.fill();
-  sprite(ind.species, 18, 18, 4);
+  sprite(ind.species, 18, 18 + Math.min(6, hatOver(ind.species, ind.wear) / 3), 4); // 高帽子才不會頂到畫面外
   if (ind.kind === 'human') starTag(starsOf(ind.species), 18, 111);
   text(f.name, 14, 142);
   text(`Lv.${ind.level}`, 14, 166);
@@ -1984,10 +2009,11 @@ async function teamScreen({ lock = false } = {}) {
     }
 
     const inTeam = at < TEAM_SLOTS, human = ind.kind === 'human';
-    const opts = inTeam ? ['看說明', '換招式', '換位置', ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看說明', '換招式', '換上場'];
+    const opts = inTeam ? ['看說明', '換招式', '換位置', ...(human ? [] : ['換衣服']), ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看說明', '換招式', '換上場'];
     const c = opts[await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 })];
     if (c === '看說明') await statsScreen(ind, { start: 'moves' });
     if (c === '換招式') { scene = 'moves'; await movesScreen(ind); }
+    if (c === '換衣服') { scene = 'wear'; await wearScreen(ind); }
     if (c === '換位置') {
       const j = await pickRow(0, team.length, { title: `${nameOf(ind)}要跟誰換位置？`, start: at });
       if (j >= 0) { [team[at], team[j]] = [team[j], team[at]]; at = j; setTeamOrder(team); }
@@ -2044,7 +2070,7 @@ function startBattleView(st, me, foeId = null) {
     const animal = st.sides[s].team.find((f) => f.kind === 'animal');
     const id = s !== me && foeId ? foeId : animal && active(st, s) !== animal ? fighterArt(s, animal) : null;
     if (!id) continue;
-    B.thrower[s] = { id, x: B.view[s].x, lean: 0, flip: s !== me && id !== foeId };
+    B.thrower[s] = { id, wear: id === foeId ? undefined : animal.wear, x: B.view[s].x, lean: 0, flip: s !== me && id !== foeId };
     Object.assign(B.view[s], { vis: false, x: 0 });
   }
   clearText();
@@ -2608,7 +2634,8 @@ async function wildBattle(areaId, force = null) {
   markSeen(e.species);
   const v = { animal: nameOf(G.animal), human: HUMANS[e.species].name };
   B.news = e.species === G.radar && !force ? ['★ 雷達要找的就是牠！'] : HUMANS[e.species].news ?? null;
-  await say(fill(pick(HUMANS[e.species].lines.appear), v));
+  const seen = !god && reaction(G.animal.wear); // 牲畜穿得太顯眼，人類會多說一句
+  await say(fill(seen ? `野生的{human}出現了！\n${seen}` : pick(HUMANS[e.species].lines.appear), v));
   const rivalLine = HUMANS[e.species].rival?.[G.animal.species];
   if (rivalLine) await say(rivalLine);
   B.news = null;
@@ -2833,6 +2860,7 @@ async function trainerBattle(tr) {
         jingle('badge');
         await showBadge(badgeOf(tr.badge), () => say(tr.rank ? `★ 「${tr.badge}」鑲上了${MEDAL[tr.rank].name}框！ ★` : `★ 得到了「${tr.badge}」！ ★\n打開選單的「徽章盒」，可以翻到背面看。`));
       }
+      await wearGifts();
       const exp = Math.round(foes.reduce((sum, f) => sum + f.level * 6, 0) * (tr.exp ?? 1.5));
       await afterBattle(joined, exp, false, { brief: !!lift });
       if (CARDS[tr.id]) await playCard(tr.id);
@@ -2949,7 +2977,14 @@ async function sideStory(s) {
 async function petTalk(id) {
   await say(PETS[id].talk);
   show(`要換${ANIMALS[id].name}當主角嗎？`);
-  if ((await menu(['換牠上場', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  const i = await menu(['換牠上場', '幫牠換衣服', '不用了'], { x: 176, y: 66, w: 144, h: 118, rowH: 32 });
+  if (i === 1) {
+    scene = 'wear';
+    await wearScreen(G.barn.find((x) => x.species === id));
+    save();
+    scene = 'world';
+  }
+  if (i !== 0) return clearText();
   const old = nameOf(G.animal);
   swapHero(id);
   save();
@@ -3363,6 +3398,7 @@ async function boot() {
   await Promise.all([loadFont(), loadArt(), loadScenes()]);
   loadFx(); // 特效圖在背景載入，不拖慢標題畫面
   loadBadges();
+  loadWear();
   requestAnimationFrame(render);
   // 檢查美術用：網址加 ?test-battle=代號，直接跟那隻人類打
   const t = new URLSearchParams(location.search).get('test-battle');
@@ -3387,7 +3423,7 @@ if (location.hash === '#debug') {
     get battle() { return B; },
     get story() { return STORY; },
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
-    fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
+    fn: { wearScreen: async (ind) => { scene = 'wear'; await wearScreen(ind ?? G.animal); }, wearGifts, teamScreen, wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
     go: async (f) => { await f(); scene = 'world'; },
   };
 }
