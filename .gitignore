@@ -1,3 +1,6 @@
 .claude/
 dist/
 node_modules/
+
+# 家畜服飾的中間檔（原圖在 ../美術圖庫/06_Gemini原始大圖/家畜服飾）
+scripts/wardrobe/work/
