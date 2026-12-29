@@ -7,8 +7,8 @@
 // mid：打到一半的劇情。hp：體力剩多少以下時發生；drop：他的哪個能力下降；kick：鍋子（桌子）翻倒
 export const RESCUES = [
   {
-    id: 'PIG', name: '滷蛋', kind: '松露豬', who: 'CHEF', pet: 'RES_PIG', at: ['TPE_HALL', 15, 12], after: 'RANCH', plus: 0, reward: 300,
-    title: '救出快被滷的松露豬', tip: '車站大廳右下角飄來滷汁的香味，鍋子裡還有人在哼歌。',
+    id: 'PIG', name: '滷蛋', kind: '松露豬', who: 'CHEF', pet: 'RES_PIG', at: ['TPE_HALL', 5, 12], after: 'RANCH', plus: 0, reward: 300,
+    title: '救出快被滷的松露豬', tip: '車站大廳左下角飄來滷汁的香味，鍋子裡還有人在哼歌。',
     before: [
       '大廳角落飄來滷汁的香味。\n大鍋子裡坐著一隻豬，正在哼歌。',
       '「牠說牠叫滷蛋。」廚師頭也不抬，\n「所以我又多加了兩顆滷蛋。」',

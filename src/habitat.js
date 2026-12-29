@@ -11,6 +11,8 @@ const EDGE = { W: '#a8e0f0', '~': '#a8e0f0', F: '#e8783c', E: '#a87c48', V: '#d8
 const NEAR = { O: 'W', P: 'W', Q: 'F', d: 'F', N: 'E', m: 'E', C: 'V', 4: 'V', 5: 'X' };
 
 export const isHabitat = (t) => GROUND.includes(t) || t in NEAR;
+/** 這一格算哪一種遇敵區（擺設算旁邊那一種）；不是遇敵區就是 undefined */
+const kindOf = (t) => NEAR[t] ?? (GROUND.includes(t) ? t : undefined);
 
 const cache = new Map();
 const R = 11; // 外角的圓角
@@ -32,7 +34,7 @@ function outline(g, { l, r, u, d }, col, w) {
 /** 一格的底圖（32×32，外角是圓的，透出下面的地板） */
 function build(m, t, tx, ty) {
   const at = (dx, dy) => m.rows[ty + dy]?.[tx + dx] ?? '#';
-  const out = (dx, dy) => !isHabitat(at(dx, dy));
+  const out = (dx, dy) => kindOf(at(dx, dy)) !== kindOf(t); // 兩種遇敵區靠在一起時，各自描邊
   const l = out(-1, 0), r = out(1, 0), u = out(0, -1), d = out(0, 1);
   const c = document.createElement('canvas');
   c.width = c.height = T;
@@ -64,7 +66,8 @@ function build(m, t, tx, ty) {
   return c;
 }
 
-/** 整張畫好的地圖：地面已經在圖裡，遇敵區只在外圍描一圈淡淡的邊，再加會動的小特效 */
+/** 整張畫好的地圖：地面已經在圖裡，遇敵區只染一層淡淡的顏色、外圍描邊，再加會動的小特效 */
+const TINT = { W: 'rgba(120,206,246,0.24)', '~': 'rgba(120,206,246,0.1)', F: 'rgba(244,112,48,0.2)', E: 'rgba(146,96,44,0.24)', V: 'rgba(196,240,150,0.24)', X: 'rgba(252,212,72,0.22)' };
 export function drawZone(ctx, m, t, x, y, tx, ty, now) {
   if (!GROUND.includes(t)) return;
   const key = `${m.name}|${tx}|${ty}|zone`;
@@ -77,6 +80,8 @@ export function drawZone(ctx, m, t, x, y, tx, ty, now) {
       c = document.createElement('canvas');
       c.width = c.height = T;
       const g = c.getContext('2d');
+      g.fillStyle = TINT[t];
+      g.beginPath(); g.roundRect(0, 0, T, T, [s.u && s.l ? R : 0, s.u && s.r ? R : 0, s.d && s.r ? R : 0, s.d && s.l ? R : 0]); g.fill();
       outline(g, s, 'rgba(24,20,28,0.4)', 6);
       outline(g, s, EDGE[t], 3);
     }
@@ -84,6 +89,7 @@ export function drawZone(ctx, m, t, x, y, tx, ty, now) {
   }
   const X = Math.round(x), Y = Math.round(y);
   if (c) ctx.drawImage(c, X, Y);
+  else { ctx.fillStyle = TINT[t]; ctx.fillRect(X, Y, T, T); }
   fx(ctx, t, X, Y, now, noise(tx, ty));
 }
 

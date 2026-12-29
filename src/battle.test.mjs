@@ -13,6 +13,7 @@ import { TEAM_HUMANS } from './save.js';
 import { TEAM_MAX } from './pvp.js';
 import { MAPS, START, FIRST_RESPAWN } from './data/maps/index.js';
 import { TRIP_IDS } from './trip.js';
+import { inZone } from './wild.js';
 import { synthesize, synthPlan, synthBlock, feedEffect, shipPrice, MAX_BOOST } from './ranch.js';
 import { RECIPES } from './data/recipes.js';
 import { CAREERS, NEWBIE } from './data/careers.js';
@@ -60,6 +61,15 @@ for (const [id, m] of Object.entries(MAPS)) {
   // 地區限定的人類只住主線地圖，不逛景點也抓得齊
   assert.equal(AREAS[m.encounters.X].encounters.some((e) => isLocal(e.species)), !m.trip, `地圖 ${id} 的地區限定人類不對`);
   for (const t of m.trip ? 'WFEVX' : 'WFEVX5') assert.ok(m.rows.some((r) => r.includes(t)) && m.look[t], `地圖 ${id} 缺少地形 ${t}`);
+  // 每一種遇敵區都要有一塊夠大的，才能在裡面繞圈圈等人類出來（扣掉被專用道蓋住的格子）
+  const big = {}, seen = new Set(), same = (t, x, y) => m.rows[y]?.[x] === t && inZone(m, x, y) && !seen.has(`${x},${y}`) && seen.add(`${x},${y}`);
+  m.rows.forEach((r, y) => [...r].forEach((t, x) => {
+    if (!'WFEVX'.includes(t) || !same(t, x, y)) return;
+    const q = [[x, y]];
+    for (const [a, b] of q) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (same(t, a + dx, b + dy)) q.push([a + dx, b + dy]);
+    big[t] = Math.max(big[t] ?? 0, q.length);
+  }));
+  for (const [t, n] of Object.entries(big)) assert.ok(n >= (m.trip ? 15 : 18), `地圖 ${id} 的遇敵區 ${t} 太小（最大一塊 ${n} 格）`);
 }
 // ── 招式說明：每一招都講得出來，而且兩行放得下 ──
 for (const id of Object.keys(MOVES)) {

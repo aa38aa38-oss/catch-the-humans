@@ -1877,13 +1877,13 @@ const TEAM_SLOTS = TEAM_HUMANS + 1, BENCH_ROWS = 4, TEAM_ROW = 21;
 const TEAM_Y = 36, BENCH_Y = TEAM_Y + TEAM_SLOTS * TEAM_ROW + 26; // 上半部、下半部第一列的位置
 let TEAM = null; // { list, rows, bench, index, top, title, from, to }：list 是隊伍（空位是 null）接著場外的人類；from～to 是現在可以選的範圍
 
-/** 一列要顯示的字：編號、名字、等級、體力、肉質 */
+/** 一列要顯示的字：編號、名字、屬性、等級、體力、肉質 */
 function teamRow(ind) {
   if (!ind) return null;
   const [hp, max] = hpOf(ind), grade = ind.kind === 'human' ? gradeOf(ind.gradeId) : null;
   return {
     no: grade ? pad3(ind.no) : '', name: nameOf(ind), lv: `Lv${ind.level}`,
-    hp: hp > 0 ? `${hp}/${max}` : '倒下', down: hp <= 0,
+    hp: hp > 0 ? `${hp}/${max}` : '倒下', down: hp <= 0, element: grade && HUMANS[ind.species].element,
     grade: grade?.name ?? '家畜', col: grade ? GRADE_COL[grade.id] : C.soft,
   };
 }
@@ -1898,7 +1898,8 @@ function drawTeam() {
   T.top = Math.max(0, Math.min(T.top, T.bench.length - BENCH_ROWS));
 
   text(T.title ?? '上場隊伍', 18, 14);
-  if (!T.title) text('第一個最先上場', W - 18, 14, C.soft, FONT, 'right');
+  if (!T.title) text('第一個最先上場', 92, 14, C.soft);
+  if (UI.menu?.side) button('▶ 說明', W - 14, 10, 'RIGHT'); // 游標那一隻的屬性、招式
   ctx.fillStyle = C.line;
   ctx.fillRect(16, BENCH_Y - 27, W - 32, 2);
   text(`還沒上場　${T.bench.length} 隻`, 18, BENCH_Y - 22);
@@ -1910,12 +1911,15 @@ function drawTeam() {
     if (i >= TEAM_SLOTS && (k < 0 || k >= BENCH_ROWS)) return;
     const y = i < TEAM_SLOTS ? TEAM_Y + i * TEAM_ROW : BENCH_Y + k * TEAM_ROW;
     if (i === T.index) cursor(16, y);
-    ctx.globalAlpha = i >= T.from && i < T.to ? 1 : 0.35; // 現在不能選的變淡
+    const can = i >= T.from && i < T.to;
+    if (can && UI.menu?.hidden) hot(12, y - 3, W - 24, TEAM_ROW, `PICK${i - T.from}`);
+    ctx.globalAlpha = can ? 1 : 0.35; // 現在不能選的變淡
     if (!r) text('（空位）', 58, y, C.soft);
     else {
       text(r.no, 28, y, C.soft);
       text(r.name, 58, y);
-      text(r.lv, 186, y);
+      if (r.element) chip(ELEMENT_NAMES[r.element], 157, y - 1, ELEMENT_COL[r.element]);
+      text(r.lv, 188, y);
       text(r.hp, 302, y, r.down ? C.hpR : C.ink, FONT, 'right');
       text(r.grade, W - 20, y, r.col, FONT, 'right');
     }
@@ -1936,7 +1940,13 @@ function drawTeam() {
 async function pickRow(from, n, { title = null, start = from } = {}) {
   Object.assign(TEAM, { title, from, to: from + n });
   const names = TEAM.rows.slice(from, from + n).map((r) => (r ? `${r.name} ${r.grade}` : '（空位）'));
-  const i = await menu(names, { hidden: true }, { start: start - from });
+  // ▶ 說明：看游標那一隻的屬性和招式，▲▼ 可以直接看下一隻；看完回到同一份清單
+  const side = async (M) => {
+    const all = TEAM.list.slice(from, from + n), list = all.filter(Boolean), ind = all[M.index];
+    if (ind) M.index = all.indexOf(list[await statsScreen(ind, { start: 'moves', list })]);
+    scene = 'team';
+  };
+  const i = await menu(names, { hidden: true, side }, { start: start - from });
   return i < 0 ? -1 : from + i;
 }
 
@@ -1972,9 +1982,9 @@ async function teamScreen({ lock = false } = {}) {
     }
 
     const inTeam = at < TEAM_SLOTS, human = ind.kind === 'human';
-    const opts = inTeam ? ['看能力', '換招式', '換位置', ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看能力', '換招式', '換上場'];
+    const opts = inTeam ? ['看說明', '換招式', '換位置', ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看說明', '換招式', '換上場'];
     const c = opts[await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 })];
-    if (c === '看能力') await statsScreen(ind);
+    if (c === '看說明') await statsScreen(ind, { start: 'moves' });
     if (c === '換招式') { scene = 'moves'; await movesScreen(ind); }
     if (c === '換位置') {
       const j = await pickRow(0, team.length, { title: `${nameOf(ind)}要跟誰換位置？`, start: at });
@@ -3368,7 +3378,7 @@ if (location.hash === '#debug') {
     get text() { return UI.text?.lines.join(''); },
     get battle() { return B; },
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
-    fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk },
+    fn: { wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
     go: async (f) => { await f(); scene = 'world'; },
   };
 }

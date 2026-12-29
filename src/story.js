@@ -51,5 +51,5 @@ export function rivalTrainer(n) {
 // ───────── 結局 ─────────
 /** 打贏老鷹了，但最後一晚還沒走完（打輸勁敵、或是還沒有這段故事時就破關的舊存檔） */
 export const finalOpen = () => !!G.flags.BOSS_EAGLE && !G.flags.FINAL;
-export const TANG_AT = { map: 'TPE_PLAZA', x: 12, y: 2 };
+export const TANG_AT = { map: 'TPE_PLAZA', x: 8, y: 2 };
 guest(TANG_AT.map, () => !!G.flags.FINAL, { x: TANG_AT.x, y: TANG_AT.y, sprite: 'NPC_TANG', action: 'tang' });

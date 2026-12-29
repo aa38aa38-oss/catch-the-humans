@@ -394,6 +394,11 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
     const f = (k) => {
       if (performance.now() < open) return;
       let i = M.index;
+      if (k.startsWith('PICK')) { // 手指點一列：先選到那一列，再點一次等於按 A
+        const to = Number(k.slice(4));
+        if (to !== i) { M.index = to; sfx('move'); return; }
+        k = 'A';
+      }
       if (k === 'UP') i -= cols;
       if (k === 'DOWN') i += cols;
       if (cols > 1 && k === 'LEFT') i -= 1;
