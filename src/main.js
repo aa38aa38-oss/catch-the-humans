@@ -1032,8 +1032,8 @@ async function rescueScene(r, played) {
 async function tableTalk() {
   if (!tableReady()) {
     const n = RESCUES.filter((r) => saved(r.id)).length;
-    await say('一張鋪著紅布的大圓桌。主位空著，沒有誰去坐。');
-    return say(allSaved() ? '大家都到齊了。牠們說，\n等你打完最後一場再開飯。' : `桌邊坐了 ${n} 隻，還空著 ${RESCUES.length - n} 個位子。\n外面還有牲畜等著你去救。`);
+    await say('一張鋪著紅布的大圓桌。\n主位，空著……誰也不敢坐下去。');
+    return say(allSaved() ? '大家都到齊了，紅著眼眶看著你：\n「打完最後一場……要回來吃飯！」' : `桌邊坐了 ${n} 隻，還空著 ${RESCUES.length - n} 個位子。\n外面，還有牲畜哭著等你去救！`);
   }
   const title = '晚餐';
   music('ranch');
@@ -2868,7 +2868,7 @@ async function trainerBattle(tr) {
       return true;
     }
     if (st.winner === 1) {
-      await say(r ? `${tr.name}：「先把火關小。\n等你回來，再一起煮。」` : lift ? '全隊都倒下了……\n電梯把大家送回了一樓。' : tr.lose ?? `${tr.name}：「下次再來挑戰吧！」`);
+      await say(r ? `${tr.name}：「把火關小……牠會回來的。\n到那時候……一起煮！」` : lift ? '全隊都倒下了……\n電梯把大家送回了一樓。' : tr.lose ?? `${tr.name}：「下次再來挑戰吧！」`);
       if (st.trick) await say(TRICKS[tr.trick].hint);
       const stay = !!lift || !!tr.stay;
       if (!stay) for (const s of TEXT.playerFainted.slice(2)) await say(fill(s, { animal: nameOf(G.animal) }));
@@ -2989,7 +2989,7 @@ async function petTalk(id) {
   swapHero(id);
   save();
   jingle('levelup');
-  await say(`${old}拍了拍${nameOf(G.animal)}的背：\n「外面就交給你了。記得帶人回來。」`);
+  await say(`${old}拍了拍${nameOf(G.animal)}的背，別過頭去：\n「外面就交給你了……記得，帶人回來！」`);
 }
 
 /** 夾娃娃機：沒中就再來，連續沒中 5 次一定中 */

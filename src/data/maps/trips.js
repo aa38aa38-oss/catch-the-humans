@@ -81,7 +81,7 @@ export const XIMEN = trip({
   loot: { '15,10': ['GLUE_BALL', 2], '2,24': ['ESSENCE', 3], '37,26': ['ENERGY', 2] },
   stamp: { x: 12, y: 23, name: '西門紅樓', line: '印泥是紅的。管理員再三保證，那真的是印泥。', tip: '紅磚八角樓的門口有個紀念章，每個景點都有一個。', gift: { BALL: 5 } },
   pages: [
-    ['XIMEN', '西門町。以前人類來這裡逛街，\n手上提著雞排。現在手上繫著繩子。'],
+    ['XIMEN', '西門町。當年，人類提著雞排來這裡逛街。\n如今……那雙手，繫上了繩子！'],
   ],
   trainers: [
     [24, 14, { id: 'XM_CAT', name: '夾娃娃的野貓', sprite: 'NPC_STUDENT', reward: 150, team: [t('MOUNTAIN_MONKEY', -2), t('ACE', -1)],
@@ -149,7 +149,7 @@ export const ZOO = trip({
   loot: { '1,9': ['REVIVE', 1], '10,3': ['ESSENCE', 3], '36,3': ['GOLD_BALL', 1] },
   stamp: { x: 17, y: 25, name: '動物園大門', line: '章上刻著一隻人類，旁邊寫著「請勿餵食」。', tip: '大門旁邊有個紀念章。蓋完再進去看人類。', gift: { ESSENCE: 3 } },
   pages: [
-    ['ZOO', '木柵動物園。招牌、動線都沒變，\n只是籠子裡外的，換了一批。'],
+    ['ZOO', '木柵動物園。招牌沒變，動線也沒變……\n變的，是站在籠子裡的那一個！'],
   ],
   trainers: [
     [20, 12, { id: 'ZO_CAT', name: '人類園區管理員', sprite: 'CAT_STAFF', reward: 220, team: [t('BIAO_GE', -2), t('LIFEGUARD', -1), t('WEATHERMAN', -1)],
@@ -220,7 +220,7 @@ export const YANGMING = trip({
   loot: { '37,27': ['ESSENCE_BIG', 1], '3,9': ['ATK_PILL', 2], '16,16': ['GLUE_BALL', 3], '34,13': ['WAKE', 3], '31,2': ['GOLD_BALL', 1] },
   stamp: { x: 4, y: 24, name: '北投溫泉博物館', line: '章是熱的，剛從溫泉裡撈起來。', tip: '紅磚洋樓的門口有個紀念章。', gift: { GLUE_BALL: 2 } },
   pages: [
-    ['YANGMING', '陽明山。人類說泡溫泉對身體好。\n豬也這麼覺得：水滾了，肉比較嫩。'],
+    ['YANGMING', '陽明山。「泡溫泉，對身體好……」\n人類不知道，那鍋水，已經滾了！'],
   ],
   trainers: [
     [10, 15, { id: 'YM_TURTLE', name: '泡湯的龜阿嬤', sprite: 'NPC_TURTLE', reward: 380, team: [t('FIREFIGHTER', -1), t('RAFTING', -1), t('CHEN_CAIYOU', -1)],
@@ -287,8 +287,8 @@ export const PALACE = trip({
   loot: { '1,13': ['DEF_PILL', 2], '37,13': ['ESSENCE_BIG', 1], '2,10': ['GOLD_BALL', 1] },
   stamp: { x: 18, y: 8, name: '故宮正館', line: '章上刻著那塊肉形石。豬蓋的時候，把頭轉開了。', tip: '爬上白色的大樓梯，正館門口有個紀念章。', gift: { ESSENCE_BIG: 1 } },
   pages: [
-    ['PALACE', '故宮三寶：翠玉白菜、毛公鼎，\n和一塊長得很像五花肉的石頭。'],
-    ['PALACE', '豬站在那塊石頭前面看了很久，\n什麼話都沒有說。'],
+    ['PALACE', '故宮三寶：翠玉白菜、毛公鼎……\n還有一塊石頭，長得好像誰的五花肉！'],
+    ['PALACE', '豬，在那塊石頭前面，站了好久。（打雷）\n「……爸？」'],
   ],
   trainers: [
     [20, 16, { id: 'PL_DOG', name: '故宮警衛柴犬', sprite: 'STAFF', reward: 400, team: [t('COLONEL', -1), t('MASON', -1), t('GLADIATOR', 0, 'PRIME')],
@@ -355,7 +355,7 @@ export const LOTUS = trip({
   loot: { '23,8': ['GOLD_BALL', 2], '37,3': ['REVIVE', 2], '2,26': ['ENERGY', 3], '36,26': ['ESSENCE_BIG', 1] },
   stamp: { x: 20, y: 14, name: '龍虎塔', line: '從龍口進、虎口出，再蓋個章。今天做什麼都會順。', tip: '從龍的嘴巴走進去，會從老虎嘴巴出來。章就在旁邊。', gift: { REVIVE: 1 } },
   pages: [
-    ['LOTUS', '蓮池潭。從龍口進去、從虎口出來，\n可以逢凶化吉。人類請走反方向。'],
+    ['LOTUS', '蓮池潭！龍口進，虎口出，逢凶化吉。\n走反了的人類……再也，沒有出來過！'],
   ],
   trainers: [
     [25, 15, { id: 'LT_FROG', name: '划龍舟的青蛙', sprite: 'NPC_FROG', reward: 580, team: [t('RAFTING', -1), t('LIFEGUARD', -1), t('KISAME', 0, 'PRIME')],
@@ -420,7 +420,7 @@ export const KENTING = trip({
   loot: { '2,18': ['ACC_PILL', 2], '22,23': ['GOLD_BALL', 2], '37,24': ['ESSENCE_BIG', 2] },
   stamp: { x: 33, y: 18, name: '鵝鑾鼻燈塔', line: '章裡面都是沙子，蓋出來的燈塔缺了一角。', tip: '沿著沙灘往右走，白色燈塔的下面有個紀念章。', gift: { ESSENCE_BIG: 1 } },
   pages: [
-    ['KENTING', '墾丁。台灣的最南邊，\n再跑下去就是海了。所以很好抓。'],
+    ['KENTING', '墾丁。台灣的盡頭，前面，就是海！\n「別再逃了……你已經，沒有路了！」'],
   ],
   trainers: [
     [9, 17, { id: 'KT_DUCK', name: '衝浪的鴨子', sprite: 'NPC_DUCK', reward: 600, team: [t('LIFEGUARD', -1), t('STORM', -1), t('AQUAMAN', 0)],
@@ -488,7 +488,7 @@ export const QIXING = trip({
   loot: { '1,27': ['GOLD_BALL', 1], '19,4': ['DEF_PILL', 3], '29,12': ['ESSENCE_BIG', 2], '26,27': ['REVIVE', 2] },
   stamp: { x: 16, y: 11, name: '七星潭海灣', line: '章是花蓮的石頭刻的，太重了。人類幫你蓋，蓋完手在抖。', tip: '木棧道旁邊的石頭海灘上，有個紀念章。', gift: { ESSENCE_BIG: 1 } },
   pages: [
-    ['QIXING', '七星潭不是潭，是一片石頭海灘。\n石頭不能撿，人類可以。'],
+    ['QIXING', '七星潭，不是潭！（閃電）它騙了所有人！\n石頭不能撿……人類，可以。'],
   ],
   trainers: [
     [7, 16, { id: 'QX_RABBIT', name: '看星星的兔子', sprite: 'NPC_RABBIT', reward: 780, team: [t('ASTRONAUT', -1), t('WEATHERMAN', -1), t('CHANGE', 0)],
@@ -558,7 +558,7 @@ export const ALISHAN = trip({
   loot: { '1,1': ['GOLD_BALL', 1], '23,3': ['FEED', 1], '38,26': ['ENERGY', 3], '38,5': ['GOLD_BALL', 2] },
   stamp: { x: 15, y: 10, name: '阿里山神木', line: '章上的年輪有兩千多圈。刻章的人類說，他刻到第三百圈就哭了。', tip: '過了平交道往上走，大神木的柵欄裡面有個紀念章。', gift: { GOLD_BALL: 1 } },
   pages: [
-    ['ALISHAN', '阿里山。日出、雲海、晚霞、森林、鐵路，\n人稱五奇。第六奇：人類起得了床。'],
+    ['ALISHAN', '阿里山！日出、雲海、晚霞、森林、鐵路……\n還有第六奇：人類，含著淚，起床了！'],
   ],
   trainers: [
     [23, 23, { id: 'AL_PIGEON', name: '小火車列車長', sprite: 'PIGEON', reward: 800, team: [t('MOUNTAIN_MONKEY', -1), t('THING', -1), t('STORM', 0, 'PRIME')],
@@ -638,8 +638,8 @@ export const JIUFEN = trip({
   loot: { '3,6': ['GOLD_BALL', 2], '1,13': ['REVIVE', 2], '2,22': ['ESSENCE_BIG', 2], '27,31': ['ATK_PILL', 3], '28,37': ['FEED', 1] },
   stamp: { x: 12, y: 28, name: '九份老街', line: '章上刻著九個便當。管理員說，一份都不能少。', tip: '紅燈籠石階的旁邊，有個紀念章。', gift: { GOLD_BALL: 1 } },
   pages: [
-    ['TRIP_BUS', '101 的頂樓停著一台客運，綁在天燈下面。\n「飛天客運往九份，站票請自己抓緊。」'],
-    ['JIUFEN', '九份。山城的燈籠一盞一盞亮起來，\n每一盞下面，都有人類在搬石頭。'],
+    ['TRIP_BUS', '101 的頂樓，一台客運，綁在天燈下面。\n「往九份！站票的……抓緊你愛的人！」'],
+    ['JIUFEN', '九份。燈籠一盞一盞，到底為誰而亮？\n每一盞下面，都有一個搬石頭的人類！'],
   ],
   trainers: [
     [6, 28, { id: 'JF_CAT', name: '茶樓掌櫃黑貓', sprite: 'CAT_STAFF', reward: 1050, team: [t('RETAKE_WITCH', -1), t('TONGSHEN', -1, 'PRIME'), t('OLD_MAGE', 0, 'PRIME')],
@@ -708,8 +708,8 @@ export const PINGXI = trip({
   loot: { '13,9': ['ESSENCE_BIG', 2], '17,5': ['GOLD_BALL', 2], '5,25': ['REPEL_BIG', 2], '25,1': ['FEED', 1] },
   stamp: { x: 28, y: 22, name: '十分天燈廣場', line: '章上刻著天燈，下面一行小字：「許願不保證實現。」', tip: '放天燈的廣場，大門左邊有個紀念章。', gift: { GOLD_BALL: 1 } },
   pages: [
-    ['TRIP_BUS', '飛天客運降落在鐵軌旁邊。\n「平溪到了。願望請寫在人類身上。」'],
-    ['PINGXI', '平溪。火車從店門口擠過去，\n天燈從頭頂上飄過去。'],
+    ['TRIP_BUS', '飛天客運，降落在鐵軌旁邊。（慢動作）\n「平溪到了。有什麼心願……寫在人類身上！」'],
+    ['PINGXI', '平溪。火車，從店門口擠了過去。\n天燈，從頭頂上飄了過去。愛情，也是。'],
   ],
   trainers: [
     [27, 24, { id: 'PX_FOX', name: '賣天燈的狐狸', sprite: 'SALES', reward: 1100, team: [t('ACE', -1, 'PRIME'), t('BATMAN', -1, 'PRIME'), t('THOR', 0, 'PRIME')],
@@ -737,10 +737,10 @@ export const PINGXI = trip({
 });
 
 /** 第一次走進任何一個景點：撿到紀念章冊。十個章蓋滿的時候：看最後一頁 */
-export const ALBUM = [['TRIP_ALBUM', '地上有一本人類掉的紀念章冊。\n台灣十個景點，蓋滿十個章，有大獎。']];
+export const ALBUM = [['TRIP_ALBUM', '地上有一本紀念章冊，是誰……含淚掉的？\n十個景點，十個章。蓋滿了，有大獎！']];
 export const ALBUM_FULL = [
-  ['TRIP_ALBUM', '十個章都蓋滿了。最後一頁夾著一張照片：\n人類全家出遊，對著鏡頭比 YA。'],
-  ['TRIP_ALBUM', '他們每個人手上，都捧著一個排骨便當。\n{animal}把照片夾回去，闔上了冊子。'],
+  ['TRIP_ALBUM', '十個章，蓋滿了。最後一頁，掉出一張照片：\n那一家人……笑得好幸福！還比了 YA！'],
+  ['TRIP_ALBUM', '（閃電）他們手上，捧著的是……排骨便當！\n{animal}顫抖著，闔上了冊子。'],
 ];
 /** 第一次來到有景點的主線地圖時，上面跳出來的提示 */
 export const NEARBY = {

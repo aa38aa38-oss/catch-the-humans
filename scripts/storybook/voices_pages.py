@@ -145,7 +145,7 @@ def choose(D, bg):
     s = D.new('畫面', 'A 熱鬧，B 冷面，C 好認', '怎麼選')
     D.put(s, 13, '怎麼選｜三個版本的好處和要注意的地方')
     gap = .3; w = (FULL - 2 * gap) / 3
-    best = {'A': '?今天就讓你看看，誰才是該被灌腸的那一邊', 'B': 'CARDS.BOSS_EAGLE.pages.2.1', 'C': '?退潮了啊……'}
+    best = {'A': 'GORGE.npcs.2.trainer.intro.2', 'B': 'CARDS.BOSS_EAGLE.pages.2.1', 'C': 'HARBOR.npcs.2.trainer.win.0'}
     more = {'A': ('最熱鬧，每個天王都有理由。', '驚嘆號多，連續看會累。'), 'B': ('最貼近「捕捉人類」這個主題，荒謬感最強。', '旁白變多，角色自己的個性比較少。'), 'C': ('最好認，玩過就會學他們講話。', '同一句太常出現會煩，次數要控制。')}
     for k, v in enumerate('ABC'):
         x = MARGIN + k * (w + gap); i = D.items[best[v]]
@@ -156,7 +156,7 @@ def choose(D, bg):
         for head, line, color in (('好處', more[v][0], T.ACCENT_3), ('要注意', more[v][1], T.ACCENT_5)):
             D.text(s, x, y, w, .3, head, 14, True, color, name=head); D.text(s, x, y + .3, w, .6, line, 16, name=head); y += 1.0
 
-    mix(D, '旁白用 B，有名字的角色用 C', '我的建議：混搭｜開場到第一站', [('OPENING.1', 'B'), ('OPENING.3', 'B'), ('STAGES.TRAIN_GYM.pages.0.1', 'B'), ('?各位旅客您好，本列車開往終點站', 'C'), ('?咕咕……你的人類養得真好', 'C'), ('CARDS.TRAIN_LEADER.pages.0.1', 'B'), ('CARDS.TRAIN_LEADER.pages.1.1', 'B'), ('RIVALS.SHEEP.first.0', 'C')])
+    mix(D, '旁白用 B，有名字的角色用 C', '我的建議：混搭｜開場到第一站', [('OPENING.1', 'B'), ('OPENING.3', 'B'), ('STAGES.TRAIN_GYM.pages.0.1', 'B'), ('TRAIN_GYM.npcs.2.trainer.intro.0', 'C'), ('TRAIN_GYM.npcs.2.trainer.win.0', 'C'), ('CARDS.TRAIN_LEADER.pages.0.1', 'B'), ('CARDS.TRAIN_LEADER.pages.1.1', 'B'), ('RIVALS.SHEEP.first.0', 'C')])
     mix(D, '同一個混搭，最後一晚的樣子', '我的建議：混搭｜最後一晚', [('CARDS.BOSS_EAGLE.pages.2.1', 'B'), ('FINALE.meet.1.1', 'C'), ('RIVALS.SHEEP.block', 'C'), ('FINALE.truth.1.1', 'C'), ('FINALE.truth.2.1', 'B'), ('FINALE.truth.3.1', 'C'), ('FINALE.choices.1.pages.0.1', 'B'), ('FINALE.choices.1.pages.1.1', 'B')])
 
     s = D.new('畫面', '你選一個，我再放進遊戲')

@@ -41,7 +41,8 @@
 - 測試：`scripts/test.sh`（資料完整性、地圖連通、戰鬥、連線同步都會檢查）
 - 自動玩家（改到主線、任務、選單或數值時用，一次約一分鐘）：`node scripts/autoplay/run.mjs 60 - a1 '{"cheat":true,"power":9,"K":18}'` 從頭玩；第二個參數換成 `a1` 就接著上次玩。用法寫在檔案開頭。新增選單時，把選項加進 `scripts/autoplay/bot.js` 的 `FIRST`／`LAST`
 - 家畜服飾：文字 `src/data/wear.js`、規則 `src/wear.js`、疊圖 `src/wear-art.js`、衣櫃畫面 `src/wear-screen.js`；圖的做法和怎麼加新的一套：`docs/服飾企劃.md`（工具在 `scripts/wardrobe/`）
-- 劇情簡報（使用者要看劇情又不想玩到破關）：`scripts/storybook/`，用法在各檔案開頭；一組一組拍、一次只開一個瀏覽器，做好的檔案放 `../劇情簡報/`；台詞三個版本的提案（還沒選、還沒放進遊戲）：原稿 `scripts/storybook/voices/`，說明在 `DESIGN.md` 2026-12-29 ⑦
+- 劇情簡報（使用者要看劇情又不想玩到破關）：`scripts/storybook/`，用法在各檔案開頭；一組一組拍、一次只開一個瀏覽器，做好的檔案放 `../劇情簡報/`；劇情簡報裡的台詞還是舊的
+- 劇情台詞的口氣（使用者選好的 A 八點檔／B／C／原來的）：哪一頁用哪個在 `scripts/storybook/voices/picks.md`，每一句的四個版本在 `voices/*.txt`，換版本用 `voices-apply.mjs`；規則在 `DESIGN.md` 2026-12-29 ⑦
 - 發布：`scripts/build-artifact.sh`，再用 Artifact 工具發布 `dist/index.html`，`root` 設為 `dist`，`files` 用腳本印出的清單。
   - 遊戲網址（更新同一個）：https://claude.ai/artifact/18T75fpgM7C7kKjF2vVYNU （要帶 `url` 參數更新）
 - **做好就自動更新公開網址（使用者 2026-12-22 要求，不用再問）**：測試全過後 commit、推工作分支，再快轉推到 `main`（`git push origin HEAD:main`，不可強推），等 GitHub Pages 部署完並確認線上檔案是新版，最後給網址 https://aa38aa38-oss.github.io/catch-the-humans/ 。測試沒過就不要推 `main`。
