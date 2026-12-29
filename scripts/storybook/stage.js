@@ -15,6 +15,7 @@ async function snap(kind, settle = 560) {
 // ───────── 準備 ─────────
 const forget = (...keys) => keys.forEach((k) => delete G.flags[k]);
 const know = (...keys) => keys.forEach((k) => (G.flags[k] = true));
+know(...(await imp('data/wear')).WEAR.map((w) => `WEAR:${w.id}`)); // 拿到新衣服的畫面都當作看過了，不然贏了徽章會停在換衣服那裡
 const level = (n) => { for (const x of [G.animal, ...G.humans]) Object.assign(x, { level: x === G.animal ? n - 1 : n, exp: 0, hp: null, pp: null }); };
 const free = (map, x, y) => F.passable(MAPS[map], x, y);
 /** 站到某個地方旁邊，面向它 */
@@ -255,10 +256,10 @@ const GROUPS = {
     forget('MET:CLAW'); G.money = 9999;
     await stand(...SD.CLAW.at);
     st.at = 'CLAW'; await snap('map');
-    await play('CLAW', () => cth.fn.clawTalk(), { menu: (items, n) => (n < 6 ? 0 : 1) });
+    await play('CLAW', () => cth.fn.clawTalk(), { menu: (items, n) => (n < 14 ? 0 : 1) });
     for (const [i, [map, x, y, ...lines]] of SD.SIGNS.entries()) { await stand(map, x, y); await play(`SIGN_${i}`, () => cth.fn.talk({ lines })); }
     know('FINAL');
-    for (const id of Object.keys(SD.PETS)) { G.barn = []; for (const k of Object.keys(SD.PETS)) P.joinPet(k); const [x, y] = SD.PETS[id].at; await stand('RANCH', x, y); await play(`PET_${id}`, () => cth.fn.petTalk(id), { pick: [1] }); }
+    for (const id of Object.keys(SD.PETS)) { G.barn = []; for (const k of Object.keys(SD.PETS)) P.joinPet(k); const [x, y] = SD.PETS[id].at; await stand('RANCH', x, y); await play(`PET_${id}`, () => cth.fn.petTalk(id), { menu: (items) => items.length - 1 }); }
     forget('MET:AUCTION'); G.money = 60000;
     await stand('TPE_PLAZA', 8, 2);
     await play('AUCTION', () => cth.fn.talk({ action: 'auction' }), { menu: (items, n) => (n === 0 || n < 5 ? 0 : 2) });
