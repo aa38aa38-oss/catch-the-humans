@@ -1,17 +1,21 @@
 // 搖桿和按鍵模式。外觀是十字鍵，用起來像手遊的虛擬搖桿：左半邊任何地方按下都算，按住不放可以直接滑動換方向。
-// 三種模式讓玩家自己選（設定 → 按鍵模式，或畫面上的「操作」小按鈕）。走路的規則在 overworld.js 的 explore()。
+// 四種模式讓玩家自己選（設定 → 按鍵模式，或畫面上的「操作」小按鈕）：十字鍵或細步搖桿，再看要不要加上點地圖。走路的規則在 overworld.js 的 explore()。
 import { hold, release, emit, UI } from './ui.js';
 
+// fine：細步搖桿；tap：可以點地圖走路；short：小按鈕上的字
 export const KEY_MODES = {
   cross: { name: '十字鍵', tip: '原本的按法。\n按住一個方向，就一直往那邊走。' },
-  fine: { name: '細步搖桿', tip: '輕點只轉頭或走一格，按住才會一直走。\n手指稍微一滑就轉彎，走過頭會自己修正。' },
-  map: { name: '點地圖', tip: '點哪裡就走到哪裡，點人就過去講話。\n左邊的搖桿也能用，跟細步搖桿一樣。' },
+  fine: { name: '細步搖桿', fine: true, tip: '輕點只轉頭或走一格，按住才會一直走。\n手指稍微一滑就轉彎，走過頭會自己修正。' },
+  tapcross: { name: '點地圖＋十字鍵', short: '點圖十字', tap: true, tip: '點哪裡就走到哪裡，點人就過去講話。\n左邊的十字鍵照樣能用。' },
+  map: { name: '點地圖＋細步搖桿', short: '點圖細步', fine: true, tap: true, tip: '點哪裡就走到哪裡，點人就過去講話。\n左邊的細步搖桿也能一起用。' },
 };
 let mode = 'cross';
 try { if (KEY_MODES[localStorage.getItem('cth-keys')]) mode = localStorage.getItem('cth-keys'); } catch {}
 export const keyMode = () => mode;
+/** 現在是不是細步搖桿、能不能點地圖走路 */
+export const isFine = () => !!KEY_MODES[mode].fine, canTap = () => !!KEY_MODES[mode].tap;
 const btn = document.getElementById('keys');
-const sync = () => { if (btn) btn.textContent = `操作 ${KEY_MODES[mode].name}`; };
+const sync = () => { if (btn) btn.textContent = `操作 ${KEY_MODES[mode].short ?? KEY_MODES[mode].name}`; };
 export function setKeyMode(m) {
   mode = m;
   try { localStorage.setItem('cth-keys', m); } catch {}
@@ -39,10 +43,10 @@ if (zone && pad) {
     if (d) { arms[d]?.classList.add('is-down'); hold(d); emit(d); }
     if (old) release(old); // 先按新的再放舊的：滑過去還算同一次按
     clearTimeout(again);
-    if (d && mode !== 'cross' && !UI.walking) again = setTimeout(repeat, 400);
+    if (d && isFine() && !UI.walking) again = setTimeout(repeat, 400);
   };
   const update = (e) => {
-    const free = mode !== 'cross';
+    const free = isFine();
     let dx = e.clientX - cx, dy = e.clientY - cy, dist = Math.hypot(dx, dy);
     if (free && dist > LEASH) {
       const k = 1 - LEASH / dist;
@@ -72,7 +76,7 @@ if (zone && pad) {
     home = { x: z.left + pad.offsetLeft + pad.offsetWidth / 2, y: z.top + pad.offsetTop + pad.offsetHeight / 2, size: pad.offsetWidth };
     [cx, cy] = [home.x, home.y];
     // 細步搖桿：按在十字鍵上照樣有方向；按在旁邊，那裡就是新的圓心
-    if (mode !== 'cross' && Math.hypot(e.clientX - cx, e.clientY - cy) > home.size * 0.6) {
+    if (isFine() && Math.hypot(e.clientX - cx, e.clientY - cy) > home.size * 0.6) {
       [cx, cy] = [e.clientX, e.clientY];
       pad.style.transform = `translate(${cx - home.x}px, ${cy - home.y}px)`;
     }

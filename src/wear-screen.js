@@ -1,6 +1,6 @@
 // 衣櫃：左邊是牠本人，右邊四列（整套、帽子、衣服、配件）。▲▼ 選列，◀▶ 馬上換，A 或 B 穿好離開。
 // 拿到新衣服的畫面（giftScreen）也在這裡。文字在 data/wear.js，規則在 wear.js，衣服怎麼疊在 wear-art.js。
-import { W, H, ctx, C, FONT, box, text, hot, sfx, waitKey, clearText, show, say, menu, sprite, wrap, textWidth, drawText, drawMenu } from './ui.js';
+import { W, H, TALK, inScene, ctx, C, FONT, box, text, hot, sfx, waitKey, clearText, show, say, menu, sprite, wrap, textWidth, talkBox, drawMenu } from './ui.js';
 import { jingle } from './music.js';
 import { battleBg } from './scenes.js';
 import { nameOf } from './individual.js';
@@ -82,7 +82,7 @@ export async function wearScreen(ind) {
 function drawGift(now) {
   const t = Math.max(0, now - V.t0) / 1000, k = Math.min(1, t / 0.45), n = V.gift.length, look = V.gift[Math.floor(t / 1.1) % n].id;
   const bg = battleBg(V.map);
-  ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, H);
+ inScene(() => {
   if (bg) ctx.drawImage(bg, 0, 0, W, 192);
   ctx.fillStyle = `rgba(16,12,28,${0.66 * k})`; ctx.fillRect(0, 0, W, 192);
   ctx.save();
@@ -97,8 +97,8 @@ function drawGift(now) {
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(0, 60, 48, 8, 0, 0, Math.PI * 2); ctx.fill();
   sprite(V.ind.species, -56, -50 - hop, 4, { wear: Object.fromEntries(SLOTS.map((s) => [s, look])), white: Math.max(0, 1 - t / 0.5) });
   ctx.restore();
-  box(0, 192, W, 96);
-  drawText();
+ });
+  talkBox();
   drawMenu();
 }
 
@@ -112,7 +112,7 @@ export async function giftScreen(ind, got, map) {
   else await say(`★ 打贏過的對手，把衣服都送來了！\n一次拿到 ${got.length} 套，全部收進衣櫃。`);
   show(one ? `★ 新衣服「${one.set}」！\n${SLOTS.map((s) => one[s][0]).join('、')}。` : '全部都可以混著穿。\n要現在去換嗎？');
   V.x = 120; // 讓開選單
-  const i = await menu(one ? ['現在穿上', '先收起來'] : ['去換衣服', '等一下再說'], { x: 232, y: 100, w: 144, h: 86, rowH: 32 }, { guard: 250 });
+  const i = await menu(one ? ['現在穿上', '先收起來'] : ['去換衣服', '等一下再說'], { x: 232, y: TALK.y - 92, w: 144, h: 86, rowH: 32 }, { guard: 250 });
   if (i === 0 && one) { putSet(ind, one.id); sfx('swish'); }
   clearText();
   V = null;

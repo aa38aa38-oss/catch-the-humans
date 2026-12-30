@@ -31,3 +31,11 @@ export const TEXT = {
   levelUp: '{animal}升到了 Lv.{level}！',
 };
 
+/** 投降時的一句話。{animal} 主角、{foe} 對手、{pet} 等著被救的牲畜 */
+export const QUIT = {
+  trainer: '{animal}舉起白旗……是擦過嘴的衛生紙。\n{foe}：「好啦，下次再來。」',
+  rescue: '「先撤退！」{pet}在後面大喊：\n「你去哪裡！不要留我一個……在這裡！」',
+  lift: '{foe}收下白旗，幫你按了一樓。\n「慢走，小心夾到尾巴。」',
+  mirror: '玻璃裡的{animal}，也舉起了白旗。\n電梯把大家送回了一樓。',
+};
+

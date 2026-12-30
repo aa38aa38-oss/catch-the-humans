@@ -14,7 +14,7 @@ import { objects, objectAt, removeObject, npcPos, npcsOf, npcAt, passable, pushR
 import { sideStep } from './sides.js';
 import { SKILLS } from './data/skills.js';
 import { W, H, VIEW, CLEAR, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, aura, sfx, waiters, heldDir, clearTap, stroke, UI, tween, sleep } from './ui.js';
-import { keyMode } from './stick.js';
+import { isFine, canTap } from './stick.js';
 import { pathTo } from './walk-to.js';
 import { hasArt, SIZE } from './sprites.js';
 import { cover } from './backdrop.js';
@@ -803,8 +803,8 @@ export async function explore() {
     for (;;) {
       if (!onward) await frame();
       onward = false;
-      const fine = keyMode() !== 'cross';
-      UI.touch = keyMode() === 'map' ? touchMap : null;
+      const fine = isFine();
+      UI.touch = canTap() ? touchMap : null;
       if (OW.jump) { const run = OW.jump; OW.jump = null; return { type: 'jump', run }; } // 自動測試用：從地圖上直接跳去演某一段
       const m = currentMap();
       const k = keys.shift();
@@ -813,13 +813,18 @@ export async function explore() {
         const thing = facing(m);
         if (thing) return { type: 'talk', thing };
       }
-      let dir, sure = true;
-      if (!fine) { dir = heldDir(); stroke.used = true; } // 換成細步搖桿時，才不會把之前按的又走一次
+      let go = null; // 這一步：{ dir, sure }，或走到了點的那個人旁邊 { thing }
+      if (fine) go = await steer();
       else {
-        const go = (await steer()) ?? (aim && { ...follow(m), sure: true });
-        if (go?.thing) return { type: 'talk', thing: go.thing };
-        dir = go?.dir; sure = go?.sure;
+        const dir = heldDir();
+        stroke.used = true; // 換成細步搖桿時，才不會把之前按的又走一次
+        if (dir) { aim = null; go = { dir, sure: true }; } // 按了十字鍵，就不去剛剛點的地方了
       }
+      const smooth = fine || (!go && aim); // 去點的地方也是一格接一格，中間不停頓
+      go ??= aim && { ...follow(m), sure: true };
+      if (go?.thing) return { type: 'talk', thing: go.thing };
+      let dir = go?.dir;
+      const sure = go?.sure;
       if (!dir) { OW.walking = false; continue; }
       const to = (d) => { G.pos.dir = dir = d; const [a, b] = DIR[d]; return [a, b, G.pos.x + a, G.pos.y + b]; };
       let [dx, dy, nx, ny] = to(dir);
@@ -856,7 +861,7 @@ export async function explore() {
       const wasZone = inZone(m, G.pos.x, G.pos.y) ? zoneArea(m, G.pos.x, G.pos.y) : null, wasWet = tileAt(m, G.pos.x, G.pos.y) === '~', wet = tileAt(m, nx, ny) === '~';
       if (wet && !wasWet) { sfx('bubble'); speak(cry('SWIM'), 1500); }
       const sx = OW.px, sy = OW.py;
-      if (fine) {
+      if (smooth) {
         const there = await stride(dx, dy, sure);
         onward = true;
         if (!there) { flow = stroke.up ? null : { dir, t: performance.now() }; continue; } // 退回來了：是要轉彎的話，馬上接著轉

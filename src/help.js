@@ -8,21 +8,22 @@ import { G } from './save.js';
 
 /**
  * 一招的說明（三～四行，不含外框）：屬性、威力、命中、PP，下面是白話說明。
- * pp：目前剩幾次（不給就顯示上限）；foe：對方的屬性，給了就多一行「打這個對手有沒有效」；note：[文字, 顏色]，直接指定那一行寫什麼。
+ * pp：目前剩幾次（不給就顯示上限）；foe：對方的屬性，給了就多一行「打這個對手有沒有效」；note：[文字, 顏色]，直接指定那一行寫什麼；tight：行距排緊一點（戰鬥畫面用）
  */
-export function drawMoveInfo(id, x, y, w, { pp, foe, note, left } = {}) {
+export function drawMoveInfo(id, x, y, w, { pp, foe, note, left, tight } = {}) {
   const m = MOVES[id];
   const sx = m.element ? x + chip(ELEMENT_NAMES[m.element], x, y, ELEMENT_COL[m.element]) + 6 : x;
   text(moveStats(id), sx, y + 1);
   text(pp === undefined ? `PP${m.pp}` : `${pp}/${m.pp}`, x + w, y + 1, pp === 0 ? C.hpR : C.soft, FONT, 'right');
   if (left !== undefined) return text(describeMove(id), left, y + 22); // 說明從最左邊寫起，一行放得下 21 個字（battle.test.mjs 會檢查）
-  wrap(describeMove(id), w).slice(0, 2).forEach((l, i) => text(l, x, y + 24 + i * 19));
-  if (note) text(note[0], x, y + 64, note[1]);
+  const [d, last] = tight ? [21, 60] : [24, 64];
+  wrap(describeMove(id), w).slice(0, 2).forEach((l, i) => text(l, x, y + d + i * 19));
+  if (note) text(note[0], x, y + last, note[1]);
   if (note || foe === undefined) return;
   const k = moveMult(id, foe);
-  if (k > 1) text('▲ 剋制對方！傷害 ×2', x, y + 64, C.hpG);
-  else if (k < 1) text('▼ 被對方剋制，傷害 ×0.5', x, y + 64, C.hpR);
-  else text('水剋火 火剋土 土剋風 風剋水', x, y + 64, C.soft);
+  if (k > 1) text('▲ 剋制對方！傷害 ×2', x, y + last, C.hpG);
+  else if (k < 1) text('▼ 被對方剋制，傷害 ×0.5', x, y + last, C.hpR);
+  else text('水剋火 火剋土 土剋風 風剋水', x, y + last, C.soft);
 }
 
 /** 招式名稱旁邊的記號：▲ 剋制對方、▼ 被剋 */

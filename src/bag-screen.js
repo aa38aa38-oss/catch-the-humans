@@ -140,7 +140,7 @@ export function drawBag(now) {
   const r = rows[V.index];
   preview(r, now);
   box(0, 192, W, 96);
-  if (UI.text) drawText();
+  if (UI.text) drawText(210, 32);
   else if (r) {
     wrap(r.off || r.desc || '', W - 36).slice(0, 2).forEach((l, i) => text(l, 18, 206 + i * 24, r.off ? C.hpR : C.ink));
     text(V.tab === 'WEAR' ? `${nameOf(G.animal)}要穿哪一套？` : '◀▶ 換分類', 18, 260, C.soft);

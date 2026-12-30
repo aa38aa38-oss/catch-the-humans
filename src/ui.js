@@ -9,6 +9,20 @@ import { lookOf } from './wear.js';
 // 舞台 384×288（4:3）：每個畫面都照這個大小排版，座標從舞台的左上角算起。
 // 畫布鋪滿整支手機，舞台外面多出來的地方：地圖會一直畫下去，其他畫面鋪一層背景（backdrop.js）。
 export const W = 384, H = 288;
+/** 文字框：剛好放兩行字，盡量少擋到遊戲畫面。0～TALK.y 是上面的場景 */
+export const TALK = { y: 222, h: 66 };
+/** 文字框上面的場景（圖都是 384×192）怎麼擺。橫著拿：放大到貼齊文字框，左右會比舞台多一點；直著拿：維持原樣，貼著文字框 */
+export const SCENE = { k: TALK.y / 192, x: (W / 2) * (1 - TALK.y / 192), y: 0 };
+/** 在場景裡畫東西，座標照原本的 384×192 */
+export function inScene(draw) {
+  SCENE.on = true; // 外框的影子要跟著場景往下（backdrop.js）
+  ctx.save();
+  ctx.translate(SCENE.x, SCENE.y);
+  ctx.scale(SCENE.k, SCENE.k);
+  if (SCENE.k !== 1) { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; }
+  draw();
+  ctx.restore();
+}
 const cv = document.getElementById('screen');
 export const ctx = cv.getContext('2d');
 /** 整張畫布的四邊（舞台座標，所以 l、t 是 0 或負的）。s：遊戲的一點等於網頁的幾 px；tall：手機直著拿 */
@@ -37,6 +51,8 @@ export function fit() {
   Object.assign(VIEW, { l: -x, t: -y, r: w - x, b: h - y, s, tall });
   Object.assign(CLEAR, tall ? { l: -x, t: Math.min(0, Math.ceil(top / s) - y), r: w - x, b: H + 4 }
     : { l: Math.min(0, Math.ceil((P.right + 6) / s) - x), t: Math.min(0, Math.ceil(top / s) - y), r: Math.max(W, Math.floor((Q.left - 6) / s) - x), b: h - y });
+  const k = tall ? 1 : TALK.y / 192;
+  Object.assign(SCENE, { k, x: (W / 2) * (1 - k), y: tall ? TALK.y - 192 : 0 });
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   cv.style.width = `${w * s}px`;
   cv.style.height = `${h * s}px`;
@@ -386,6 +402,7 @@ export const clearText = () => (UI.text = null);
  * side(M)：單排清單按 ▶ 打開的頁（例如看招式）。先收起清單，看完放回來；要換游標位置就改 M.index、M.top
  * 回傳選到的索引；按 B 取消回傳 -1。guard：打開後先不理按鍵幾毫秒（前一個畫面還在連按 A 時才不會誤選）
  * onMove(i)：游標停在第幾項（一打開也會叫一次），用來換說明文字
+ * aside：第幾項不排進格子，做成右邊一顆直的按鈕（一定是最後一項；點一下就決定）；padX、padY：格子的字離框多遠；panel：這份清單下面的文字框要多高
  */
 export function menu(items, box, { cancel = true, start = 0, guard = 0, onMove = () => {} } = {}) {
   // 舊的選單座標是照 320 寬寫的：貼齊右邊的選單，自動移到新的右邊
@@ -394,13 +411,14 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0, onMove =
     const cols = box.cols ?? 1;
     const rows = box.rows ?? Math.ceil(items.length / cols);
     const M = (UI.menu = { items, index: start, top: 0, rows, cols, ...box });
-    const n = items.length, open = performance.now() + guard;
+    const n = items.length, { aside } = box, grid = aside ?? n, open = performance.now() + guard;
+    let from = Math.min(cols, grid) - 1; // 從哪一格走到旁邊那顆按鈕的
     const f = (k) => {
       if (performance.now() < open) return;
       let i = M.index;
       if (k.startsWith('PICK')) { // 手指點一列：先選到那一列，再點一次等於按 A
         const to = Number(k.slice(4));
-        if (to !== i) { M.index = to; sfx('move'); onMove(to); return; }
+        if (to !== i) { M.index = i = to; onMove(to); if (to !== aside) { sfx('move'); return; } }
         k = 'A';
       }
       if (M.keys?.includes(k)) { // 呼叫的人自己要處理的鍵（例如背包的 ◀▶ 換分類）：回傳鍵的名字
@@ -408,15 +426,19 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0, onMove =
         UI.menu = null;
         return res(k);
       }
-      if (k === 'UP') i -= cols;
-      if (k === 'DOWN') i += cols;
-      if (cols > 1 && k === 'LEFT') i -= 1;
-      if (cols > 1 && k === 'RIGHT') i += 1;
-      if (i !== M.index) {
+      if (grid < n && i === aside) { if (k === 'LEFT') i = from; }
+      else if (grid < n && k === 'RIGHT' && (i % cols === cols - 1 || i === grid - 1)) { from = i; i = aside; }
+      else {
+        if (k === 'UP') i -= cols;
+        if (k === 'DOWN') i += cols;
+        if (cols > 1 && k === 'LEFT') i -= 1;
+        if (cols > 1 && k === 'RIGHT') i += 1;
         if (cols === 1) i = (i + n) % n;
-        else if (i >= n && k === 'DOWN' && Math.floor(M.index / cols) < Math.floor((n - 1) / cols)) i = n - 1; // 最後一排沒有排滿：停在最後一個
-        else if (i < 0 || i >= n) i = M.index;
-        if (i !== M.index) sfx('move');
+        else if (i >= grid && k === 'DOWN' && Math.floor(M.index / cols) < Math.floor((grid - 1) / cols)) i = grid - 1; // 最後一排沒有排滿：停在最後一個
+        else if (i < 0 || i >= grid) i = M.index;
+      }
+      if (i !== M.index) {
+        sfx('move');
         M.index = i;
         if (cols === 1) {
           if (M.index < M.top) M.top = M.index;
@@ -589,34 +611,50 @@ export function textWidth(s) {
   ctx.font = FONT;
   return ctx.measureText(s).width;
 }
-export function drawText() {
+/** 文字框和裡面的字。下面要放三行說明的清單（選單的 panel），框會高一點 */
+export function talkBox() {
+  const h = UI.menu?.panel ?? TALK.h;
+  box(0, H - h, W, h);
+  if (h > TALK.h) drawText(H - h + 18, 32); else drawText();
+}
+/** 寫出目前的字。y：第一行的高度；step：行距 */
+export function drawText(y = TALK.y + 12, step = 24) {
   const T = UI.text;
   if (!T) return;
   let left = T.n;
   T.lines.forEach((ln, i) => {
     const s = ln.slice(0, Math.max(0, left));
     left -= ln.length;
-    text(s, TEXT_X, 210 + i * 32);
+    text(s, TEXT_X, y + i * step);
   });
   if (T.arrow && Math.floor(performance.now() / 400) % 2 === 0) {
     ctx.fillStyle = C.ink;
     ctx.beginPath();
-    ctx.moveTo(292, 264); ctx.lineTo(304, 264); ctx.lineTo(298, 271);
+    ctx.moveTo(W - 34, H - 13); ctx.lineTo(W - 22, H - 13); ctx.lineTo(W - 28, H - 6);
     ctx.fill();
   }
-  if (T.arrow) hot(0, 192, W, 96, 'A'); // 等翻頁的時候，點文字框也可以翻
+  if (T.arrow) hot(0, y - 18, W, H - y + 18, 'A'); // 等翻頁的時候，點文字框也可以翻
 }
 export function drawMenu() {
   const M = UI.menu;
   if (!M || M.hidden) return;
   box(M.x, M.y, M.w, M.h);
   if (M.cols > 1) {
+    const last = Math.ceil((M.aside ?? M.items.length) / M.cols) - 1;
     M.items.forEach((it, i) => {
-      const x = M.x + 30 + (i % M.cols) * M.colW;
-      const y = M.y + 16 + Math.floor(i / M.cols) * M.rowH;
+      if (i === M.aside) { // 右邊那顆直的按鈕，跟格子一樣高
+        const w = 62, x = M.x + M.w - w - 10, on = i === M.index, lines = wrap(it, w - 12);
+        ctx.fillStyle = on ? C.grass : '#efece0'; ctx.strokeStyle = on ? C.ink : C.line; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(x, M.y + 11, w, M.h - 22, 5); ctx.fill(); ctx.stroke();
+        lines.forEach((l, k) => text(l, x + w / 2, M.y + M.h / 2 - lines.length * 9.5 + 1 + k * 19, C.ink, FONT, 'center'));
+        hot(x - 6, M.y, w + 16, M.h, `PICK${i}`);
+        return;
+      }
+      const row = Math.floor(i / M.cols), x = M.x + (M.padX ?? 30) + (i % M.cols) * M.colW, y = M.y + (M.padY ?? 16) + row * M.rowH;
       text(it, x, y, M.col?.(i));
       if (i === M.index) cursor(x - 14, y);
-      hot(x - 22, y + 8 - M.rowH / 2, M.colW, M.rowH, `PICK${i}`);
+      const top = row ? y + 8 - M.rowH / 2 : M.y, foot = row === last ? M.y + M.h : y + 8 + M.rowH / 2; // 最上、最下那一排點到框邊都算
+      hot(x - 22, top, M.colW, foot - top, `PICK${i}`);
     });
   } else {
     M.items.slice(M.top, M.top + M.rows).forEach((it, i) => {

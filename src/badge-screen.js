@@ -1,5 +1,5 @@
 // 徽章盒：看拿到的徽章（＝捕人執照），按 A 翻到背面。拿到新徽章的時候也用這裡的大圖。資料在 src/data/badges.js。
-import { W, H, ctx, C, BIG, FONT, box, text, chip, hot, sfx, waitKey, clearText, show, textWidth } from './ui.js';
+import { W, H, VIEW, CLEAR, TALK, ctx, C, BIG, FONT, box, text, chip, hot, sfx, waitKey, clearText, show, textWidth } from './ui.js';
 import { G } from './save.js';
 import { BADGES } from './data/badges.js';
 
@@ -155,15 +155,16 @@ export async function showBadge(b, play) {
 export function drawWonBadge(now) {
   if (!WON) return;
   const t = (now - WON.t0) / 1000, k = Math.min(1, t / 0.45), pop = k < 1 ? 1.25 * Math.sin((k * Math.PI) / 1.6) : 1;
-  ctx.fillStyle = `rgba(16,12,28,${0.72 * k})`; ctx.fillRect(0, 0, W, 192);
+  const cy = Math.round((CLEAR.t + TALK.y) / 2), far = Math.hypot(VIEW.r - VIEW.l, TALK.y - VIEW.t) / 2 + 40; // 文字框上面整塊的正中間
   ctx.save();
-  ctx.translate(W / 2, 96);
-  ctx.beginPath(); ctx.rect(-W / 2, -96, W, 192); ctx.clip();
+  ctx.beginPath(); ctx.rect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, TALK.y - VIEW.t); ctx.clip();
+  ctx.fillStyle = `rgba(16,12,28,${0.72 * k})`; ctx.fillRect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, TALK.y - VIEW.t);
+  ctx.translate(W / 2, cy);
   ctx.fillStyle = `rgba(255,226,120,${0.3 * k})`;
   for (let i = 0; i < 12; i++) { // 後面慢慢轉的光
     const a = (i / 12) * Math.PI * 2 + t * 0.35;
-    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 240, Math.sin(a) * 240); ctx.lineTo(Math.cos(a + 0.24) * 240, Math.sin(a + 0.24) * 240); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * far, Math.sin(a) * far); ctx.lineTo(Math.cos(a + 0.24) * far, Math.sin(a + 0.24) * far); ctx.fill();
   }
   ctx.restore();
-  drawBadge(WON.b, W / 2, 96, pop, { turn: t < 1.1 ? Math.cos((1.1 - t) * 7) : 1, glow: t > 1.1 ? ((t - 1.1) / 1.2) % 2 : 0 });
+  drawBadge(WON.b, W / 2, cy, pop, { turn: t < 1.1 ? Math.cos((1.1 - t) * 7) : 1, glow: t > 1.1 ? ((t - 1.1) / 1.2) % 2 : 0 });
 }

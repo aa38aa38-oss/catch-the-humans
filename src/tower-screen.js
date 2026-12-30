@@ -1,6 +1,6 @@
 // 101 層挑戰的電梯畫面：螢幕跳樓層、門真的會開、左邊牌子是這一區的對手、右邊是大樓爬到哪裡、隊伍站在電梯裡。
 // 只負責畫和選；什麼時候打、打完怎麼辦在 main.js 的 climb。規則在 tower.js，文字在 data/tower.js。
-import { W, H, ctx, C, ELEMENT_COL, box, text, chip, sprite, tween, ease, sfx, show, menu, drawText, drawMenu } from './ui.js';
+import { W, H, TALK, SCENE, ctx, C, ELEMENT_COL, text, chip, sprite, tween, ease, sfx, show, menu, talkBox, drawMenu } from './ui.js';
 import { SIZE } from './sprites.js';
 import { battleBg } from './scenes.js';
 import { ELEMENT_NAMES, fears } from './elements.js';
@@ -9,14 +9,14 @@ import { ZONES } from './data/tower.js';
 import { TOP, ZONE, zoneOf, zoneIndex } from './tower.js';
 import { G, teamInds } from './save.js';
 
-const VIEW = 192; // 上面是電梯，下面是對話框
+const VIEW = 192, DOWN = TALK.y - VIEW; // 電梯的圖有多高；往下移多少才貼到文字框。圖上有字，所以不跟著場景放大
 /** 門在 FLOOR_LIFT.png 上的位置、樓層螢幕的位置 */
 const DOOR = { x: 147, y: 46, w: 94, h: 112 }, LED = { x: 168, y: 18, w: 52, h: 22 };
 const MID = DOOR.x + DOOR.w / 2;
 const GOLD = '#d8b45c', AMBER = '#ffb43c';
 /** 隊伍站的位置：先上場的離門最近，左右輪流 */
 const SPOTS = [118, 270, 74, 314, 30, 358];
-const BUTTONS = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 };
+const BUTTONS = { x: 152, y: TALK.y, w: 168, h: TALK.h, rowH: 24, cols: 2, colW: 74, padY: 12 };
 
 let V = null; // { floor 螢幕上的樓層, to 要去的樓層, moving, open 門開了多少, out 走出去多少, guard 門外站著誰, team }
 
@@ -138,8 +138,8 @@ function drawTeam(now) {
 
 /** 門外面的樓層和守衛 */
 function drawOutside() {
-  const bg = battleBg(floorBg(V.to)), k = V.out, s = (DOOR.h / VIEW) * (1 - k) + k;
-  const cx = MID + (W / 2 - MID) * k, cy = DOOR.y + DOOR.h / 2 + (VIEW / 2 - DOOR.y - DOOR.h / 2) * k;
+  const bg = battleBg(floorBg(V.to)), k = V.out, s = (DOOR.h / VIEW) * (1 - k) + SCENE.k * k;
+  const cx = MID + (W / 2 - MID) * k, cy = DOOR.y + DOOR.h / 2 + (SCENE.y - DOWN + (VIEW / 2) * SCENE.k - DOOR.y - DOOR.h / 2) * k;
   ctx.save();
   if (!k) { ctx.beginPath(); ctx.rect(DOOR.x, DOOR.y, DOOR.w, DOOR.h); ctx.clip(); }
   ctx.imageSmoothingEnabled = true;
@@ -174,14 +174,16 @@ export function drawLift(now) {
   if (V && lift) {
     const k = V.out, zoom = 1 + k * 0.72;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, 0, W, VIEW); ctx.clip();
+    ctx.beginPath(); ctx.rect(0, 0, W, TALK.y); ctx.clip();
+    ctx.translate(0, DOWN);
     if (V.open) drawOutside();
     if (k < 1) {
       ctx.globalAlpha = 1 - k * k;
       if (V.moving) ctx.translate(0, Math.round(Math.sin(now / 45)));
       ctx.translate(MID, DOOR.y + DOOR.h / 2); ctx.scale(zoom, zoom); ctx.translate(-MID, -DOOR.y - DOOR.h / 2);
       ctx.save(); // 牆：門洞留空
-      ctx.beginPath(); ctx.rect(0, -2, W, VIEW + 4); ctx.rect(DOOR.x, DOOR.y, DOOR.w, DOOR.h); ctx.clip('evenodd');
+      ctx.beginPath(); ctx.rect(0, -DOWN - 2, W, VIEW + DOWN + 4); ctx.rect(DOOR.x, DOOR.y, DOOR.w, DOOR.h); ctx.clip('evenodd');
+      ctx.drawImage(lift, 0, 0, W, 3, 0, -DOWN - 2, W, DOWN + 3); // 天花板往上接
       ctx.drawImage(lift, 0, 0);
       ctx.restore();
       drawDoors(lift, now);
@@ -194,7 +196,6 @@ export function drawLift(now) {
     }
     ctx.restore();
   }
-  box(0, VIEW, W, H - VIEW);
-  drawText();
+  talkBox();
   drawMenu();
 }

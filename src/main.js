@@ -22,7 +22,7 @@ import { currentLot, lotWait, closeLot, step, bold, answer } from './auction.js'
 import { ANIMALS, HUMANS, GRADES, MOVES, AREAS, gradeOf, DATA_VERSION } from './data/index.js';
 import { ANIMAL_ORDER } from './data/animals.js';
 import { GENERIC_CAUGHT } from './data/humans.js';
-import { TEXT } from './data/text.js';
+import { TEXT, QUIT } from './data/text.js';
 import { CARDS, FINALE, TEA, TANG_TALK, TANG_ASK } from './data/story.js';
 import { opening, catchUp, cardOf, storyVars, rivalId, rivalOf, rivalTrainer, finalOpen } from './story.js';
 import { TRICKS } from './tricks.js';
@@ -82,7 +82,7 @@ import { drawBackdrop, drawWings, keepWorld } from './backdrop.js';
 import { ARENA, POS, layArena, drawTallBg, needTall } from './arena.js';
 import { KEY_MODES, keyMode, setKeyMode } from './stick.js';
 import {
-  W, H, VIEW, CLEAR, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
+  W, H, VIEW, CLEAR, TALK, SCENE, inScene, talkBox, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, aDown, say, show, clearText, menu, box, text, chip, button, hot, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
   panel, copyText, wrap, textWidth, chain, shadow, aura, arrow, starTag,
 } from './ui.js';
@@ -290,10 +290,10 @@ function drawBattle(now) {
   // 背景：依目前所在的地圖換場景
   const bgId = B.bg ?? G.pos.map, bg = battleBg(bgId), high = ARENA.tall;
   if (high) drawTallBg(bgId, bg);
+  else if (bg) drawWings(bg);
   else {
     ctx.fillStyle = C.bg;
     ctx.fillRect(0, 0, W, H);
-    if (bg) ctx.drawImage(bg, 0, 0);
   }
   ctx.save();
   ctx.translate(ARENA.x, ARENA.y);
@@ -350,47 +350,45 @@ function drawBattle(now) {
   drawFighter(B.me, now);
   ctx.restore();
   ctx.restore();
-  const sky = high ? ARENA.y : 0; // 對手的資訊掛在場地最上面
-  ctx.save();
-  ctx.translate(0, sky);
-  drawInfo(foe, now);
-  ctx.restore();
-  drawInfo(B.me, now);
+  const sky = high ? ARENA.y : 0, low = TALK.y - 192; // 對手的資訊掛在場地最上面，我方的貼著文字框
+  const seen = UI.menu?.tip ? [foe] : [foe, B.me]; // 看招式說明的時候，我方的資訊框會被蓋掉一半，先收起來
+  for (const s of seen) { ctx.save(); ctx.translate(0, s === foe ? sky : low); drawInfo(s, now); ctx.restore(); }
   // 隊伍剩幾隻（小圓點）
-  for (const s of [0, 1]) {
+  for (const s of seen) {
     const team = B.st.sides[s].team;
     const top = posOf(s) === 'top', left = top ? 20 : myLeft(shown(s), B.view[s].status);
     team.forEach((f, i) => {
       ctx.fillStyle = f.hp > 0 ? C.ball : C.line;
       const x = left + i * 12;
-      const y = top ? sky + 88 : 98;
+      const y = top ? sky + 88 : low + 98;
       if (B.view[s].info) ctx.fillRect(x, y, 8, 8);
     });
   }
 
   ctx.save(); // 蓋過血條，道具飛過去才不會被擋住
-  ctx.beginPath(); ctx.rect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, 192 - VIEW.t); ctx.clip();
+  ctx.beginPath(); ctx.rect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, TALK.y - VIEW.t); ctx.clip();
   ctx.translate(ARENA.x, ARENA.y);
   ctx.scale(ARENA.k, ARENA.k);
   drawFx('front');
   ctx.restore();
 
   if (B.news) drawNews(B.news);
-  box(0, 192, W, 96);
   if (B.cap) {
-    text(['圈圈縮到球上的時候，按一下 A！', '節奏有點亂，看準圈圈再按 A！', '節奏很亂，小心假動作！'][B.cap.chaos], TEXT_X, 206, B.cap.chaos ? C.struggle : C.ink);
-    const bar = (label, y, v, col) => {
-      text(label, TEXT_X, y);
+    box(0, TALK.y, W, TALK.h);
+    text(['圈圈縮到球上的時候，按一下 A！', '節奏有點亂，看準圈圈再按 A！', '節奏很亂，小心假動作！'][B.cap.chaos], TEXT_X, TALK.y + 12, B.cap.chaos ? C.struggle : C.ink);
+    const bar = (label, x, v, col) => { // 兩條並排：左邊收緊、右邊掙扎
+      const y = TALK.y + 36, w = 124;
+      text(label, x, y);
       ctx.fillStyle = C.ink;
-      ctx.fillRect(66, y + 2, W - 84, 14);
+      ctx.fillRect(x + 37, y + 1, w + 4, 15);
       ctx.fillStyle = C.line;
-      ctx.fillRect(68, y + 4, W - 88, 10);
+      ctx.fillRect(x + 39, y + 3, w, 11);
       ctx.fillStyle = col;
-      ctx.fillRect(68, y + 4, Math.round((W - 88) * v), 10);
+      ctx.fillRect(x + 39, y + 3, Math.round(w * v), 11);
     };
-    bar('收緊', 232, B.cap.tight, C.tight);
-    bar('掙扎', 256, B.cap.struggle, C.struggle);
-  } else drawText();
+    bar('收緊', TEXT_X, B.cap.tight, C.tight);
+    bar('掙扎', TEXT_X + 183, B.cap.struggle, C.struggle);
+  } else talkBox();
   drawMenu();
 
   if (fx.stripes > 0) {
@@ -402,7 +400,7 @@ function drawBattle(now) {
 
 /** 新聞字幕條（真人迷因角色出場時，蓋在對手下面） */
 function drawNews(lines) {
-  const x = 150, y = 118, w = W - x - 4, h = 22 + lines.length * 20;
+  const x = 150, y = TALK.y - 74, w = W - x - 4, h = 22 + lines.length * 20;
   ctx.fillStyle = '#2a2e3c';
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = '#8a96aa'; ctx.lineWidth = 2;
@@ -463,9 +461,9 @@ function drawSelect(now) {
 }
 
 function drawStory(now) {
-  ctx.fillStyle = C.night;
-  ctx.fillRect(0, 0, W, H);
   if (STORY) {
+   const cards = []; // 任務卡上有字，不跟著場景放大，最後再畫
+   inScene(() => {
     // 換頁時從上一張慢慢淡入
     if (STORY.prev) ctx.drawImage(STORY.prev, 0, 0, W, 192);
     ctx.globalAlpha = Math.min(1, (now - STORY.t0) / 450);
@@ -485,7 +483,7 @@ function drawStory(now) {
         ctx.restore();
         continue;
       }
-      if (id[0] === '@') { drawMission(id.slice(1), x, 110, { t: now - STORY.t0 }); continue; } // 這一關的任務卡
+      if (id[0] === '@') { cards.push([id.slice(1), x]); continue; } // 這一關的任務卡
       const feet = 187, sx = x + (1 - ease(Math.min(1, (now - STORY.t0) / 380))) * 90;
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath(); ctx.ellipse(sx, feet - 2, 11 * k, 2.6 * k, 0, 0, Math.PI * 2); ctx.fill();
@@ -493,29 +491,36 @@ function drawStory(now) {
       else sprite(id, sx - 14 * k, feet - 28 * k, k, { smooth: true });
     }
     ctx.globalAlpha = 1;
-    if (STORY.title) {
+   });
+    for (const [map, x] of cards) drawMission(map, Math.round(SCENE.x + x * SCENE.k), Math.round(SCENE.y + 110 * SCENE.k), { t: now - STORY.t0 });
+    const top = SCENE.y;
+    const sign = (s, x, col, w = textWidth(s) + 18) => { // 圖上的小牌子：左邊是標題，右邊是「B 跳過」
       ctx.fillStyle = 'rgba(32,32,40,0.85)';
-      ctx.beginPath(); ctx.roundRect(8, 8, textWidth(STORY.title) + 18, 24, 5); ctx.fill();
-      text(STORY.title, 17, 11, '#ffe07a');
-    }
+      ctx.beginPath(); ctx.roundRect(x < 0 ? W + x - w : x, top + 8, w, 24, 5); ctx.fill();
+      text(s, (x < 0 ? W + x - w : x) + 9, top + 11, col);
+      return w;
+    };
+    if (STORY.title) sign(STORY.title, 8, '#ffe07a');
     if (STORY.tag) { // 拍賣場的價錢牌
       const [big, small] = STORY.tag(), w = Math.max(textWidth(big), textWidth(small)) + 26;
-      box(W - w - 6, 6, w, 52);
-      text(small, W - 19, 14, C.soft, FONT, 'right');
-      text(big, W - 19, 34, C.win, FONT, 'right');
-    }
-  } else if (G.animal) sprite(G.animal.species, W / 2 - 56, 50, 4);
-  box(0, 192, W, 96);
-  drawText();
-  if (STORY && !STORY.tag && !UI.menu) text('B 跳過', W - 18, 261, C.soft, FONT, 'right');
+      box(W - w - 6, top + 6, w, 52);
+      text(small, W - 19, top + 14, C.soft, FONT, 'right');
+      text(big, W - 19, top + 34, C.win, FONT, 'right');
+    } else if (!UI.menu && UI.text) hot(W - 22 - sign('B 跳過', -8, '#c8cad4'), top, 90, 44, 'B');
+  } else {
+    ctx.fillStyle = C.night;
+    ctx.fillRect(0, 0, W, H);
+    if (G.animal) sprite(G.animal.species, W / 2 - 56, 70, 4);
+  }
+  talkBox();
   drawMenu();
 }
 
 /** 養殖場選單的背景：隊伍裡的人類拴在柵欄後面，主角站在冷藏庫門口 */
 function drawRanch(now) {
-  const art = roomArt('RANCH_PEN');
-  ctx.fillStyle = C.night;
-  ctx.fillRect(0, 0, W, H);
+  const art = roomArt('RANCH_PEN'), a = G.animal;
+  if (UI.menu?.panel) { talkBox(); return drawMenu(); } // 整面都是清單，後面就不用畫了
+ inScene(() => {
   if (art) ctx.drawImage(art.back, 0, 0);
   const humans = teamInds().filter((x) => x.kind === 'human');
   // [圖上鐵環的位置, 站的位置, 往後站多少]。5 隻時左邊那間關 3 隻，第 5 隻站後面中間（先畫，才會被前面的擋住）
@@ -527,20 +532,20 @@ function drawRanch(now) {
     sprite(humans[i].species, x - 28, 110 - back, 2, { smooth: true });
   }
   if (art?.front) ctx.drawImage(art.front, 0, 0);
-  const a = G.animal;
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath(); ctx.ellipse(334, 187, 30, 5, 0, 0, Math.PI * 2); ctx.fill();
   sprite(a.species, 334 - 36, 117, 2.6, { smooth: true });
+ });
   // 上方資訊列
+  const top = SCENE.y, bar = W * SCENE.k;
   ctx.fillStyle = 'rgba(30,22,18,0.82)';
-  ctx.fillRect(0, 0, W, 27);
-  text(`人類養殖場　${G.humans.length} 隻`, 12, 5, '#f6f4ea');
+  ctx.fillRect(SCENE.x, top, bar, 27);
+  text(`人類養殖場　${G.humans.length} 隻`, 12, top + 5, '#f6f4ea');
   const { w, l } = G.pvp;
-  text(`${w + l ? `PK ${w}勝${l}敗　` : ''}${nameOf(a)} Lv.${a.level}`, W - 12, 5, '#f6f4ea', FONT, 'right');
+  text(`${w + l ? `PK ${w}勝${l}敗　` : ''}${nameOf(a)} Lv.${a.level}`, W - 12, top + 5, '#f6f4ea', FONT, 'right');
   ctx.fillStyle = C.exp;
-  ctx.fillRect(0, 27, Math.round((W * a.exp) / expToNext(a.level)), 2);
-  box(0, 192, W, 96);
-  drawText();
+  ctx.fillRect(SCENE.x, top + 27, Math.round((bar * a.exp) / expToNext(a.level)), 2);
+  talkBox();
   drawMenu();
 }
 
@@ -550,8 +555,11 @@ function drawCard() {
   const grade = gradeOf(c.gradeId);
   ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, W, H);
-  box(0, 0, W, 192);
+  box(0, 0, W, TALK.y);
   text(`人類圖鑑　No.${pad3(h.no)}`, 18, 16, C.soft);
+  if (c.no) text(`耳標 ${pad3(c.no)}`, W - 18, 16, C.ink, FONT, 'right');
+  ctx.save();
+  ctx.translate(0, 12);
   ctx.fillStyle = C.grass;
   ctx.beginPath(); ctx.roundRect(14, 40, 120, 120, 6); ctx.fill();
   sprite(c.species, 18, 44, 4);
@@ -569,9 +577,8 @@ function drawCard() {
     text(`Lv.${c.level}`, 148, 122);
   }
   text(`出處：${h.origin}`, 148, 146, C.soft);
-  if (c.no) text(`耳標 ${pad3(c.no)}`, W - 18, 16, C.ink, FONT, 'right');
-  box(0, 192, W, 96);
-  drawText();
+  ctx.restore();
+  talkBox();
   drawMenu();
 }
 
@@ -598,10 +605,9 @@ function drawLobby(now) {
       }
     });
     const team = teamInds(), gap = Math.min(70, (W - 88) / (team.length - 1 || 1));
-    team.forEach((ind, i) => sprite(ind.species, 12 + i * gap, 134, 2));
+    team.forEach((ind, i) => sprite(ind.species, 12 + i * gap, 154, 2));
   }
-  box(0, 192, W, 96);
-  drawText();
+  talkBox();
   drawMenu();
 }
 
@@ -675,16 +681,13 @@ function drawWorldScene(now) {
   if (SEAL) {
     ctx.fillStyle = `rgba(12,10,18,${0.5 * Math.min(1, (now - SEAL.t0) / 200)})`;
     ctx.fillRect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, VIEW.b - VIEW.t);
-    drawMission(SEAL.map, W / 2, (CLEAR.t + 192) / 2, { big: true, fresh: SEAL.i, t: now - SEAL.t0 });
+    drawMission(SEAL.map, W / 2, Math.round((CLEAR.t + TALK.y) / 2), { big: true, fresh: SEAL.i, t: now - SEAL.t0 });
   }
   if (NOTICE) {
     box(8, CLEAR.t + 6, W - 16, 42);
     text(NOTICE, W / 2, CLEAR.t + 18, C.win, FONT, 'center');
   }
-  if (UI.text) {
-    box(0, 192, W, 96);
-    drawText();
-  }
+  if (UI.text) talkBox();
   drawMenu();
 }
 
@@ -708,8 +711,7 @@ function render(now) {
   ctx.setTransform(1, 0, 0, 1, -VIEW.l, -VIEW.t);
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
-  if (scene === 'battle' && !ARENA.tall && battleBg(B.bg ?? G.pos.map)) drawWings(battleBg(B.bg ?? G.pos.map));
-  else if (scene !== 'world' && scene !== 'boss') drawBackdrop(backdropOf(), scene === 'title' || scene === 'select' ? C.bg : null);
+  if (!['world', 'boss', 'battle'].includes(scene)) drawBackdrop(backdropOf(), scene === 'title' || scene === 'select' ? C.bg : null);
   const draw = { bag: drawBag, wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, boss: drawBossCard, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   drawWonBadge(now);
@@ -1025,7 +1027,7 @@ async function teacherTalk(id) {
   }
   if (!t.to || isSeen(t.to)) return;
   show(t.ask);
-  if ((await menu([t.yes, t.no], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  if ((await menu([t.yes, t.no], { x: 200, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
   // 第一次飛：升空之後，直接接到那一站的開場
   clearText();
   await fly(true);
@@ -1082,7 +1084,7 @@ async function talk(thing) {
   if (!thing.heal) return;
   const rest = thing.heal === true ? BENTO : thing.heal; // 景點的休息處有自己的說法
   show(rest.ask);
-  if ((await menu([rest.yes, '不用了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return say(rest.bye);
+  if ((await menu([rest.yes, '不用了'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return say(rest.bye);
   healAll();
   const laid = layBalls();
   G.respawn = { ...G.pos };
@@ -1122,7 +1124,7 @@ async function rescueTalk(r) {
   }
   if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去便當店休息吧。');
   show(`要把${r.name}救出來嗎？`);
-  if ((await menu(['救牠', '等一下'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return say('湯還沒滾。準備好再來吧。');
+  if ((await menu(['救牠', '等一下'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return say('湯還沒滾。準備好再來吧。');
   if ((await trainerBattle(rescueTrainer(r, HUMANS[r.who].name))) !== true) return; // 打輸了：回到休息的地方，下次再來
   music('ranch');
   await playStory(r.truth.map((t) => [`TRUTH_${r.id}`, t]), title);
@@ -1160,7 +1162,7 @@ async function tableTalk() {
   await playStory(TABLE.before, title);
   STORY = { img: battleBg('END_TABLE'), prev: null, t0: performance.now(), title };
   show('主位空著。要怎麼做？');
-  const i = await menu(TABLE.choices.map((c) => c.pick), { x: 196, y: 98, w: 180, h: 88, rowH: 32 }, { cancel: false });
+  const i = await menu(TABLE.choices.map((c) => c.pick), { x: 196, y: TALK.y - 94, w: 180, h: 88, rowH: 32 }, { cancel: false });
   const end = TABLE.choices[i], hero = i === 0 ? [[`${G.animal.species}_UP`, W / 2, 3.5, { feet: 160, back: 135 }]] : [];
   await playStory([...end.pages, [end.pages[0][0], TABLE.last]].map(([art, t]) => [art, t, hero]), title);
   G.flags.TABLE = G.flags[`END:${i}`] = true;
@@ -1187,7 +1189,7 @@ async function towerTalk() {
   const from = starts(), items = [...from.map((f) => `從第 ${f} 層出發`), '看規則', '不搭了'], rows = Math.min(5, items.length);
   for (;;) {
     show(`要搭電梯嗎？\n最高紀錄：第 ${G.tower} 層`);
-    const i = await menu(items, { x: 176, y: 164 - rows * 30, w: 208, h: 28 + rows * 30, rowH: 30, rows });
+    const i = await menu(items, { x: 176, y: TALK.y - 28 - rows * 30, w: 208, h: 28 + rows * 30, rowH: 30, rows });
     if (from[i]) return climb(from[i]);
     if (items[i] !== '看規則') return;
     await rules();
@@ -1218,7 +1220,7 @@ async function climb(floor) {
       if (act === 2) await fieldBag('lift');
       if (act !== 3) continue;
       show(`要離開嗎？\n下次可以從第 ${starts()[0]} 層出發。`);
-      if ((await menu(['繼續挑戰', '離開'], { x: 212, y: 104, w: 172, h: 88, rowH: 30 })) !== 1) continue;
+      if ((await menu(['繼續挑戰', '離開'], { x: 212, y: TALK.y - 88, w: 172, h: 88, rowH: 30 })) !== 1) continue;
       healAll();
       save();
       scene = 'world';
@@ -1493,7 +1495,7 @@ async function secretTour() {
   G.animal = createIndividual('animal', ANIMAL_ORDER[a], level);
 
   show('帶哪些人類夥伴？');
-  const p = await menu([`自己挑（最多 ${TEAM_HUMANS} 隻）`, '用目前的隊伍', '只帶主角'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
+  const p = await menu([`自己挑（最多 ${TEAM_HUMANS} 隻）`, '用目前的隊伍', '只帶主角'], { x: 0, y: 0, w: W, h: 192, rowH: 34, panel: 96 });
   if (p < 0) return;
   if (p === 2) G.team = [];
   if (p === 1) for (const h of teamInds()) if (h.kind === 'human') h.level = level;
@@ -1514,7 +1516,7 @@ async function secretTour() {
   }
 
   show('路上的訓練家和天王要怎麼辦？');
-  const t = await menu(['全部讓路（自由逛）', '照常擋路（可以打打看）'], { x: 0, y: 0, w: W, h: 192, rowH: 34 });
+  const t = await menu(['全部讓路（自由逛）', '照常擋路（可以打打看）'], { x: 0, y: 0, w: W, h: 192, rowH: 34, panel: 96 });
   if (t < 0) return;
   G.flags = {};
   TOUR_BADGES.slice(0, t === 0 ? TOUR_BADGES.length : badges).forEach((b) => (G.flags[`BADGE:${b}`] = true));
@@ -1643,12 +1645,12 @@ function drawSecret(now) {
     team.forEach((ind, i) => sprite(ind.species, 8 + i * 35, 120, i ? 1.5 : 2));
     team.forEach((ind, i) => text(`Lv${ind.level}`, 8 + i * 35, 168, C.soft));
   }
-  if (UI.text) { box(0, 192, W, 96); drawText(); }
+  if (UI.text) talkBox();
   drawMenu();
 }
 
 // ───────── 人類養殖場：合成強化、出貨 ─────────
-const LIST_BOX = { x: 0, y: 0, w: W, h: 192, rowH: 32, rows: 5 };
+const LIST_BOX = { x: 0, y: 0, w: W, h: 192, rowH: 32, rows: 5, panel: 96 };
 const shortLabel = (h) => `${nameOf(h)} ${gradeOf(h.gradeId).name} Lv${h.level}`;
 
 const elementOf = (h) => HUMANS[h.species].element;
@@ -1730,7 +1732,7 @@ async function ranchMenu() {
     music('ranch');
     scene = 'world';
     show(`錢包：${G.money} 元`, 140);
-    const opts = ['合成', '出貨', '查看人類', '隊伍', '升級', '離開'], pick1 = opts[await menu(opts, { x: 160, y: 16, w: 160, h: 194, rowH: 28 })];
+    const opts = ['合成', '出貨', '查看人類', '隊伍', '升級', '離開'], pick1 = opts[await menu(opts, { x: 160, y: TALK.y - 194, w: 160, h: 194, rowH: 28 })];
     clearText();
     if (!pick1 || pick1 === '離開') return;
     if (!G.humans.length && !['隊伍', '升級'].includes(pick1)) {
@@ -1761,7 +1763,7 @@ async function upgradeMenu() {
     if (upgraded(u.id)) { await say(u.story); continue; }
     if (G.money < u.price) { await say('錢不夠。去打天王，或者多出貨幾隻吧。'); continue; }
     show(`${u.name}要 ${u.price} 元。\n要裝嗎？`);
-    if ((await menu(['裝', '再想想'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) continue;
+    if ((await menu(['裝', '再想想'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) continue;
     G.money -= u.price;
     G.flags[`UP:${u.id}`] = true;
     save();
@@ -1779,7 +1781,7 @@ async function auctionTalk() {
   save();
   if (!lot) return say(`狐狸拍賣官：「下一批還在卸貨。\n再打個 ${lotWait()} 場，就差不多了。」`);
   show('狐狸拍賣官：「剛好有一隻要上台。\n要進來看看嗎？」');
-  if ((await menu(['進場', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  if ((await menu(['進場', '不用了'], { x: 200, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
   const { name } = HUMANS[lot.species], of = (list) => pick(list);
   await Promise.race([needArt('AUCTION'), sleep(2500)]);
   inStory('AUCTION', '人類拍賣場');
@@ -1793,7 +1795,7 @@ async function auctionTalk() {
     for (;;) {
       const low = by === null ? price : price + step(price), high = bold(low);
       show(`錢包 ${G.money} 元。\n${by === null ? '要喊價嗎？' : `${BIDDERS[by].name}喊到 ${price} 元了。`}`);
-      const i = await menu([`喊 ${low} 元`, `喊 ${high} 元`, by === null ? '先不要' : '放棄'], { x: 8, y: 66, w: 156, h: 118, rowH: 32 });
+      const i = await menu([`喊 ${low} 元`, `喊 ${high} 元`, by === null ? '先不要' : '放棄'], { x: 8, y: TALK.y - 126, w: 156, h: 118, rowH: 32 });
       if (i < 0 || i === 2) {
         if (by === null) return; // 還沒喊過：下次來還是同一隻
         closeLot();
@@ -1835,7 +1837,7 @@ async function synthMenu() {
   for (;;) {
     scene = 'ranch';
     show('合成：讓主體吃掉材料，變得更強。');
-    const i = await menu(['開始合成', '配方筆記', '怎麼合成？', '返回'], { x: 160, y: 56, w: 160, h: 130, rowH: 26 });
+    const i = await menu(['開始合成', '配方筆記', '怎麼合成？', '返回'], { x: 160, y: TALK.y - 136, w: 160, h: 130, rowH: 26 });
     clearText();
     if (i < 0 || i === 3) return false;
     if (i === 0) await doSynth();
@@ -1895,7 +1897,7 @@ async function doSynth(recipe = null) {
   if (plan.recipe) await say('進化後會多學到新的招式，舊的招式也會留著。');
   if (G.money < plan.fee) return say(`加工費要 ${plan.fee} 元，錢不夠。`);
   show(`加工費 ${plan.fee} 元。材料${mats.map(nameOf).join('、')}會消失。`);
-  if ((await menu(['合成', '取消'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  if ((await menu(['合成', '取消'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
 
   const from = main.species, eaten = mats.map((m) => m.species);
   G.money -= plan.fee;
@@ -1946,7 +1948,7 @@ async function shipMenu() {
   if (!h) return;
   const price = shipPrice(h);
   show(`${nameOf(h)}可以賣 ${price} 元。出貨之後就回不來了。`);
-  if ((await menu(['出貨', '取消'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return;
+  if ((await menu(['出貨', '取消'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return;
   removeHumans([h.uid]);
   G.money += price;
   save();
@@ -1978,7 +1980,7 @@ async function hunt(id) {
   if (spot.hops && hasSkill('FLY') && isSeen(spot.map)) {
     scene = 'world';
     show(`${name}在${spot.name}。\n要怎麼去？`);
-    go = await menu(['飛過去', '走過去'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 });
+    go = await menu(['飛過去', '走過去'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 });
     clearText();
     if (go < 0) return false;
   }
@@ -2102,7 +2104,7 @@ function drawTeam() {
     ctx.fillStyle = C.ink;
     ctx.fillRect(W - 15, BENCH_Y + (h * T.top) / T.bench.length, 4, (h * BENCH_ROWS) / T.bench.length);
   }
-  if (UI.text) { box(0, 192, W, 96); drawText(); }
+  if (UI.text) talkBox();
   drawMenu();
 }
 
@@ -2380,16 +2382,19 @@ function trickNote(id) {
   return null;
 }
 
-const MOVE_BOX = { x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 170 };
+// 招式 2×2 排在文字框裡，換位置的按鈕在最右邊
+const MOVE_BOX = { x: 0, y: TALK.y, w: W, h: TALK.h, rowH: 24, cols: 2, colW: 140, padX: 28, padY: 12, tip: true };
+/** 貼在文字框上面、讓開我方人物的小框。回傳它的上緣 */
+const tipBox = (h) => { box(132, TALK.y - h, W - 132, h); return TALK.y - h; };
 
 /** 戰鬥中把兩招的位置對調，不花回合。先選一招，再選要跟誰換；換好回傳那一招的新位置，沒換回傳 null */
 async function moveSwap(f, start) {
   const names = f.moves.map((m) => MOVES[m].name);
   const ask = async (a, b, from) => {
     const i = await menu(names, { ...MOVE_BOX, col: (k) => (k === from ? GO : C.ink), extra: () => {
-      box(132, 88, W - 132, 104);
-      text(a, 146, 118, from == null ? C.ink : GO);
-      text(b, 146, 144, C.soft);
+      const y = tipBox(66);
+      text(a, 146, y + 12, from == null ? C.ink : GO);
+      text(b, 146, y + 36, C.soft);
     } }, { start: from ?? start });
     return i < 0 ? null : i;
   };
@@ -2417,22 +2422,21 @@ async function chooseMove() {
   const foe = active(B.st, 1 - B.me);
   for (;;) {
     clearText();
-    // 招式 2×2 排在文字框，最下面一排是換位置；上方小框說明游標那一招有什麼用、打眼前的對手有沒有效
-    const n = f.moves.length, swap = B.st.mode !== 'pvp' && n > 1, rowH = swap ? 25 : 34;
-    const i = await menu([...f.moves.map((m) => MOVES[m].name), ...(swap ? ['換招式的位置'] : [])], {
-      ...MOVE_BOX, rowH, col: (k) => (k === n ? C.soft : C.ink),
+    // 上方小框說明游標那一招有什麼用、打眼前的對手有沒有效
+    const n = f.moves.length, swap = B.st.mode !== 'pvp' && n > 1;
+    const i = await menu([...f.moves.map((m) => MOVES[m].name), ...(swap ? ['換招式位置'] : [])], {
+      ...MOVE_BOX, ...(swap && { aside: n }),
       extra: (idx) => {
         if (idx === n) {
-          box(132, 88, W - 132, 104);
-          text('把常用的招式，', 146, 106);
-          text('排到順手的位置。', 146, 130);
-          text('不會花掉一回合。', 146, 154, C.soft);
+          const y = tipBox(66);
+          text('把常用的招式排到順手的地方。', 146, y + 12);
+          text('不會花掉一回合。', 146, y + 36, C.soft);
           return;
         }
-        box(132, 88, W - 132, 104);
+        const y = tipBox(98);
         const note = B.trick && trickNote(f.moves[idx]) ? trickNote(f.moves[idx]) : !foe.awake || MOVES[f.moves[idx]].kind !== 'attack' ? undefined : f.kind === 'animal' ? ['▲ 家畜打他最痛！傷害 ×2', C.hpG] : ['屬性對他沒有用，換家畜上！', AWAKE_COL];
-        drawMoveInfo(f.moves[idx], 146, 100, W - 160, { pp: f.pp[idx], foe: foe.element, note });
-        if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * rowH));
+        drawMoveInfo(f.moves[idx], 146, y + 12, W - 160, { pp: f.pp[idx], foe: foe.element, note, tight: true });
+        if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, MOVE_BOX.padX + 2 + (k % 2) * MOVE_BOX.colW + textWidth(MOVES[m].name), TALK.y + MOVE_BOX.padY + Math.floor(k / 2) * MOVE_BOX.rowH));
       },
     }, { start });
     if (i < 0) return null;
@@ -2447,7 +2451,7 @@ async function chooseMove() {
 }
 
 /** 列出整隊的選單框：6 隻時列距縮小，一次看得完 */
-const teamBox = (n) => ({ x: 0, y: 0, w: W, h: 192, rowH: n > 5 ? 29 : 34 });
+const teamBox = (n) => ({ x: 0, y: 0, w: W, h: TALK.y, rowH: n > 5 ? 34 : 40 });
 
 /** 選隊伍裡的一隻。forced：一定要選（倒下補人） */
 async function chooseMember({ forced = false } = {}) {
@@ -2745,7 +2749,7 @@ async function speciesDex() {
 async function settings() {
   for (;;) {
     show('換手機時：舊手機「匯出存檔」，新手機「匯入存檔」。');
-    const i = (await menu(['按鍵模式', '文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`, '配樂版本'], { x: 150, y: 4, w: 170, h: 188, rowH: 28 })) - 1;
+    const i = (await menu(['按鍵模式', '文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`, '配樂版本'], { x: 150, y: TALK.y - 188, w: 170, h: 188, rowH: 28 })) - 1;
     if (i < -1) return clearText();
     if (i === -1) await keySetting();
     if (i === 3) { toggleMusic(); continue; }
@@ -2801,10 +2805,10 @@ async function importSave() {
   return true;
 }
 
-/** 按鍵模式：三種走路的方式（stick.js），游標移到哪個就說明哪個 */
+/** 按鍵模式：四種走路的方式（stick.js），游標移到哪個就說明哪個 */
 async function keySetting() {
   const ids = Object.keys(KEY_MODES), names = ids.map((id) => KEY_MODES[id].name);
-  const i = await menu(names.map((n, k) => (ids[k] === keyMode() ? `${n} ●` : n)), { x: 150, y: 80, w: 170, h: 112, rowH: 28 }, { start: ids.indexOf(keyMode()), onMove: (k) => show(KEY_MODES[ids[k]].tip) });
+  const i = await menu(names.map((n, k) => (ids[k] === keyMode() ? `${n} ●` : n)), { x: W - 214, y: TALK.y - 140, w: 214, h: 140, rowH: 28 }, { start: ids.indexOf(keyMode()), onMove: (k) => show(KEY_MODES[ids[k]].tip) });
   if (i < 0) return;
   setKeyMode(ids[i]);
   await say(`按鍵換成「${names[i]}」了。\n用不習慣的話，按畫面上的「操作」馬上換回來。`);
@@ -2826,7 +2830,7 @@ function keyNews() {
 async function textSpeedSetting() {
   const speeds = Object.keys(TEXT_SPEEDS);
   show(`文字速度：目前是「${getTextSpeed()}」`);
-  const i = await menu(speeds.map((s) => `文字速度：${s}`), { x: 150, y: 80, w: 170, h: 112, rowH: 28 }, { start: speeds.indexOf(getTextSpeed()) });
+  const i = await menu(speeds.map((s) => `文字速度：${s}`), { x: 150, y: TALK.y - 112, w: 170, h: 112, rowH: 28 }, { start: speeds.indexOf(getTextSpeed()) });
   if (i >= 0) {
     setTextSpeed(speeds[i]);
     await say(`文字速度改成「${speeds[i]}」了。按住 A 可以快轉。`);
@@ -2835,7 +2839,12 @@ async function textSpeedSetting() {
 
 // ───────── 野生戰鬥 ─────────
 const ACTIONS = ['技能', '換人', '背包', '逃跑'];
-const ACTION_BOX = { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 };
+const ACTION_BOX = { x: 152, y: TALK.y, w: 168, h: TALK.h, rowH: 24, cols: 2, colW: 74, padY: 12 };
+/** 真的要投降嗎？ */
+async function giveUp() {
+  show('真的要投降嗎？', 160);
+  return (await menu(['投降', '繼續打'], { x: 180, y: TALK.y, w: 140, h: TALK.h, rowH: 24 })) === 0;
+}
 
 /** 目前的隊伍強度：野生人類和訓練家的等級都看它（規則在 levels.js） */
 const power = () => teamPower(teamInds().map((x) => x.level));
@@ -2899,12 +2908,12 @@ async function wildBattle(areaId, force = null) {
         if (e.hp / e.stats.hp > 0.5) {
           await say('對方還很有活力，現在丟很可能抓不住……');
           show('還是要丟嗎？');
-          if ((await menu(['還是要丟', '算了'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) continue;
+          if ((await menu(['還是要丟', '算了'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) continue;
         }
         let quick = false;
         if ((G.caught[e.species] ?? 0) >= QUICK_AFTER) {
           show(`${e.name}已經抓過 ${G.caught[e.species]} 隻了。`);
-          quick = (await menu(['快速收服', '自己收緊'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 }, { cancel: false })) === 0;
+          quick = (await menu(['快速收服', '自己收緊'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 }, { cancel: false })) === 0;
         }
         addItem(r.ball, -1);
         const res = await capture(e, ITEMS[r.ball], { quick });
@@ -2999,13 +3008,14 @@ async function rematch(tr, { rank, talk }) {
   for (const line of talk) await say(withAnimal(line));
   if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去便當店休息吧。');
   show(`牠好像變強了。要再比一場嗎？\n（贏了，${tr.badge}會鑲上${MEDAL[rank].name}框）`);
-  if ((await menu(['再比一場', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  if ((await menu(['再比一場', '不用了'], { x: 200, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
   await trainerBattle(rematchTrainer(tr, rank));
 }
 
 /**
  * 打贏回傳 true。tr.rescue：救援劇情的小 Boss（覺醒的人類）。
  * tr.lift：101 層挑戰的一層 { bg 背景, ghost 對手是倒影 }，對手的隊伍已經準備好放在 tr.foes；輸了留在電梯前面，不送回便當店。
+ * 投降：沒有經驗值，體力維持打到一半的樣子，留在原地（電梯裡的話就回到一樓），對手還在，隨時可以再打。
  */
 async function trainerBattle(tr) {
   const r = tr.rescue, lift = tr.lift, played = new Set();
@@ -3064,7 +3074,7 @@ async function trainerBattle(tr) {
   for (;;) {
     const me = active(st, 0);
     show(`${me.name}\n要做什麼？`, 140);
-    const act = await menu(ACTIONS, ACTION_BOX, { cancel: false });
+    const act = await menu([...ACTIONS.slice(0, 3), '投降'], ACTION_BOX, { cancel: false });
     let action = null;
     if (act === 0) action = await chooseMove();
     else if (act === 1) {
@@ -3072,7 +3082,13 @@ async function trainerBattle(tr) {
       if (slot !== null) action = { type: 'switch', slot };
     } else if (act === 2) {
       if ((await battleBag(false, r && '他是醒著的，寶貝球關不住他！')) === 'used') action = { type: 'pass' };
-    } else await say(r ? `${r.name}還在他手上，現在不能逃！` : lift ? '電梯的門已經關上了，逃不了！' : '不能從訓練家的對戰中逃跑！');
+    } else if (await giveUp()) {
+      music(null);
+      sfx('swish');
+      await say(fill(r ? QUIT.rescue : lift ? (lift.ghost ? QUIT.mirror : QUIT.lift) : QUIT.trainer, { animal: nameOf(G.animal), foe: tr.name, pet: r?.name }));
+      await afterBattle(joined, 0, !!lift, { stay: true });
+      return false;
+    }
     if (!action) continue;
 
     await play(runTurn(st, [action, chooseAiAction(st, 1)]));
@@ -3155,7 +3171,7 @@ async function godTalk(id) {
   if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) return say('你的隊伍都倒下了，先去休息吧。');
   const n = itemCount('GOD_BALL');
   show(n ? `要挑戰${name}嗎？\n（神級寶貝球 ×${n}）` : `要挑戰${name}嗎？\n（沒有神級寶貝球，只能先打打看）`);
-  if ((await menu(['挑戰', '等一下'], { x: 180, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  if ((await menu(['挑戰', '等一下'], { x: 180, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
   await wildBattle(null, { species: id, level: Math.max(5, Math.min(LEVEL_CAP, power() + 2)), gradeId: 'A5', boost: g.boost, god: true });
   if (!ownsGod(id)) return;
   music('ranch');
@@ -3172,7 +3188,7 @@ async function sideStory(s) {
   await playStory(pages(s.ask), s.title);
   hold();
   show(s.question);
-  const i = await menu(s.pick.map((p) => p.label), { x: 8, y: 98, w: 156, h: 88, rowH: 32 }, { cancel: false }), p = s.pick[i];
+  const i = await menu(s.pick.map((p) => p.label), { x: 8, y: TALK.y - 94, w: 156, h: 88, rowH: 32 }, { cancel: false }), p = s.pick[i];
   await playStory(pages(p.say), s.title);
   G.flags[`SIDE:${s.id}`] = i + 1;
   if (p.money) G.money += p.money;
@@ -3210,7 +3226,7 @@ async function sideStory(s) {
 async function petTalk(id) {
   await say(PETS[id].talk);
   show(`要換${ANIMALS[id].name}當主角嗎？`);
-  const i = await menu(['換牠上場', '幫牠換衣服', '不用了'], { x: 176, y: 66, w: 144, h: 118, rowH: 32 });
+  const i = await menu(['換牠上場', '幫牠換衣服', '不用了'], { x: 176, y: TALK.y - 126, w: 144, h: 118, rowH: 32 });
   if (i === 1) {
     scene = 'wear';
     await wearScreen(G.barn.find((x) => x.species === id));
@@ -3231,7 +3247,7 @@ async function clawTalk() {
   G.flags['MET:CLAW'] = true;
   for (;;) {
     show(`投 ${CLAW.price} 元夾一次嗎？（有 ${G.money} 元）\n保證取物：再 ${clawLeft()} 次`);
-    if ((await menu(['投錢', '不玩了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+    if ((await menu(['投錢', '不玩了'], { x: 200, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
     if (G.money < CLAW.price) return say('零錢不夠。裡面的人類幫你翻了翻口袋，\n他也沒有。');
     G.money -= CLAW.price;
     const won = claw();
@@ -3267,7 +3283,7 @@ async function lastChoice() {
   music('garbage');
   inStory('FIN_MEET', title);
   show(withAnimal(FINALE.ask));
-  const i = await menu(choices.map((c) => c.pick), { x: 196, y: 98, w: 180, h: 88, rowH: 32 }, { cancel: false });
+  const i = await menu(choices.map((c) => c.pick), { x: 196, y: TALK.y - 94, w: 180, h: 88, rowH: 32 }, { cancel: false });
   const end = choices[i], first = !G.flags.FINAL;
   const cast = end.walk && [[`${rivalId()}_UP`, 212, 2.3], [`${G.animal.species}_UP`, 286, 2.6]];
   await playStory(end.pages.map(([art, t]) => [art, t, cast || undefined]), title);
@@ -3286,14 +3302,14 @@ async function lastChoice() {
 /** 打贏老鷹、但最後一晚還沒走完：跟老鷹說一聲，搭電梯下去 */
 async function finaleAgain() {
   show(FINALE.again);
-  if ((await menu(['下樓', '等一下'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return;
+  if ((await menu(['下樓', '等一下'], { x: 200, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) !== 0) return;
   return finale();
 }
 
 async function tangTalk() {
   for (const line of TANG_TALK) await say(line);
   show(TANG_ASK);
-  if ((await menu(['再走一次', '不用了'], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) === 0) return lastChoice();
+  if ((await menu(['再走一次', '不用了'], { x: 200, y: TALK.y - 96, w: 140, h: 96, rowH: 30 })) === 0) return lastChoice();
 }
 
 /**
@@ -3354,7 +3370,7 @@ async function careerTalk(ind, to) {
   scene = 'evolve';
   for (const line of CAREERS[to].why) await say(line);
   show(`${was}的樣子怪怪的……\n要讓他去嗎？`);
-  const held = (await menu(['讓他去', '拉住他'], { x: 220, y: 96, w: 140, h: 96, rowH: 30 }, { cancel: false })) === 1;
+  const held = (await menu(['讓他去', '拉住他'], { x: 220, y: TALK.y - 96, w: 140, h: 96, rowH: 30 }, { cancel: false })) === 1;
   clearText();
   if (held) {
     holdBack(ind);
@@ -3510,10 +3526,10 @@ async function pvpLobby() {
     return;
   }
   show('要開房間還是加入朋友的房間？');
-  const i = await menu(['開新房間', '輸入房號'], { x: 160, y: 192, w: 160, h: 96, rowH: 30 });
+  const i = await menu(['開新房間', '輸入房號'], { x: 160, y: TALK.y, w: 160, h: TALK.h, rowH: 24 });
   if (i < 0) { LOBBY = null; return; }
   show('要打哪一種？（兩個人要選一樣的）');
-  const m = await menu(['公平賽', '無差別賽'], { x: 160, y: 192, w: 160, h: 96, rowH: 30 });
+  const m = await menu(['公平賽', '無差別賽'], { x: 160, y: TALK.y, w: 160, h: TALK.h, rowH: 24 });
   if (m < 0) { LOBBY = null; return; }
   LOBBY.mode = m === 0 ? 'fair' : 'open';
   await say(m === 0 ? '公平賽：全部 Lv.50，肉質和強化都不算，只比隊伍搭配。' : '無差別賽：全部 Lv.50，肉質和強化照算。');
@@ -3575,16 +3591,13 @@ async function pvpBattle(conn, mine, getOpp) {
       else {
         for (;;) {
           show(`${active(st, mySide).name}\n要做什麼？`, 140);
-          const c = await menu(['技能', '換人', '投降'], { x: 152, y: 192, w: 168, h: 96, rowH: 34, cols: 2, colW: 74 }, { cancel: false });
+          const c = await menu(['技能', '換人', '投降'], ACTION_BOX, { cancel: false });
           if (c === 0) a = await chooseMove();
           if (c === 1) {
             const slot = await chooseMember();
             if (slot !== null) a = { type: 'switch', slot };
           }
-          if (c === 2) {
-            show('真的要投降嗎？');
-            if ((await menu(['投降', '繼續打'], { x: 180, y: 192, w: 140, h: 96, rowH: 30 })) === 0) a = { type: 'forfeit' };
-          }
+          if (c === 2 && (await giveUp())) a = { type: 'forfeit' };
           if (a) break;
         }
       }

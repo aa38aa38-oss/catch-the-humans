@@ -14,7 +14,7 @@ import { LIFT_AT, liftOpen } from './tower.js';
 import { TRIP_IDS, hasStamp, stampCount } from './trip.js';
 import { battleBg, drawObject, needRoom } from './scenes.js';
 import { mapImage, drawFlight, TILE } from './overworld.js';
-import { W, H, ctx, C, box, text, textWidth, sprite, menu, waitKey, waiters, sfx, say, sleep, drawText, drawMenu, clearText } from './ui.js';
+import { W, H, inScene, talkBox, ctx, C, box, text, textWidth, sprite, menu, waitKey, waiters, sfx, say, sleep, drawText, drawMenu, clearText } from './ui.js';
 
 let V = null; // 現在畫什麼：{ page: 'taiwan', sel } / { page: 'place', id, list, img, marks } / { page: 'ride', by, path, k }
 
@@ -175,11 +175,9 @@ function badge(ch, x, y, col, r = 10) {
 
 function drawTaiwan(now) {
   const img = battleBg('TAIWAN');
-  ctx.fillStyle = C.night;
-  ctx.fillRect(0, 0, W, H);
-  if (img) ctx.drawImage(img, 0, 0, W, 192);
-  box(0, 192, W, 96);
   if (V.page === 'ride') {
+   inScene(() => {
+    if (img) ctx.drawImage(img, 0, 0, W, 192);
     route(V.path, '#ffffff', now);
     const at = along(V.path, V.k), bob = Math.sin(now / 90) * 1;
     if (V.by === 'lantern') drawFlight(ctx, G.animal.species, worker('FLY')?.species, at.x, at.y + 26 + bob, now, 0.75);
@@ -187,8 +185,13 @@ function drawTaiwan(now) {
       drawObject(ctx, V.by, at.x, at.y + 12 + bob, 0.8, at.left);
       sprite(G.animal.species, at.x - 10, at.y - 28 + bob, 0.72, { flip: at.left });
     }
-    return drawText();
+   });
+    return talkBox();
   }
+  ctx.fillStyle = C.night;
+  ctx.fillRect(0, 0, W, H);
+  if (img) ctx.drawImage(img, 0, 0, W, 192);
+  box(0, 192, W, 96);
   // 走過的路線
   for (const [id, s] of Object.entries(STAGES)) if (s.ride && isSeen(id)) route(s.ride.path, '#ffe07a');
   const here = nodeOf(G.pos.map), sel = NODES[V.sel];

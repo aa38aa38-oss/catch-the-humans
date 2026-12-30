@@ -1,5 +1,5 @@
 // 社會新鮮人變身的動畫：新舊兩個白影交替，越換越快 → 白光一閃。按 A 或 B 直接跳到結果。
-import { W, ctx, ELEMENT_COL, sprite, chip, starTag, sfx, waiters, box, drawText, drawMenu } from './ui.js';
+import { W, SCENE, inScene, ctx, ELEMENT_COL, sprite, chip, starTag, sfx, waiters, talkBox, drawMenu } from './ui.js';
 import { HUMANS } from './data/index.js';
 import { ELEMENT_NAMES } from './elements.js';
 import { SIZE, solid } from './sprites.js';
@@ -42,6 +42,7 @@ export async function playEvolve(onReveal) {
 export function drawEvolveScene(now) {
   if (!S) return;
   const bg = battleBg(S.art), id = S.done ? S.to : S.alt ? S.to : S.from, x = W / 2 - (SIZE * K) / 2, y = FEET - SIZE * K;
+ inScene(() => {
   ctx.fillStyle = '#16161c';
   ctx.fillRect(0, 0, W, 192);
   if (bg) { ctx.globalAlpha = 0.45 - 0.25 * S.rays; ctx.drawImage(bg, 0, 0, W, 192); ctx.globalAlpha = 1; }
@@ -56,9 +57,9 @@ export function drawEvolveScene(now) {
   ctx.restore();
   if (S.white < 1) sprite(id, x, y, K, { smooth: true });
   if (S.white > 0) { ctx.save(); ctx.globalAlpha = S.white; ctx.imageSmoothingEnabled = true; ctx.drawImage(solid(id, '#ffffff'), x, y, SIZE * K, SIZE * K); ctx.restore(); }
-  if (S.done) { starTag(starsOf(S.to), 12, 12); chip(ELEMENT_NAMES[HUMANS[S.to].element], 12, 38, ELEMENT_COL[HUMANS[S.to].element]); }
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${S.flash})`; ctx.fillRect(0, 0, W, 192); }
-  box(0, 192, W, 96);
-  drawText();
+ });
+  if (S.done) { starTag(starsOf(S.to), 12, SCENE.y + 12); chip(ELEMENT_NAMES[HUMANS[S.to].element], 12, SCENE.y + 38, ELEMENT_COL[HUMANS[S.to].element]); }
+  talkBox();
   drawMenu();
 }

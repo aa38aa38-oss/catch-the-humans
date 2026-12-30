@@ -24,7 +24,7 @@ try {
   let long = 0;
   for (let i = 0; i < jobs.length; i += 60) {
     const r = await run(`const ui=await import('/src/ui.js'),sc=document.getElementById('screen'),t=document.createElement('canvas');t.width=384;t.height=96;const g=t.getContext('2d'),r=[];
-      for(const [id,s] of ${JSON.stringify(jobs.slice(i, i + 60))}){const lines=ui.wrap(s,ui.TEXT_W);ui.box(0,192,384,96);ui.UI.text={lines,n:999,total:999,arrow:false};ui.drawText();ui.UI.text=null;
+      for(const [id,s] of ${JSON.stringify(jobs.slice(i, i + 60))}){const lines=ui.wrap(s,ui.TEXT_W);ui.box(0,192,384,96);ui.UI.text={lines,n:999,total:999,arrow:false};ui.drawText(210,32);ui.UI.text=null;
         g.drawImage(sc,0,192,384,96,0,0,384,96);r.push([id,lines.length,t.toDataURL('image/png')]);}return r`);
     for (const [id, n, png] of r) { writeFileSync(path.join(out, id + '.png'), Buffer.from(png.split(',')[1], 'base64')); if (n > 2) { long++; console.log('✘ 超過兩行', id); } }
   }

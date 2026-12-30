@@ -1,5 +1,5 @@
 // 舞台外面的背景：把現在的場景糊成一片鋪滿整支手機，舞台就像浮在上面，不會有一大塊空白。
-import { W, H, VIEW, ctx, C } from './ui.js';
+import { W, H, VIEW, TALK, SCENE, ctx, C } from './ui.js';
 
 const small = new WeakMap();
 /** 把圖縮到很小，放大之後就是一片模糊的顏色（iPhone 的畫布不能用 filter: blur） */
@@ -37,18 +37,33 @@ export function keepWorld() {
   last.getContext('2d').drawImage(ctx.canvas, 0, 0);
 }
 
-/** 橫著拿時的戰鬥：背景往左右兩邊鏡射接出去，按鍵就疊在場地上 */
+/** 橫著拿時的戰鬥背景：從最上面鋪到文字框，左右兩邊（還有上面）鏡射接出去、越外面越暗，按鍵就疊在場地上 */
 export function drawWings(bg) {
-  const l = VIEW.l, r = VIEW.r;
+  const l = VIEW.l, r = VIEW.r, w = (W * TALK.y) / 192, x = (W - w) / 2;
   ctx.fillStyle = '#14141c';
   ctx.fillRect(l, VIEW.t, r - l, VIEW.b - VIEW.t);
-  if (l >= 0 && r <= W) return;
-  for (const at of [0, 2 * W]) { ctx.save(); ctx.translate(at, 0); ctx.scale(-1, 1); ctx.drawImage(bg, 0, 0); ctx.restore(); }
-  for (const [from, to] of [[0, l], [W, r]]) {
-    const g = ctx.createLinearGradient(from, 0, to, 0);
-    g.addColorStop(0, 'rgba(14,14,20,0.28)'); g.addColorStop(1, 'rgba(14,14,20,0.72)');
+  ctx.save();
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  for (const up of VIEW.t < 0 ? [1, -1] : [1]) {
+    ctx.save();
+    ctx.scale(1, up);
+    ctx.drawImage(bg, x, 0, w, TALK.y);
+    for (const at of [2 * x, 2 * (x + w)]) { ctx.save(); ctx.translate(at, 0); ctx.scale(-1, 1); ctx.drawImage(bg, x, 0, w, TALK.y); ctx.restore(); }
+    ctx.restore();
+  }
+  ctx.restore();
+  if (VIEW.t < 0) {
+    const g = ctx.createLinearGradient(0, 0, 0, Math.min(VIEW.t, -40));
+    g.addColorStop(0, 'rgba(14,14,20,0)'); g.addColorStop(1, 'rgba(14,14,20,0.6)');
     ctx.fillStyle = g;
-    ctx.fillRect(Math.min(from, to), VIEW.t, Math.abs(to - from), 192 - VIEW.t);
+    ctx.fillRect(l, VIEW.t, r - l, -VIEW.t);
+  }
+  for (const [from, to] of [[0, l], [W, r]]) {
+    if (from === to) continue;
+    const g = ctx.createLinearGradient(from, 0, to, 0);
+    g.addColorStop(0, 'rgba(14,14,20,0)'); g.addColorStop(0.4, 'rgba(14,14,20,0.36)'); g.addColorStop(1, 'rgba(14,14,20,0.72)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.min(from, to), VIEW.t, Math.abs(to - from), TALK.y - VIEW.t);
   }
 }
 
@@ -64,7 +79,8 @@ export function drawBackdrop(img, plain = null) {
   ctx.fillStyle = `rgba(12,12,20,${img ? 0.5 : 0.66})`;
   ctx.fillRect(VIEW.l, VIEW.t, w, h);
   // 舞台的框：外面一圈影子
-  const l = VIEW.tall ? VIEW.l : -5, r = VIEW.tall ? VIEW.r : W + 5;
+  const l = VIEW.tall ? VIEW.l : -5, r = VIEW.tall ? VIEW.r : W + 5, t = (SCENE.on ? SCENE.y : 0) - 5;
+  SCENE.on = false;
   ctx.fillStyle = 'rgba(8,8,14,0.5)';
-  ctx.fillRect(l, -5, r - l, H + 10);
+  ctx.fillRect(l, t, r - l, H + 5 - t);
 }

@@ -31,7 +31,7 @@
 - 景點大地圖（西門町、故宮、九份…共 10 張）：全部資料和文字 `src/data/maps/trips.js`、規則 `src/trip.js`；圖的原稿 `art/source/maps/` → `python scripts/process-maps.py` → `art/rooms/代號.webp`；流程在 `main.js` 的 `arrive`、`stampTalk`
 - 地圖：`src/data/maps/`；關卡劇情與地圖地點：`src/data/stages.js`；特殊能力（擋路的地方、教的師傅）：`src/data/skills.js`；道具：`src/data/items.js`；像素圖：`src/sprites.js`（暫時版，之後換圖檔）
 - 天王任務卡（集滿三個章才肯打）：文字 `src/data/missions.js`、規則 `src/missions.js`、卡片 `src/mission-card.js`；開戰登場圖卡 `src/boss-card.js`，圖 `python scripts/process-boss.py 代號` → `art/boss/`
-- 背包：`src/bag-screen.js`（分頁）、`src/key-items.js`（重要物品）、`src/item-art.js`（圖示）；按鍵模式：`src/stick.js`；鋪滿手機的畫面範圍：`ui.js` 的 `VIEW`、`CLEAR`（新畫面的重點放在 `CLEAR` 裡），直式戰鬥 `src/arena.js`
+- 背包：`src/bag-screen.js`（分頁）、`src/key-items.js`（重要物品）、`src/item-art.js`（圖示）；按鍵模式：`src/stick.js`；鋪滿手機的畫面範圍：`ui.js` 的 `VIEW`、`CLEAR`（新畫面的重點放在 `CLEAR` 裡），文字框和場景的位置：`TALK`、`SCENE`（場景用 `inScene()` 畫、文字框用 `talkBox()`，不要寫死 192），直式戰鬥 `src/arena.js`
 - 正式美術：原圖放 `art/source/代號.png` → `python3 scripts/process-art.py` → `art/humans/代號.png`，再把代號加進 `src/sprites.js` 的 `ART`。
   - 使用者在遊戲裡看美術：廣場左下角的暗門測試室（方向鍵輸入 81000）。
   - 檢查美術只截一張圖：本機開 `dist/index.html?test-battle=代號`，等 4.5 秒（出場字幕條會出現）再截。
