@@ -6,10 +6,44 @@ import { dressed, PAD, DW, DH } from './wear-art.js';
 import { lookOf } from './wear.js';
 
 // ───────── 畫布 ─────────
-// 內部畫布 384×288（4:3），再整體放大到螢幕。
+// 舞台 384×288（4:3）：每個畫面都照這個大小排版，座標從舞台的左上角算起。
+// 畫布鋪滿整支手機，舞台外面多出來的地方：地圖會一直畫下去，其他畫面鋪一層背景（backdrop.js）。
 export const W = 384, H = 288;
 const cv = document.getElementById('screen');
 export const ctx = cv.getContext('2d');
+/** 整張畫布的四邊（舞台座標，所以 l、t 是 0 或負的）。s：遊戲的一點等於網頁的幾 px；tall：手機直著拿 */
+export const VIEW = { l: 0, t: 0, r: W, b: H, s: 1, tall: false };
+/** 沒有被按鍵和瀏海蓋住的範圍（舞台座標）：地圖上的主角、任務提示都放在這裡面 */
+export const CLEAR = { l: 0, t: 0, r: W, b: H };
+
+/** 算畫布多大、舞台放哪裡。能用多少空間一律用量的：瀏海、按鍵的位置每台手機都不一樣 */
+export function fit() {
+  const pad = document.querySelector('.dpad'), ab = document.querySelector('.ab');
+  if (!pad || !ab || window.__stageOnly) return; // __stageOnly：截圖用的工具只要舞台
+  const root = document.documentElement, vw = root.clientWidth, vh = root.clientHeight; // 不用 innerWidth：iPhone 被放大時它會跟著變小
+  if (!vw || !vh) return;
+  const css = getComputedStyle(root), top = parseFloat(css.getPropertyValue('--safe-t')) || 0;
+  const Z = pad.parentElement.getBoundingClientRect(), Q = ab.getBoundingClientRect();
+  const P = { top: Z.top + pad.offsetTop, right: Z.left + pad.offsetLeft + pad.offsetWidth }; // 細步搖桿會把十字鍵推著走，所以用原本的位置
+  const dpr = window.devicePixelRatio || 1, tall = matchMedia('(orientation: portrait)').matches;
+  // 橫的：舞台夾在左右按鍵中間，可以疊到一點點框線；直的：舞台貼在按鍵上面
+  const l = tall ? 0 : P.right - 14, r = tall ? vw : Q.left + 14, b = tall ? Math.min(P.top, Q.top) - 8 : vh;
+  const max = Math.max(0.5, Math.min((r - l) / W, (tall ? b - top : vh) / H));
+  // 一點剛好等於整數個螢幕像素時，字的粗細才會一樣；為了整數要縮小太多的話，就寧可放大
+  const whole = Math.floor(max * dpr + 0.001) / dpr, s = whole > max * 0.87 ? whole : max;
+  const w = Math.max(W, Math.ceil(vw / s - 0.01)), h = Math.max(H, Math.ceil(vh / s - 0.01));
+  const x = Math.max(0, Math.min(w - W, Math.round(tall ? (w - W) / 2 : (l + r) / 2 / s - W / 2)));
+  const y = Math.max(0, Math.min(h - H, tall ? Math.floor(b / s) - H : Math.round((h - H) / 2)));
+  Object.assign(VIEW, { l: -x, t: -y, r: w - x, b: h - y, s, tall });
+  Object.assign(CLEAR, tall ? { l: -x, t: Math.min(0, Math.ceil(top / s) - y), r: w - x, b: H + 4 }
+    : { l: Math.min(0, Math.ceil((P.right + 6) / s) - x), t: Math.min(0, Math.ceil(top / s) - y), r: Math.max(W, Math.floor((Q.left - 6) / s) - x), b: h - y });
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  cv.style.width = `${w * s}px`;
+  cv.style.height = `${h * s}px`;
+}
+window.addEventListener('resize', fit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(document.querySelector('.console'));
+fit();
 const FAMILY = '"DotGothic16", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif';
 export const FONT = `16px ${FAMILY}`;
 export const BIG = `32px ${FAMILY}`;
@@ -153,14 +187,22 @@ const held = [];
 let tapped = null; // 很快按一下就放開的方向，也要算走一步
 let aHeld = false; // 按住 A：文字快轉
 export const aDown = () => aHeld;
-const hold = (k) => {
+/** 最近一次按方向鍵：dir 現在的方向、t0 什麼時候按的、up 放開了沒、used 走過了沒。手指滑到別的方向還算同一次（細步搖桿用） */
+export let stroke = { dir: null, t0: 0, up: true, used: true };
+export const hold = (k) => {
   if (k === 'A') aHeld = true;
-  if (DIRS.includes(k)) { tapped = k; if (!held.includes(k)) held.push(k); }
+  if (!DIRS.includes(k)) return;
+  tapped = k;
+  if (!held.length) stroke = { dir: k, t0: performance.now(), up: false, used: false };
+  if (!held.includes(k)) held.push(k);
+  stroke.dir = k;
 };
-const release = (k) => {
+export const release = (k) => {
   if (k === 'A') aHeld = false;
   const i = held.indexOf(k);
-  if (i >= 0) held.splice(i, 1);
+  if (i < 0) return;
+  held.splice(i, 1);
+  if (held.length) stroke.dir = held.at(-1); else stroke.up = true;
 };
 /** 目前要走的方向：按住的方向優先，沒有的話看剛剛有沒有點一下 */
 export function heldDir() {
@@ -181,60 +223,9 @@ window.addEventListener('keyup', (e) => {
   const k = KEYMAP[e.key];
   if (k) release(k);
 });
-window.addEventListener('blur', () => { held.length = 0; aHeld = false; });
-// ───────── 搖桿：外觀是十字鍵，用起來像手遊的虛擬搖桿 ─────────
-// 在左半邊任何地方按下都算，以十字鍵中心為圓心，手指往哪推就往哪走；按住不放可以直接滑動換方向。
-const zone = document.querySelector('.left');
-const pad = document.querySelector('.dpad');
-if (zone && pad) {
-  const thumb = pad.querySelector('.thumb');
-  const arms = Object.fromEntries([...pad.querySelectorAll('[data-key]')].map((b) => [b.dataset.key, b]));
-  let pid = null;
-  let cur = null;
-  const setDir = (d) => {
-    if (d === cur) return;
-    if (cur) { release(cur); arms[cur]?.classList.remove('is-down'); }
-    cur = d;
-    if (d) { hold(d); emit(d); arms[d]?.classList.add('is-down'); }
-  };
-  const update = (e) => {
-    const r = pad.getBoundingClientRect();
-    const dx = e.clientX - (r.left + r.width / 2);
-    const dy = e.clientY - (r.top + r.height / 2);
-    const dist = Math.hypot(dx, dy);
-    const max = r.width / 2;
-    const k = dist > max ? max / dist : 1;
-    thumb.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
-    if (dist < r.width * 0.14) return setDir(null); // 中間的不動區
-    const ax = Math.abs(dx), ay = Math.abs(dy);
-    // 推到斜角時維持原本的方向，避免在兩個方向之間亂跳
-    if (cur && (cur === 'LEFT' || cur === 'RIGHT' ? ax >= ay * 0.7 && Math.sign(dx) === (cur === 'RIGHT' ? 1 : -1)
-      : ay >= ax * 0.7 && Math.sign(dy) === (cur === 'DOWN' ? 1 : -1))) return;
-    setDir(ax > ay ? (dx > 0 ? 'RIGHT' : 'LEFT') : dy > 0 ? 'DOWN' : 'UP');
-  };
-  zone.addEventListener('pointerdown', (e) => {
-    if (pid !== null) return;
-    e.preventDefault();
-    pid = e.pointerId;
-    zone.setPointerCapture?.(pid);
-    thumb.classList.add('on');
-    update(e);
-  });
-  zone.addEventListener('pointermove', (e) => { if (e.pointerId === pid) update(e); });
-  const end = (e) => {
-    if (e.pointerId !== pid) return;
-    pid = null;
-    setDir(null);
-    thumb.classList.remove('on');
-    thumb.style.transform = '';
-  };
-  zone.addEventListener('pointerup', end);
-  zone.addEventListener('pointercancel', end);
-  zone.addEventListener('lostpointercapture', end);
-}
-
+window.addEventListener('blur', () => { held.length = 0; aHeld = false; stroke.up = true; });
 for (const btn of document.querySelectorAll('[data-key]')) {
-  if (btn.closest('.dpad')) continue; // 十字鍵交給搖桿處理
+  if (btn.closest('.dpad')) continue; // 十字鍵交給搖桿處理（stick.js）
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     btn.classList.add('is-down');
@@ -293,14 +284,24 @@ export async function copyText(ta) {
 }
 
 // ───────── 文字框 ─────────
-export const UI = { text: null, menu: null, hot: [] };
+// walking：正在地圖上走；touch(階段, x, y)：點到畫面上沒有按鈕的地方時叫它（點地圖走路）
+export const UI = { text: null, menu: null, hot: [], walking: false, touch: null };
 // 畫面上可以用手指直接點的地方：點下去等於按那個鍵。每一格重畫時重新登記，沒畫出來的就點不到
 export const hot = (x, y, w, h, key) => UI.hot.push({ x, y, w, h, key });
+const spotOf = (e) => [e.offsetX / VIEW.s + VIEW.l, e.offsetY / VIEW.s + VIEW.t];
+let finger = null;
 cv.addEventListener('pointerdown', (e) => {
-  const x = (e.offsetX * W) / cv.clientWidth, y = (e.offsetY * H) / cv.clientHeight;
+  const [x, y] = spotOf(e);
   const b = UI.hot.findLast((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h); // 後面畫的疊在上面，先算它
-  if (b) { e.preventDefault(); emit(b.key); }
+  if (b) { e.preventDefault(); return emit(b.key); }
+  if (!UI.touch) return;
+  e.preventDefault();
+  finger = e.pointerId;
+  cv.setPointerCapture?.(finger);
+  UI.touch('down', x, y);
 });
+cv.addEventListener('pointermove', (e) => { if (e.pointerId === finger) UI.touch?.('move', ...spotOf(e)); });
+for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, (e) => { if (e.pointerId === finger) { finger = null; UI.touch?.('up', ...spotOf(e)); } });
 export const TEXT_X = 18, TEXT_W = W - 36;
 
 export function wrap(text, maxW) {
@@ -384,8 +385,9 @@ export const clearText = () => (UI.text = null);
  * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?, side?, col?(第幾項) 字的顏色, keys? 另外要接的鍵}；{hidden: true} 只管按鍵，清單由場景自己畫
  * side(M)：單排清單按 ▶ 打開的頁（例如看招式）。先收起清單，看完放回來；要換游標位置就改 M.index、M.top
  * 回傳選到的索引；按 B 取消回傳 -1。guard：打開後先不理按鍵幾毫秒（前一個畫面還在連按 A 時才不會誤選）
+ * onMove(i)：游標停在第幾項（一打開也會叫一次），用來換說明文字
  */
-export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
+export function menu(items, box, { cancel = true, start = 0, guard = 0, onMove = () => {} } = {}) {
   // 舊的選單座標是照 320 寬寫的：貼齊右邊的選單，自動移到新的右邊
   if (box.x > 0 && box.x + box.w === 320) box = { ...box, x: box.x + W - 320 };
   return new Promise((res) => {
@@ -398,7 +400,7 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
       let i = M.index;
       if (k.startsWith('PICK')) { // 手指點一列：先選到那一列，再點一次等於按 A
         const to = Number(k.slice(4));
-        if (to !== i) { M.index = to; sfx('move'); return; }
+        if (to !== i) { M.index = to; sfx('move'); onMove(to); return; }
         k = 'A';
       }
       if (M.keys?.includes(k)) { // 呼叫的人自己要處理的鍵（例如背包的 ◀▶ 換分類）：回傳鍵的名字
@@ -420,6 +422,7 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
           if (M.index < M.top) M.top = M.index;
           if (M.index >= M.top + rows) M.top = M.index - rows + 1;
         }
+        onMove(i);
       } else if (k === 'A') {
         waiters.delete(f);
         UI.menu = null;
@@ -437,6 +440,7 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
       }
     };
     waiters.add(f);
+    onMove(start);
   });
 }
 

@@ -106,16 +106,15 @@ export function drawLane(ctx, lane, x, y, tx, ty) {
 }
 /** 專用道地上漆的字，一格一個字；直的路段字拉長一點，跟真的路面標線一樣 */
 export function drawLaneMark(ctx, font, { flat }, x, y) {
-  ctx.save();
-  ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(248,252,242,0.82)';
   [...'牲畜專用'].forEach((ch, i) => {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.save();
+    ctx.font = font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(248,252,242,0.82)';
     ctx.translate(Math.round(x + (flat ? i * T + T / 2 : T)), Math.round(y + (flat ? T : i * T + T / 2)));
     ctx.scale(1.4, flat ? 1.8 : 1.6);
     ctx.fillText(ch, 0, 0);
+    ctx.restore();
   });
-  ctx.restore();
 }
 
 /** 跟著格子位置固定的亂數，小特效才不會每格都一樣、也不會亂跳 */

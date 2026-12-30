@@ -12,9 +12,10 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 
 /**
  * 開一個 874×402（手機橫放）的分頁。limit 毫秒之後還沒 quit 就自己關掉。
+ * full：畫布鋪滿整個畫面，跟真的手機一樣；平常只要 384×288 的舞台，截圖才好用。
  * S(方法, 參數) 直接對 Chrome 下指令；run(程式) 在遊戲頁面裡執行；go(網址後面那段) 打開遊戲；errs 是遊戲丟出的程式錯誤。
  */
-export async function openGame(limit) {
+export async function openGame(limit, { full = false } = {}) {
   const server = createServer((req, res) => {
     const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
     if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) { res.writeHead(404).end(); return; }
@@ -65,6 +66,7 @@ export async function openGame(limit) {
       return r.result.value;
     };
     await Promise.all([S('Page.enable'), S('Runtime.enable')]);
+    if (!full) await S('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__stageOnly=true' });
     await S('Emulation.setFocusEmulationEnabled', { enabled: true });
     await S('Emulation.setDeviceMetricsOverride', { width: 874, height: 402, deviceScaleFactor: 1, mobile: true });
   } catch (e) { console.log('✘ Chrome 打不開：' + e.message); await quit(1); }

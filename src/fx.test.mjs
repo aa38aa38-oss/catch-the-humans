@@ -34,7 +34,7 @@ for (const n of ['props1', 'props2', 'props3', 'props4', 'bursts']) assert.ok(re
 // ───── 手機很慢（一格 100 毫秒）的時候，動畫也要走得完；以前會停在原地，整場戰鬥卡死 ─────
 let clock = 0, ticks = 0;
 const dummy = () => new Proxy(() => {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator ? () => [].values() : dummy()), set: () => true, apply: () => dummy() });
-globalThis.window = { addEventListener() {} };
+globalThis.window = { addEventListener() {}, __stageOnly: true };
 globalThis.document = { getElementById: dummy, querySelector: dummy, querySelectorAll: () => [], addEventListener() {} };
 Object.defineProperty(globalThis, 'performance', { value: { now: () => clock }, configurable: true });
 for (const gap of [100, 16]) {

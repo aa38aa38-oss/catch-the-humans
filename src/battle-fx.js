@@ -5,9 +5,9 @@ import { PROPS } from './data/fx-atlas.js';
 import { MOVES } from './data/moves.js';
 import { makeStage } from './fx-motions.js';
 import { loadImage } from './images.js';
-import { ctx, W, tween, sfx, waiters, aDown } from './ui.js';
+import { ctx, tween, sfx, waiters, aDown } from './ui.js';
+import { ARENA } from './arena.js';
 
-const VIEW_H = 192; // 文字框以上的戰鬥畫面
 const BURSTS = ['fire', 'water', 'rock', 'wind', 'ice', 'elec', 'smoke', 'star'];
 let sheets = [], bursts = null;
 let cur = null; // 目前這一格
@@ -162,7 +162,7 @@ const DRAW = {
   arc({ x, y, r, a0, a1, color, w }) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, Math.min(a0, a1), Math.max(a0, a1)); ctx.stroke(); },
   oval({ x, y, rx, ry, a0, a1, color, w }) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, a0, a1); ctx.stroke(); },
   line({ x0, y0, x1, y1, color, w }) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); },
-  tint({ color }) { ctx.fillStyle = color; ctx.fillRect(-12, 0, W + 24, VIEW_H); },
+  tint({ color }) { ctx.fillStyle = color; ctx.fillRect(-12, -80, ARENA.w + 24, ARENA.h + 80); },
   shade({ x, y, r }) { ctx.fillStyle = '#181420'; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.22, 0, 0, 7); ctx.fill(); },
   z({ x, y, s }) { ctx.lineJoin = 'round'; for (const [col, w] of [['#3c4468', 5], ['#ffffff', 2]]) { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 5 * s, y); ctx.lineTo(x, y + 6 * s); ctx.lineTo(x + 5 * s, y + 6 * s); ctx.stroke(); } },
   arrow({ x, y, up, color }) { const d = up ? 1 : -1; for (const [col, o] of [['#ffffff', 2], [color, 0]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - d * (11 + o)); ctx.lineTo(x + 8 + o, y + d * o * 0.4); ctx.lineTo(x - 8 - o, y + d * o * 0.4); ctx.fill(); ctx.fillRect(x - 3 - o, d > 0 ? y - 1 : y - 11 - o, 6 + 2 * o, 12 + o); } },

@@ -13,8 +13,11 @@ import { HUMANS } from './data/humans.js';
 import { objects, objectAt, removeObject, npcPos, npcsOf, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
 import { sideStep } from './sides.js';
 import { SKILLS } from './data/skills.js';
-import { W, H, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, aura, sfx, waiters, heldDir, clearTap, tween, sleep } from './ui.js';
+import { W, H, VIEW, CLEAR, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, aura, sfx, waiters, heldDir, clearTap, stroke, UI, tween, sleep } from './ui.js';
+import { keyMode } from './stick.js';
+import { pathTo } from './walk-to.js';
 import { hasArt, SIZE } from './sprites.js';
+import { cover } from './backdrop.js';
 
 export const TILE = 32; // 一格 32 像素（GB 的 16 像素放大兩倍）
 const STEP_MS = 170;
@@ -30,13 +33,14 @@ export const currentMap = () => MAPS[G.pos.map];
 const tileAt = (m, x, y) => m.rows[y]?.[x] ?? '#';
 export { zoneArea };
 
-/** 鏡頭左上角在地圖上的位置：主角固定在畫面中間；整張圖的房間不會拍到圖外面 */
+/** 鏡頭：舞台左上角在地圖上的位置。主角放在沒被按鍵蓋住的範圍正中間；走到地圖邊邊時鏡頭停住，不要一直拍外面 */
 export function camera() {
-  const x = OW.px - (W / 2 - TILE), y = OW.py - (H / 2 - TILE);
-  if (!roomArt(G.pos.map)) return { x, y };
   const { rows } = currentMap();
-  const keep = (v, size, view) => (size <= view ? (size - view) / 2 : Math.max(0, Math.min(size - view, v)));
-  return { x: keep(x, rows[0].length * TILE, W), y: keep(y, rows.length * TILE, H) };
+  const along = (p, size, from, to) => { // from～to：畫面上看得到的範圍
+    const view = to - from, at = Math.round(p) + TILE / 2 - Math.floor((from + to) / 2);
+    return Math.round(size <= view ? (size - view) / 2 - from : Math.max(-from, Math.min(size - to, at)));
+  };
+  return { x: along(OW.px, rows[0].length * TILE, CLEAR.l, CLEAR.r), y: along(OW.py, rows.length * TILE, CLEAR.t, CLEAR.b) };
 }
 
 function syncPixels() {
@@ -216,7 +220,7 @@ function drawThing(o, camX, camY, now) {
 
 /** 對話泡泡。x 是中間、y 是尖角的位置；below：畫在腳下（朝上做事時才不會蓋住樹和石頭） */
 function drawBubble(s, x, y, below = false) {
-  const w = textWidth(s) + 14, l = Math.max(4, Math.min(W - w - 4, x - w / 2)), d = below ? 1 : -1, top = below ? y + 6 : y - 29;
+  const w = textWidth(s) + 14, l = Math.max(CLEAR.l + 4, Math.min(CLEAR.r - w - 4, x - w / 2)), d = below ? 1 : -1, top = below ? y + 6 : y - 29;
   ctx.fillStyle = C.box; ctx.strokeStyle = C.ink; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.roundRect(l, top, w, 23, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = C.ink;
@@ -289,23 +293,46 @@ function halo(x, y, element, now) {
   ctx.restore();
 }
 
+const rims = new Map();
+/** 地圖外面那一格 (tx, ty) 要照著哪一格畫：最靠近的邊邊；那裡是店面、門這種只該有一個的，就改用這張地圖邊緣最常見的那種 */
+function outside(m, tx, ty) {
+  const { rows } = m, w = rows[0].length, h = rows.length, x = Math.max(0, Math.min(w - 1, tx)), y = Math.max(0, Math.min(h - 1, ty));
+  if ('#w*~y"opajiuth.IRfl'.includes(rows[y][x])) return [x, y];
+  if (!rims.has(m)) {
+    const all = rows.flatMap((row, ry) => [...row].map((t, rx) => [t, rx, ry])).filter(([t, rx, ry]) => (rx === 0 || ry === 0 || rx === w - 1 || ry === h - 1) && '#w*~y"opajiuth.IRfl'.includes(t));
+    const count = (t) => all.filter((c) => c[0] === t).length;
+    const top = all.sort((a, b) => count(b[0]) - count(a[0]))[0];
+    rims.set(m, top ? [top[1], top[2]] : null);
+  }
+  return rims.get(m) ?? [x, y];
+}
+
 export function drawWorld(now) {
   const m = currentMap();
   const { x: camX, y: camY } = camera();
+  const vw = VIEW.r - VIEW.l, vh = VIEW.b - VIEW.t;
   ctx.fillStyle = '#16161c';
-  ctx.fillRect(0, 0, W, H);
-  const room = roomArt(G.pos.map), x0 = Math.floor(camX / TILE), y0 = Math.floor(camY / TILE);
+  ctx.fillRect(VIEW.l, VIEW.t, vw, vh);
+  const room = roomArt(G.pos.map);
+  const x0 = Math.floor((camX + VIEW.l) / TILE), y0 = Math.floor((camY + VIEW.t) / TILE), x1 = Math.ceil((camX + VIEW.r) / TILE), y1 = Math.ceil((camY + VIEW.b) / TILE);
+  const each = (f) => { for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) f(tx, ty, tx * TILE - camX, ty * TILE - camY); };
   if (room) {
-    ctx.drawImage(room.back, -Math.round(camX), -Math.round(camY));
-    if (m.trip) for (let ty = y0; ty <= y0 + 10; ty++) for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) drawZone(ctx, m, m.rows[ty]?.[tx] ?? '#', tx * TILE - camX, ty * TILE - camY, tx, ty, now);
+    if (x0 < 0 || y0 < 0 || x1 > m.rows[0].length || y1 > m.rows.length) { cover(room.back); ctx.fillStyle = 'rgba(14,14,20,0.55)'; ctx.fillRect(VIEW.l, VIEW.t, vw, vh); }
+    ctx.drawImage(room.back, -camX, -camY);
+    if (m.trip) each((tx, ty, x, y) => { if (m.rows[ty]?.[tx]) drawZone(ctx, m, m.rows[ty][tx], x, y, tx, ty, now); });
   } else {
-    const inside = (v, n) => (m.edge ? Math.max(0, Math.min(n - 1, v)) : v); // 戶外的地圖：外面照最邊邊那一格繼續鋪
-    for (let ty = y0; ty <= y0 + 10; ty++)
-      for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) drawCell(ctx, m, inside(tx, m.rows[0].length), inside(ty, m.rows.length), tx * TILE - camX, ty * TILE - camY, now);
+    each((tx, ty, x, y) => {
+      const out = Math.max(-tx, tx - m.rows[0].length + 1, -ty, ty - m.rows.length + 1); // 離地圖多遠；0 以下是在地圖裡
+      if (out <= 0) return drawCell(ctx, m, tx, ty, x, y, now);
+      const [ex, ey] = outside(m, tx, ty);
+      drawCell(ctx, m, ex, ey, x, y, now);
+      ctx.fillStyle = `rgba(14,14,20,${Math.min(0.78, 0.3 + out * 0.12)})`; // 外面越遠越暗，一看就知道不能走
+      ctx.fillRect(Math.round(x), Math.round(y), TILE, TILE);
+    });
   }
   if (m.encounters) {
     const lane = (x, y) => onLane(m, x, y);
-    for (let ty = y0; ty <= y0 + 10; ty++) for (let tx = x0; tx <= x0 + Math.ceil(W / TILE); tx++) if (lane(tx, ty)) drawLane(ctx, lane, tx * TILE - camX, ty * TILE - camY, tx, ty);
+    each((tx, ty, x, y) => { if (lane(tx, ty)) drawLane(ctx, lane, x, y, tx, ty); });
     for (const p of laneMarks(m)) drawLaneMark(ctx, FONT, p, p.x * TILE - camX, p.y * TILE - camY);
   }
   drawFixtures(ctx, m, camX, camY, now);
@@ -321,6 +348,10 @@ export function drawWorld(now) {
     text(l.text, lx, ly, '#f6f4ea', FONT, 'center');
   }
   drawTrail(camX, camY, now);
+  if (aim) { // 點地圖：要走去的那一格
+    const r = 11 + Math.sin(now / 130) * 2.5;
+    for (const [col, wide] of [['rgba(20,18,30,0.7)', 5], ['#fff6d8', 2.5]]) { ctx.strokeStyle = col; ctx.lineWidth = wide; ctx.beginPath(); ctx.ellipse(aim.x * TILE - camX + 16, aim.y * TILE - camY + 18, r, r * 0.7, 0, 0, Math.PI * 2); ctx.stroke(); }
+  }
   // 人和東西照前後順序畫：越下面的越後畫，樹才會擋住站在後面的人
   const layers = objects().map((o) => [o.y * TILE, () => drawThing(o, camX, camY, now)]);
   for (const n of npcsOf(m)) {
@@ -335,7 +366,7 @@ export function drawWorld(now) {
     }]);
   }
   if (room) for (const t of m.tall ?? []) layers.push([(t.at(-1) - 1) * TILE, () => drawTall(room.back, t, camX, camY)]);
-  layers.push([OW.py + 0.5, () => drawHero(m, OW.px - camX, OW.py - camY, now)]);
+  layers.push([OW.py + 0.5, () => drawHero(m, Math.round(OW.px) - camX, Math.round(OW.py) - camY, now)]);
   if (OW.helper) layers.push([OW.helper.y + 0.6, () => sprite(OW.helper.id, OW.helper.x - camX + 2, OW.helper.y - camY + 2, 1, { flip: OW.helper.flip })]);
   if (OW.visitor) layers.push([OW.visitor.y + 0.4, () => { const v = OW.visitor; sprite(v.id, v.x - camX + 16 - 14 * v.big, v.y - camY + 30 - 28 * v.big - v.hop, v.big, { flip: v.flip }); }]);
   if (OW.chop?.stump) layers.push([OW.chop.o.y * TILE, () => {
@@ -345,7 +376,12 @@ export function drawWorld(now) {
   }]);
   layers.sort((p, q) => p[0] - q[0]).forEach(([, draw]) => draw());
   if (OW.chop) drawLeaves(OW.chop, camX, camY, now);
-  if (m.air) drawAir(ctx, m.air, camX, camY, W, H, now);
+  if (m.air) {
+    ctx.save();
+    ctx.translate(VIEW.l, VIEW.t);
+    drawAir(ctx, m.air, camX + VIEW.l, camY + VIEW.t, vw, vh, now);
+    ctx.restore();
+  }
   if (OW.bubble && now < OW.bubble.until) {
     const under = G.pos.dir === 'UP' && !OW.lift, at = (!under && OW.helper) || { x: OW.px, y: OW.py };
     drawBubble(OW.bubble.text, at.x - camX + 16, at.y - camY + (under ? 38 : -6), under);
@@ -353,13 +389,15 @@ export function drawWorld(now) {
   // 剛進這張地圖：上面秀地名
   if (OW.title && now < OW.title.until && !(OW.banner && now < OW.banner.until)) {
     const w = textWidth(m.name) + 40, x = (W - w) / 2;
-    const y = 8 - Math.max(0, 1 - (now - OW.title.t0) / 200) * 50 - Math.max(0, 1 - (OW.title.until - now) / 200) * 50;
+    const y = CLEAR.t + 8 - Math.max(0, 1 - (now - OW.title.t0) / 200) * 50 - Math.max(0, 1 - (OW.title.until - now) / 200) * 50;
     box(x, y, w, 38);
     text(m.name, W / 2, y + 10, C.ink, FONT, 'center');
   }
   // 走進遇敵區的提示：這裡有哪種屬性、派誰去打最有利
   if (OW.banner && now < OW.banner.until) {
     const { spot, element, special, rare } = AREAS[OW.banner.area];
+    ctx.save();
+    ctx.translate(0, CLEAR.t);
     box(8, 6, W - 16, 52);
     text(special ? `★ ${spot}` : spot, 22, 14, special ? C.win : C.ink);
     if (!special) chip(ELEMENT_NAMES[element], W - 54, 14, ELEMENT_COL[element]);
@@ -368,10 +406,11 @@ export function drawWorld(now) {
     else {
       text(`會遇到${ELEMENT_NAMES[element]}屬性人類，派${ELEMENT_NAMES[fears(element)]}屬性最有利`, 22, 34, C.soft);
     }
+    ctx.restore();
   }
   if (OW.fade > 0) {
     ctx.fillStyle = `rgba(0,0,0,${OW.fade})`;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(VIEW.l, VIEW.t, vw, vh);
   }
   if (OW.loading && now - OW.loading.t0 > 300) text(`前往${OW.loading.name}${'．'.repeat(1 + (Math.floor(now / 400) % 3))}`, W / 2 - textWidth(`前往${OW.loading.name}`) / 2, H / 2 - 8, '#f6f4ea');
 }
@@ -380,7 +419,7 @@ export function drawWorld(now) {
 function drawTall(img, [shape, a, b, c, d], camX, camY) {
   const [x, y, w, h] = (shape === 'o' ? [a - c, b - d, c * 2, d * 2] : [a, b, c, d]).map((v) => v * TILE);
   const X = Math.round(x) - Math.round(camX), Y = Math.round(y) - Math.round(camY);
-  if (X > W || Y > H || X + w < 0 || Y + h < 0) return;
+  if (X > VIEW.r || Y > VIEW.b || X + w < VIEW.l || Y + h < VIEW.t) return;
   ctx.save();
   ctx.beginPath();
   if (shape === 'o') ctx.ellipse(X + w / 2, Y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); else ctx.rect(X, Y, w, h);
@@ -663,6 +702,82 @@ function facing(m) {
   return null;
 }
 
+// ───────── 細步搖桿、點地圖（stick.js 的按鍵模式）─────────
+const TURN_MS = 120; // 站著往旁邊輕點，放開得比這個快就只轉頭
+const HOLD_MS = 260; // 按得比這個短，剛好走一格
+const HALF = 0.45;   // 一直走的時候，走不到這麼多就放開或轉彎，會退回原來那一格
+const BACK = { UP: 'DOWN', DOWN: 'UP', LEFT: 'RIGHT', RIGHT: 'LEFT' };
+const frame = () => new Promise((r) => requestAnimationFrame(r));
+let flow = null; // 剛走完的那一步 { dir, t }：馬上又要走，就是連續走
+let aim = null;  // 點地圖要去的地方 { x, y, sx, sy 手指在畫面上的位置, down 手指還按著, t0 }
+const flowing = () => flow && performance.now() - flow.t < 90;
+
+/** 搖桿現在要往哪走：{ dir, sure }。sure：這一步一定走完（點一下就是一格）；沒有要走就是 null */
+async function steer() {
+  const s = stroke;
+  clearTap();
+  if (s.up && s.used) return null;
+  aim = null; // 動了搖桿，就不去剛剛點的地方了
+  if (!s.used) {
+    s.used = true;
+    if (s.dir === G.pos.dir || flowing()) return { dir: s.dir, sure: true };
+    do { G.pos.dir = s.dir; await frame(); } while (!s.up && performance.now() - s.t0 < TURN_MS);
+    return s.up ? null : { dir: s.dir };
+  }
+  while (!s.up && s.dir === flow?.dir && performance.now() - s.t0 < HOLD_MS) await frame();
+  return s.up ? null : { dir: s.dir };
+}
+
+/** 想轉過去，但這裡是牆：再往前一格、或退回剛剛那一格就轉得過去的話，先走那一格 */
+function corner(m, dir) {
+  const [fx, fy] = DIR[flow.dir], [dx, dy] = DIR[dir], { x, y } = G.pos;
+  if ((fx && dx) || (fy && dy) || objectAt(x + dx, y + dy) || npcAt(m, x + dx, y + dy)) return null;
+  const ok = (k) => passable(m, x + fx * k, y + fy * k) && passable(m, x + fx * k + dx, y + fy * k + dy);
+  return ok(1) ? flow.dir : ok(-1) ? BACK[flow.dir] : null;
+}
+
+/** 走一格，跟上一格中間不停頓。回傳走到了沒 */
+async function stride(dx, dy, sure) {
+  const sx = OW.px, sy = OW.py, want = stroke.dir;
+  let t = flowing() ? (OW.spare ?? 0) / STEP_MS : 0, last = performance.now(), back = false;
+  OW.walking = true;
+  for (;;) {
+    OW.px = sx + dx * TILE * t;
+    OW.py = sy + dy * TILE * t;
+    await frame();
+    const now = performance.now(), dt = Math.min(120, now - last) / STEP_MS;
+    last = now;
+    if (!sure && !back && t < HALF && (stroke.up || stroke.dir !== want)) back = true;
+    t += back ? -1.3 * dt : dt;
+    if (back && t <= 0) { syncPixels(); return false; }
+    if (t >= 1) { OW.spare = Math.min(30, (t - 1) * STEP_MS); return true; }
+  }
+}
+
+const cellAt = (sx, sy) => { const c = camera(); return { x: Math.floor((sx + c.x) / TILE), y: Math.floor((sy + c.y) / TILE) }; };
+/** 手指點在地圖上：點一下就走過去；按著不放就一直往手指那邊走，放開就停 */
+function touchMap(phase, sx, sy) {
+  if (phase === 'down') { aim = { ...cellAt(sx, sy), sx, sy, down: true, t0: performance.now() }; return; }
+  if (!aim) return;
+  Object.assign(aim, { sx, sy });
+  if (phase === 'up') { if (performance.now() - aim.t0 > 450) aim = null; else aim.down = false; }
+}
+/** 往點的地方走下一步：{ dir }；到了、而且點的是人或招牌，就是 { thing } */
+function follow(m) {
+  if (aim.down && performance.now() - aim.t0 > 300) Object.assign(aim, cellAt(aim.sx, aim.sy));
+  const exit = (x, y) => m.warps?.some((w) => w.x === x && w.y === y);
+  const { path, far } = pathTo(G.pos, aim, { w: m.rows[0].length, h: m.rows.length, open: (x, y) => passable(m, x, y), stop: exit, cost: (x, y) => (inZone(m, x, y) ? 4 : 1) });
+  if (path.length) return { dir: path[0] };
+  const dx = aim.x - G.pos.x, dy = aim.y - G.pos.y;
+  if (far === 1) {
+    G.pos.dir = Object.keys(DIR).find((d) => DIR[d][0] === dx && DIR[d][1] === dy);
+    aim = null;
+    return { thing: facing(m) };
+  }
+  if (!aim.down) aim = null;
+  return {};
+}
+
 /**
  * 在地圖上走，直到發生事情。回傳：
  *   { type: 'warp' }              走到另一張地圖了
@@ -675,12 +790,19 @@ export async function explore() {
   unstuck();
   syncPixels();
   clearTap(); // 選單裡按的方向鍵不要變成走路
+  stroke.used = true;
+  aim = flow = null;
+  UI.walking = true;
+  let onward = false; // 剛走完一格：馬上接下一格，不要多等一格畫面
   const keys = [];
   const f = (k) => { if (k === 'A' || k === 'B') keys.push(k); };
   waiters.add(f);
   try {
     for (;;) {
-      await new Promise((r) => requestAnimationFrame(r));
+      if (!onward) await frame();
+      onward = false;
+      const fine = keyMode() !== 'cross';
+      UI.touch = keyMode() === 'map' ? touchMap : null;
       if (OW.jump) { const run = OW.jump; OW.jump = null; return { type: 'jump', run }; } // 自動測試用：從地圖上直接跳去演某一段
       const m = currentMap();
       const k = keys.shift();
@@ -689,12 +811,22 @@ export async function explore() {
         const thing = facing(m);
         if (thing) return { type: 'talk', thing };
       }
-      const dir = heldDir();
-      if (!dir) continue;
-      G.pos.dir = dir;
-      const [dx, dy] = DIR[dir];
-      const nx = G.pos.x + dx, ny = G.pos.y + dy;
+      let dir, sure = true;
+      if (!fine) { dir = heldDir(); stroke.used = true; } // 換成細步搖桿時，才不會把之前按的又走一次
+      else {
+        const go = (await steer()) ?? (aim && { ...follow(m), sure: true });
+        if (go?.thing) return { type: 'talk', thing: go.thing };
+        dir = go?.dir; sure = go?.sure;
+      }
+      if (!dir) { OW.walking = false; continue; }
+      const to = (d) => { G.pos.dir = dir = d; const [a, b] = DIR[d]; return [a, b, G.pos.x + a, G.pos.y + b]; };
+      let [dx, dy, nx, ny] = to(dir);
+      if (fine && flowing() && !passable(m, nx, ny)) {
+        const turn = corner(m, dir);
+        if (turn) [dx, dy, nx, ny] = to(turn);
+      }
       if (!passable(m, nx, ny)) {
+        OW.walking = false;
         const o = objectAt(nx, ny);
         if (o?.kind === 'loot') return { type: 'talk', thing: { kind: 'loot', object: o } };
         if (o?.kind === 'tree' && hasSkill('CUT')) speak('按 A 砍樹', 900);
@@ -713,12 +845,19 @@ export async function explore() {
       const wasZone = inZone(m, G.pos.x, G.pos.y) ? zoneArea(m, G.pos.x, G.pos.y) : null, wasWet = tileAt(m, G.pos.x, G.pos.y) === '~', wet = tileAt(m, nx, ny) === '~';
       if (wet && !wasWet) { sfx('bubble'); speak(cry('SWIM'), 1500); }
       const sx = OW.px, sy = OW.py;
-      OW.walking = true;
-      await tween(STEP_MS, (t) => {
-        OW.px = sx + dx * TILE * t;
-        OW.py = sy + dy * TILE * t;
-      });
-      OW.walking = false;
+      if (fine) {
+        const there = await stride(dx, dy, sure);
+        onward = true;
+        if (!there) { flow = stroke.up ? null : { dir, t: performance.now() }; continue; } // 退回來了：是要轉彎的話，馬上接著轉
+      } else {
+        OW.walking = true;
+        await tween(STEP_MS, (t) => {
+          OW.px = sx + dx * TILE * t;
+          OW.py = sy + dy * TILE * t;
+        });
+        OW.walking = false;
+      }
+      flow = { dir, t: performance.now() };
       OW.lastStep = performance.now();
       G.pos.x = nx;
       G.pos.y = ny;
@@ -734,7 +873,7 @@ export async function explore() {
         if (G.repel === 0) return { type: 'notice', text: '驅人噴霧的效果消失了。人類的味道又回來了。' };
       }
       if (G.count.lure > 0 && --G.count.lure === 0) return { type: 'notice', text: '免費 Wi-Fi 機沒電了。\n附近的人類嘆了一口氣，慢慢散開。' };
-      const side = wet ? null : sideStep(); // 有人跑過來找主角
+      const side = wet || globalThis.__cthCalm ? null : sideStep(); // 有人跑過來找主角（__cthCalm：自動測試走路時用）
       if (side && roomFor()) return { type: 'side', side };
       const area = zoneArea(m, nx, ny), marked = inZone(m, nx, ny);
       if (area && marked && area !== wasZone) showZoneBanner(area);
@@ -746,5 +885,7 @@ export async function explore() {
     }
   } finally {
     waiters.delete(f);
+    UI.walking = OW.walking = false;
+    UI.touch = aim = null;
   }
 }

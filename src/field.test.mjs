@@ -244,3 +244,20 @@ for (let i = 0; i < NODES.length; i++) {
   assert(got.size === NODES.length, `旅行地圖上，從 ${NODES[i].name} 用方向鍵到不了每個地方`);
 }
 console.log(`地圖機關、特殊能力、關卡劇情與景點大地圖測試通過（主線走過 ${total} 種狀態，景點 ${steps} 格）✔`);
+
+// ───────── 點地圖走路（walk-to.js）─────────
+{
+  const { pathTo } = await import('./walk-to.js'), { default: check } = await import('node:assert/strict');
+  const rows = ['.....', '.###.', '.#...', '.#.#.', '...#.'], w = 5, h = 5, open = (x, y) => rows[y][x] === '.';
+  const walk = (from, path) => path.reduce(({ x, y }, d) => { const [dx, dy] = { UP: [0, -1], DOWN: [0, 1], LEFT: [-1, 0], RIGHT: [1, 0] }[d]; check.ok(open(x + dx, y + dy), '路不能穿牆'); return { x: x + dx, y: y + dy }; }, from);
+  let r = pathTo({ x: 0, y: 0 }, { x: 2, y: 2 }, { w, h, open });
+  check.deepEqual([walk({ x: 0, y: 0 }, r.path), r.far, r.path.length], [{ x: 2, y: 2 }, 0, 8]);
+  r = pathTo({ x: 0, y: 0 }, { x: 2, y: 1 }, { w, h, open }); // 點到牆：走到旁邊那一格
+  check.deepEqual([walk({ x: 0, y: 0 }, r.path), r.far], [{ x: 2, y: 0 }, 1]);
+  check.deepEqual(pathTo({ x: 0, y: 0 }, { x: 0, y: 0 }, { w, h, open }), { path: [], far: 0 });
+  r = pathTo({ x: 0, y: 0 }, { x: 4, y: 0 }, { w, h, open, cost: (x, y) => (y === 0 && x > 0 && x < 4 ? 9 : 1) }); // 遇敵區比較貴：繞得過去就繞
+  check.ok(r.path[0] === 'DOWN' && r.path.length === 12, '要繞開比較貴的格子');
+  r = pathTo({ x: 0, y: 0 }, { x: 4, y: 0 }, { w, h, open, stop: (x, y) => x === 2 && y === 0 }); // 出口不能穿過去
+  check.equal(r.path[0], 'DOWN');
+  console.log('點地圖走路測試通過 ✔');
+}

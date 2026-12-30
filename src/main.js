@@ -74,8 +74,11 @@ import { wearScreen, giftScreen, drawWear } from './wear-screen.js';
 import { drawFloor } from './habitat.js';
 import { playSynth, drawSynth } from './synth-scene.js';
 import { habitatsOf, isLocal } from './data/areas.js';
+import { drawBackdrop, drawWings, keepWorld } from './backdrop.js';
+import { ARENA, POS, layArena, drawTallBg, needTall } from './arena.js';
+import { KEY_MODES, keyMode, setKeyMode } from './stick.js';
 import {
-  W, H, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
+  W, H, VIEW, CLEAR, ctx, C, ELEMENT_COL, GRADE_COL, BIG, FONT, baseOf, UI, TEXT_X, sleep, ease, tween, loadFont, sfx, waiters, waitKey,
   waitUntil, aDown, say, show, clearText, menu, box, text, chip, button, hot, cursor, sprite, hpBar, drawText, drawMenu, ball, TEXT_SPEEDS, getTextSpeed, setTextSpeed,
   panel, copyText, wrap, textWidth, chain, shadow, aura, arrow, starTag,
 } from './ui.js';
@@ -96,11 +99,6 @@ const TOASTS = []; // 地圖上面跳出來的提示，一個接一個 { title, 
 let QUEST = null; // 已經提示過的任務
 const fx = { flash: 0, stripes: 0, stars: [] };
 
-// 戰鬥畫面：自己這方在下面，對方在上面
-const POS = {
-  top: { x: 260, y: 2, clip: 112 },
-  bottom: { x: 16, y: 80, clip: 192 },
-};
 const posOf = (s) => (s === B.me ? 'bottom' : 'top');
 const STILL = { x: 0, y: 0, sx: 1, sy: 1, a: 1, w: 0 };
 /** 招式動畫要知道的：雙方身體中心、往哪邊打、兩邊的顯示狀態 */
@@ -124,7 +122,7 @@ function drawFighter(s, now) {
   ctx.save();
   if (v.drop) { // 倒下時身體沉到地面底下
     ctx.beginPath();
-    ctx.rect(0, 0, W, p.clip);
+    ctx.rect(0, -80, ARENA.w, p.clip + 80);
     ctx.clip();
   }
   ctx.globalAlpha = m.a * (B.ghost && s !== B.me ? 0.74 : 1); // 玻璃裡的倒影有點透明
@@ -145,7 +143,7 @@ function drawFighter(s, now) {
   if (f.awake && !v.drop) aura(cx, y + sz * 0.5, sz * 0.72, now);
   if (!v.blink || Math.floor(now / 70) % 2) {
     const [k, down] = hatRoom(fighterArt(s, f), f.wear);
-    sprite(fighterArt(s, f), cx - (sz * k) / 2, y + v.drop * 112 + sz * (1 - k) + down, 4 * sc * k, { flip, white: Math.max(v.white ?? 0, m.w), wear: f.wear, smooth: k < 1 });
+    sprite(fighterArt(s, f), cx - (sz * k) / 2, y + v.drop * 112 + sz * (1 - k) + down, 4 * sc * k, { flip, white: Math.max(v.white ?? 0, m.w), wear: f.wear, smooth: k < 1 || ARENA.k % 1 > 0 });
   }
   if (T?.shell && grow === 1) iceShell(cx, p.y + 56, T.shell / TRICKS.SHELL.hits[T.rank], now);
   ctx.restore();
@@ -174,7 +172,10 @@ function iceShell(x, y, k, now) {
 }
 
 /** 戴很高的帽子（廚師帽、王冠）時縮小一點、往下站一點，帽子才不會被資訊框擋住或跑出畫面（腳藏在下面的框後面）。[縮放, 往下幾點] */
-const hatRoom = (id, look) => { const over = hatOver(id, look); return [Math.min(1, 118 / (110 + over)), over && Math.min(10, over + 2)]; };
+const hatRoom = (id, look) => {
+  const over = ARENA.tall ? 0 : hatOver(id, look); // 直著拿的時候頭上很空，不用縮
+  return [Math.min(1, 118 / (110 + over)), over && Math.min(10, over + 2)];
+};
 
 /** 家畜在我方時用背面圖 */
 const fighterArt = (s, f) => (posOf(s) === 'bottom' && f.kind === 'animal' && hasArt(`${f.species}_BACK`) ? `${f.species}_BACK` : f.species);
@@ -185,11 +186,11 @@ function drawThrower(s) {
   if (!t) return;
   const p = POS[posOf(s)];
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, W, p.clip); ctx.clip();
+  ctx.beginPath(); ctx.rect(0, -80, ARENA.w, p.clip + 80); ctx.clip();
   ctx.translate(p.x + 56 + t.x, p.y + 112);
   ctx.rotate(t.lean);
   const [k, down] = hatRoom(t.id, t.wear);
-  sprite(t.id, -56 * k, -112 * k + down, 4 * k, { flip: t.flip, wear: t.wear, smooth: k < 1 });
+  sprite(t.id, -56 * k, -112 * k + down, 4 * k, { flip: t.flip, wear: t.wear, smooth: k < 1 || ARENA.k % 1 > 0 });
   ctx.restore();
 }
 
@@ -223,15 +224,16 @@ function drawInfo(s, now) {
     else if (f.kind === 'human') grade(76, 42, 161);
     statusChip(150, 42);
     hpBar(22, 66, 148, v.hp, f.stats.hp);
-    if (f.kind === 'human' && !f.awake) starTag(starsOf(f.species), 188, 32);
-    if (B.trick) { const [label, col] = trickLabel(B.trick); chip(label, 188, 9, col); } // 天王的本領現在怎麼樣了
+    // 星等、弱點、天王的本領：掛在資訊框右邊；直著拿的時候右邊是人物，改掛在下面
+    const [sx, sy, wx, wy, tx, ty] = ARENA.tall ? [8, 131, 8, 102, 8, 131] : [188, 32, 188, 56, 188, 9];
+    if (f.kind === 'human' && !f.awake) starTag(starsOf(f.species), sx, sy);
+    if (B.trick) { const [label, col] = trickLabel(B.trick); chip(label, tx, ty, col); } // 天王的本領現在怎麼樣了
     if (f.element || f.awake) {
-      // 弱點：掛在資訊框右邊
       const weak = f.awake ? ['家畜', C.hpG] : [ELEMENT_NAMES[fears(f.element)], ELEMENT_COL[fears(f.element)]];
       ctx.fillStyle = 'rgba(32,32,40,0.85)';
-      ctx.beginPath(); ctx.roundRect(188, 56, 48 + textWidth(weak[0]), 25, 5); ctx.fill();
-      text('弱點', 194, 61, '#f6f4ea');
-      chip(weak[0], 230, 60, weak[1]);
+      ctx.beginPath(); ctx.roundRect(wx, wy, 48 + textWidth(weak[0]), 25, 5); ctx.fill();
+      text('弱點', wx + 6, wy + 5, '#f6f4ea');
+      chip(weak[0], wx + 42, wy + 4, weak[1]);
     }
   } else {
     const L = myLeft(f, v.status), w = 362 - L, human = f.kind === 'human';
@@ -279,14 +281,21 @@ function drawRing(cap, k) {
 }
 
 function drawBattle(now) {
-  ctx.fillStyle = C.bg;
-  ctx.fillRect(0, 0, W, H);
+  layArena();
   // 背景：依目前所在的地圖換場景
-  const bg = battleBg(B.bg ?? G.pos.map);
-  if (bg) {
-    ctx.drawImage(bg, 0, 0);
+  const bgId = B.bg ?? G.pos.map, bg = battleBg(bgId), high = ARENA.tall;
+  if (high) drawTallBg(bgId, bg);
+  else {
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+    if (bg) ctx.drawImage(bg, 0, 0);
+  }
+  ctx.save();
+  ctx.translate(ARENA.x, ARENA.y);
+  ctx.scale(ARENA.k, ARENA.k);
+  if (bg || high) {
     // 兩邊腳下的站台：野外是剛剛踩的那種地面；其他時候是陰影加亮邊，讓角色站得住
-    for (const [x, y, rx] of [[316, 110, 62], [72, 186, 70]]) {
+    for (const [x, y, rx] of [[POS.top.x + 56, POS.top.y + 108, 62], [POS.bottom.x + 56, POS.bottom.y + 106, 70]]) {
       if (B.ground) { drawFloor(ctx, B.ground, x, y, rx, 14); continue; }
       ctx.fillStyle = 'rgba(24,20,32,0.28)';
       ctx.beginPath(); ctx.ellipse(x, y, rx, 12, 0, 0, Math.PI * 2); ctx.fill();
@@ -307,7 +316,7 @@ function drawBattle(now) {
   drawFx('back');
   drawFighter(foe, now);
   drawThrower(foe);
-  if (B.pet) drawProp(B.pet.prop ?? 'pot', B.pet.pet, 350, 108, now, 1.25, B.pet.over);
+  if (B.pet) drawProp(B.pet.prop ?? 'pot', B.pet.pet, POS.top.x + (high ? -4 : 90), POS.top.y + 106, now, 1.25, B.pet.over);
   drawThrower(B.me);
   if (B.ball) {
     const k = B.ball;
@@ -335,7 +344,12 @@ function drawBattle(now) {
   }
   drawFighter(B.me, now);
   ctx.restore();
+  ctx.restore();
+  const sky = high ? ARENA.y : 0; // 對手的資訊掛在場地最上面
+  ctx.save();
+  ctx.translate(0, sky);
   drawInfo(foe, now);
+  ctx.restore();
   drawInfo(B.me, now);
   // 隊伍剩幾隻（小圓點）
   for (const s of [0, 1]) {
@@ -344,12 +358,17 @@ function drawBattle(now) {
     team.forEach((f, i) => {
       ctx.fillStyle = f.hp > 0 ? C.ball : C.line;
       const x = left + i * 12;
-      const y = top ? 88 : 98;
+      const y = top ? sky + 88 : 98;
       if (B.view[s].info) ctx.fillRect(x, y, 8, 8);
     });
   }
 
-  drawFx('front'); // 蓋過血條，道具飛過去才不會被擋住
+  ctx.save(); // 蓋過血條，道具飛過去才不會被擋住
+  ctx.beginPath(); ctx.rect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, 192 - VIEW.t); ctx.clip();
+  ctx.translate(ARENA.x, ARENA.y);
+  ctx.scale(ARENA.k, ARENA.k);
+  drawFx('front');
+  ctx.restore();
 
   if (B.news) drawNews(B.news);
   box(0, 192, W, 96);
@@ -371,11 +390,8 @@ function drawBattle(now) {
 
   if (fx.stripes > 0) {
     ctx.fillStyle = C.night;
-    for (let y = 0; y < H; y += 24) {
-      const w = W * fx.stripes;
-      ctx.fillRect((y / 24) % 2 ? W - w : 0, y, w, 12);
-      ctx.fillRect((y / 24) % 2 ? 0 : W - w, y + 12, w, 12);
-    }
+    const w = (VIEW.r - VIEW.l) * fx.stripes;
+    for (let y = VIEW.t, i = 0; y < VIEW.b; y += 12, i++) ctx.fillRect(i % 4 === 1 || i % 4 === 2 ? VIEW.r - w : VIEW.l, y, w, 12);
   }
 }
 
@@ -390,19 +406,21 @@ function drawNews(lines) {
 }
 
 function drawTitle(now) {
+  const wide = VIEW.r - VIEW.l, up = VIEW.tall ? Math.round(-CLEAR.t * 0.6) : 0, big = up ? 1 + Math.min(0.6, up / 200) : 0.9; // 直著拿：標題往上移、人類放大
   ctx.fillStyle = C.bg;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(VIEW.l, VIEW.t, wide, VIEW.b - VIEW.t);
   ctx.fillStyle = C.grass;
-  ctx.fillRect(0, 200, W, 88);
+  ctx.fillRect(VIEW.l, 200, wide, VIEW.b - 200);
   ctx.fillStyle = C.grassDk;
-  for (let x = 6; x < W; x += 22) ctx.fillRect(x, 206 + ((x * 7) % 11), 6, 2);
+  for (let y = 206; y < VIEW.b; y += 26) for (let x = VIEW.l + 6 + (y % 4) * 5; x < VIEW.r; x += 22) ctx.fillRect(x, y + (((x - VIEW.l) * 7) % 11), 6, 2);
   const ids = Object.keys(HUMANS);
   const id = ids[Math.floor(now / 700) % ids.length];
   const bob = Math.sin(now / 300) * 3;
-  sprite(id, W / 2 - 42, 72 + bob, 3);
-  ball(W / 2, 114 + bob, 50, { alpha: 0.4, squash: Math.sin(now / 160) * 0.04 });
-  text('人類捕捉計畫', W / 2, 14, C.ink, BIG, 'center');
-  text('CATCH  THE  HUMANS', W / 2, 50, C.ball, FONT, 'center');
+  const cy = (up ? 114 : 119) - up * 0.42 + bob;
+  sprite(id, W / 2 - 42 * big, cy - 42 * big, 3 * big, { smooth: big !== 1 });
+  ball(W / 2, cy, 50 * big, { alpha: 0.4, squash: Math.sin(now / 160) * 0.04 });
+  text('人類捕捉計畫', W / 2, 14 - up, C.ink, BIG, 'center');
+  text('CATCH  THE  HUMANS', W / 2, 50 - up, C.ball, FONT, 'center');
   ANIMAL_ORDER.forEach((a, i) => sprite(a, 12 + i * 76, 196 + (i % 2) * 6, 2, { wear: null }));
   if (!UI.menu && Math.floor(now / 500) % 2) text('按 A 開始', W / 2, 172, C.ink, FONT, 'center');
   drawMenu();
@@ -595,7 +613,7 @@ function drawGuide(now) {
   const tip = TOASTS[0];
   if (tip && !covered) tip.until ??= now + 6000; // 真的看得到才開始算時間
   // 上面那排東西的底邊，箭頭要讓到它下面才不會疊在一起
-  const lid = up(OW.banner) ? 58 : up(OW.title) ? 46 : tip && !up(OW.bubble) ? 80 : 26;
+  const top = CLEAR.t, lid = top + (up(OW.banner) ? 58 : up(OW.title) ? 46 : tip && !up(OW.bubble) ? 80 : 26);
   // 站在遇敵區裡就不用再指路去遇敵區
   const arrived = r ? r.here : (q?.id === 'CATCH' || q?.id === 'CREW') && zoneArea(currentMap(), G.pos.x, G.pos.y);
   const [gx, gy] = r?.path.at(-1) ?? [], at = r ? { x: gx, y: gy } : questPoint(q);
@@ -603,22 +621,22 @@ function drawGuide(now) {
     const cam = camera();
     const sx = at.x * TILE - cam.x + TILE / 2;
     const sy = at.y * TILE - cam.y - 4;
-    const x = Math.min(W - 16, Math.max(16, sx)), y = Math.min(H - 16, Math.max(lid + 20, sy));
+    const x = Math.min(CLEAR.r - 16, Math.max(CLEAR.l + 16, sx)), y = Math.min(CLEAR.b - 16, Math.max(lid + 20, sy));
     const off = Math.abs(x - sx) > 1 || Math.abs(y - sy) > 1; // 在畫面外：貼在邊邊，指向那個方向
     arrow(x, y, off ? Math.atan2(sy - y, sx - x) - Math.PI / 2 : 0, r ? C.radar : C.ball, now);
   }
   if (covered) return;
   if (tip) {
-    box(8, 6, W - 16, 74);
-    text(tip.title, 22, 15, tip.col);
-    tip.lines.forEach((l, i) => text(l, 22, 34 + i * 19, C.ink));
+    box(8, top + 6, W - 16, 74);
+    text(tip.title, 22, top + 15, tip.col);
+    tip.lines.forEach((l, i) => text(l, 22, top + 34 + i * 19, C.ink));
     return;
   }
   const label = r ? `雷達 ${callName(G.radar)}・${!r.here ? (r.hops ? r.place : r.spot) : G.repel ? '噴霧還在，他不敢出來' : '就在這附近！'}` : q && `任務 ${questLabel(q)}`;
   if (!label) return;
   ctx.fillStyle = r ? 'rgba(20,62,120,0.9)' : 'rgba(32,32,40,0.8)';
-  ctx.beginPath(); ctx.roundRect(6, 6, textWidth(label) + 16, 24, 5); ctx.fill();
-  text(label, 14, 9, '#f6f4ea');
+  ctx.beginPath(); ctx.roundRect(6, top + 6, textWidth(label) + 16, 24, 5); ctx.fill();
+  text(label, 14, top + 9, '#f6f4ea');
 }
 
 /** 接到新任務：上面跳出提示幾秒，不會擋住操作 */
@@ -647,8 +665,8 @@ function drawWorldScene(now) {
   drawWorld(now);
   if (!UI.text && !UI.menu && OW.fade === 0 && !OW.lift && !OW.helper) drawGuide(now);
   if (NOTICE) {
-    box(8, 6, W - 16, 42);
-    text(NOTICE, W / 2, 18, C.win, FONT, 'center');
+    box(8, CLEAR.t + 6, W - 16, 42);
+    text(NOTICE, W / 2, CLEAR.t + 18, C.win, FONT, 'center');
   }
   if (UI.text) {
     box(0, 192, W, 96);
@@ -657,15 +675,33 @@ function drawWorldScene(now) {
   drawMenu();
 }
 
+let before = null; // 上一格畫的是哪個畫面
+let field = 'world'; // 選單是從哪裡打開的：地圖或戰鬥，背景要用哪一種
+/** 舞台外面的背景用哪張圖；null 是剛剛的地圖 */
+function backdropOf() {
+  if (scene === 'title' || scene === 'select') return null;
+  if (scene === 'story') return STORY?.img ?? null;
+  if (scene === 'map') return battleBg('TAIWAN');
+  if (scene === 'ranch' || scene === 'synth') return battleBg('RANCH');
+  if (scene === 'lift') return battleBg('FLOOR_LIFT');
+  return field === 'battle' && B ? battleBg(B.bg ?? G.pos.map) : null;
+}
+
 function render(now) {
+  if (before === 'world' && scene !== 'world') keepWorld();
+  if (scene === 'world' || scene === 'battle') field = scene;
+  before = scene;
+  ctx.setTransform(1, 0, 0, 1, -VIEW.l, -VIEW.t);
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
+  if (scene === 'battle' && !ARENA.tall && battleBg(B.bg ?? G.pos.map)) drawWings(battleBg(B.bg ?? G.pos.map));
+  else if (scene !== 'world') drawBackdrop(backdropOf(), scene === 'title' || scene === 'select' ? C.bg : null);
   const draw = { bag: drawBag, wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   drawWonBadge(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillRect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, VIEW.b - VIEW.t);
   }
   requestAnimationFrame(render);
 }
@@ -787,6 +823,7 @@ async function world() {
     await arrive();
     await checkQuest();
     tripTip();
+    if (G.humans.length) keyNews();
     const ev = await explore();
     if (ev.type === 'encounter') {
       await wildBattle(ev.area);
@@ -2085,6 +2122,7 @@ function startBattleView(st, me, foeId = null) {
     B.thrower[s] = { id, wear: id === foeId ? undefined : animal.wear, x: B.view[s].x, lean: 0, flip: s !== me && id !== foeId };
     Object.assign(B.view[s], { vis: false, x: 0 });
   }
+  needTall(B.bg ?? G.pos.map);
   clearText();
   scene = 'battle';
 }
@@ -2225,7 +2263,7 @@ async function play(events) {
         await slide(s, false);
       } else {
         const said = say(mine ? `去吧，${f.name}！` : `對手派出了${f.name}！`, { wait: false });
-        await flyBall(s, [side < 0 ? -12 : W + 12, POS[posOf(s)].y + 40], 320);
+        await flyBall(s, [side < 0 ? -12 : ARENA.w + 12, POS[posOf(s)].y + 40], 320);
         await popOut(s);
         await said;
       }
@@ -2613,8 +2651,9 @@ async function speciesDex() {
 async function settings() {
   for (;;) {
     show('換手機時：舊手機「匯出存檔」，新手機「匯入存檔」。');
-    const i = await menu(['文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`, '配樂版本'], { x: 150, y: 24, w: 170, h: 168, rowH: 28 });
-    if (i < 0) return clearText();
+    const i = (await menu(['按鍵模式', '文字速度', '匯出存檔', '匯入存檔', `音樂：${musicOn() ? '開' : '關'}`, '配樂版本'], { x: 150, y: 4, w: 170, h: 188, rowH: 28 })) - 1;
+    if (i < -1) return clearText();
+    if (i === -1) await keySetting();
     if (i === 3) { toggleMusic(); continue; }
     if (i === 4) {
       const back = scene;
@@ -2666,6 +2705,28 @@ async function importSave() {
   if (r.i < 0) return false;
   await say(`匯入成功！存在第 ${slot} 格。\n歡迎回來，${nameOf(G.animal)}。`);
   return true;
+}
+
+/** 按鍵模式：三種走路的方式（stick.js），游標移到哪個就說明哪個 */
+async function keySetting() {
+  const ids = Object.keys(KEY_MODES), names = ids.map((id) => KEY_MODES[id].name);
+  const i = await menu(names.map((n, k) => (ids[k] === keyMode() ? `${n} ●` : n)), { x: 150, y: 80, w: 170, h: 112, rowH: 28 }, { start: ids.indexOf(keyMode()), onMove: (k) => show(KEY_MODES[ids[k]].tip) });
+  if (i < 0) return;
+  setKeyMode(ids[i]);
+  await say(`按鍵換成「${names[i]}」了。\n用不習慣的話，按畫面上的「操作」馬上換回來。`);
+}
+/** 按了畫面上的「操作」：跳出這個模式怎麼用 */
+addEventListener('cth-keys', () => {
+  const { name, tip } = KEY_MODES[keyMode()], old = TOASTS.findIndex((t) => t.title.startsWith('按鍵：'));
+  if (old >= 0) TOASTS.splice(old, 1);
+  toast(`按鍵：${name}`, tip);
+  TOASTS.unshift(TOASTS.pop()); // 剛剛才按的，先看這個
+  sfx('blip');
+});
+/** 新的按鍵模式：只提醒一次 */
+function keyNews() {
+  try { if (localStorage.getItem('cth-keys-news')) return; localStorage.setItem('cth-keys-news', '1'); } catch { return; }
+  toast('可以換按鍵模式了', '轉彎常常走過頭的話，按畫面上的「操作」，試試細步搖桿或點地圖。');
 }
 
 async function textSpeedSetting() {
@@ -3221,7 +3282,7 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
   await sleep(250);
   sfx('throw');
   const p = POS.top;
-  const sx = 96, sy = 150, tx = p.x + 56, ty = p.y + 58;
+  const sx = POS.bottom.x + 80, sy = POS.bottom.y + 70, tx = p.x + 56, ty = p.y + 58;
   B.ball = { x: sx, y: sy, r: 6, mode: 'fly' };
   await tween(520, (k) => {
     B.ball.x = sx + (tx - sx) * k;
@@ -3288,7 +3349,7 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
     B.ball.mode = 'closed';
     sfx('rock');
     const y0 = B.ball.y;
-    await tween(300, (k) => (B.ball.y = y0 + (104 - y0) * k * k));
+    await tween(300, (k) => (B.ball.y = y0 + (p.y + 102 - y0) * k * k));
     show(`（球裡面）\n「${pick(INSIDE)}」`); // 關起來之後，裡面還在講話
     for (let i = 0; i < 3; i++) {
       await sleep(350);
@@ -3296,8 +3357,8 @@ async function capture(e, ballItem = ITEMS.BALL, { quick = false } = {}) {
       await tween(260, (k) => (B.ball.squash = Math.sin(k * Math.PI * 2) * 0.25));
     }
     sfx('caught');
-    fx.stars = [0, 1, 2].map((i) => ({ x: B.ball.x - 20 + i * 20, y: 80 }));
-    await tween(500, (k) => fx.stars.forEach((s, i) => (s.y = 86 - k * 20 - i * 3)));
+    fx.stars = [0, 1, 2].map((i) => ({ x: B.ball.x - 20 + i * 20, y: p.y + 78 }));
+    await tween(500, (k) => fx.stars.forEach((s, i) => (s.y = p.y + 84 - k * 20 - i * 3)));
     await sleep(200);
     fx.stars = [];
     clearText();
@@ -3492,8 +3553,9 @@ if (location.hash === '#debug') {
     get battle() { return B; },
     get story() { return STORY; },
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
-    fn: { wearScreen: async (ind) => { scene = 'wear'; await wearScreen(ind ?? G.animal); }, wearGifts, teamScreen, wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
+    fn: { settings, keySetting, wearScreen: async (ind) => { scene = 'wear'; await wearScreen(ind ?? G.animal); }, wearGifts, teamScreen, wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
     go: async (f) => { await f(); scene = 'world'; },
+    at: async (map, x, y, dir = 'DOWN') => { await needRoom(map); placeAt({ map, x, y, dir }); }, // 把主角放到某一格
     play: (f) => { OW.jump = f; }, // 站在地圖上時用這個：演完才回到地圖，按鍵不會兩邊都收到
   };
 }
