@@ -117,7 +117,9 @@ console.log(`美術檔案檢查通過（${art.length} 張）✔`);
   // 舊存檔：打贏過夜市天王的，直接從下一位開始
   Object.assign(G, { flags: { 'BADGE:列車徽章': true, 'BADGE:火焰徽章': true }, best: { ACE: 'CHOICE' } });
   G.pos.map = 'TRAIN_GYM'; // 這一站沒有牲畜要救
-  assert(currentQuest().id === 'PENGUIN', '舊存檔接續');
+  assert(currentQuest().id === 'WALL_FLY', '舊存檔接續：還不會飛，先去撞國道');
+  Object.assign(G, { flags: { 'BADGE:列車徽章': true, 'BADGE:火焰徽章': true, 'SKILL:FLY': true } });
+  assert(currentQuest().id === 'CARD_HARBOR', '舊存檔接續：早就會飛的，直接去港口');
   Object.assign(G, JSON.parse(keep));
   console.log(`任務引導測試通過（${QUESTS.length} 個任務）✔`);
 }

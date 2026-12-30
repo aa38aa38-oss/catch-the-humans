@@ -3,6 +3,7 @@
 // 只負責看和選；要飛過去、重看劇情時回傳 { fly } 或 { story }，交給 main.js 處理。
 import { NODES, STAGES, nextNode, nodeOf } from './data/stages.js';
 import { MAPS } from './data/maps/index.js';
+import { whyNot } from './radar.js';
 import { AREAS } from './data/areas.js';
 import { G, teamInds } from './save.js';
 import { teamPower, wildRange } from './levels.js';
@@ -207,7 +208,7 @@ function drawTaiwan(now) {
   text(known ? sel.name : '？？？', 20, 206);
   if (sel === here) text('目前在這裡', W - 20, 206, C.hpR, undefined, 'right');
   else if (known && sel.side) text(hasStamp(sel.id) ? '★ 蓋過章了' : '還沒蓋章', W - 20, 206, hasStamp(sel.id) ? C.win : C.soft, undefined, 'right');
-  text(known ? wildLine(sel.maps.find((id) => isSeen(id) && MAPS[id].encounters) ?? sel.maps[0]) : `還沒去過。${sel.hint ?? ''}`, 20, 231, C.soft);
+  text(known ? wildLine(sel.maps.find((id) => isSeen(id) && MAPS[id].encounters) ?? sel.maps[0]) : `還沒去過。${sel.hint ? whyNot(sel.maps[0]) : ''}`, 20, 231, C.soft);
   text(known ? 'A 看地圖　B 返回' : 'B 返回', W - 20, 256, C.soft, undefined, 'right');
   text(`去過 ${NODES.filter(placeSeen).length}/${NODES.length}　章 ${stampCount()}/${TRIP_IDS.length}`, 20, 256, C.soft);
 }

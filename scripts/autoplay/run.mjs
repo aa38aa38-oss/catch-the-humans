@@ -4,7 +4,7 @@
 //   例：node scripts/autoplay/run.mjs 60 - a1 '{"cheat":true,"power":9,"K":18}'
 //       node scripts/autoplay/run.mjs 60 a1 a2 '{"cheat":true,"power":9,"K":18}'
 // 選項：cheat 我方變強（power 幾倍）、K 時間加快幾倍、animal 選第幾隻主角（0 開始）、want 第一關抓幾種、
-//       star 專抓幾星、top 要爬完 101 層、verbose 印出每一回合。沒有 cheat 就是正常玩：會休息、買藥、用雷達找剋星。
+//       view 用手機的整個畫面玩（例如 "393x852" 直的、"852x393" 橫的，比較慢）、star 專抓幾星、top 要爬完 101 層、verbose 印出每一回合。沒有 cheat 就是正常玩：會休息、買藥、用雷達找剋星。
 // 存檔和小截圖放在系統暫存區的 cth-autoplay 資料夾（結束時會印出位置）。只需要 Node 22 以上和 Chrome 或 Edge。
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,9 +19,10 @@ const dir = path.join(tmpdir(), 'cth-autoplay');
 mkdirSync(dir, { recursive: true });
 for (const f of readdirSync(dir)) if (/^p\d+\.jpg$/.test(f)) rmSync(path.join(dir, f));
 
-const { S, run, errs, quit, go } = await openGame(limit + 25000);
+const { S, run, errs, quit, go } = await openGame(limit + 25000, { full: !!opts.view });
 try {
   const file = path.join(dir, `${from}.json`), save = from !== '-' ? readFileSync(file, 'utf8') : null;
+  if (opts.view) { const [width, height] = opts.view.split('x').map(Number); await S('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true }); }
   await S('Page.addScriptToEvaluateOnNewDocument', { source: warp(opts.K ?? 12) });
   await S('Page.addScriptToEvaluateOnNewDocument', { source: putSave(save ?? '{}') });
   await go('#debug');

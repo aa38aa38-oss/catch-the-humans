@@ -6,7 +6,8 @@ import { loadImage } from './images.js';
 
 /** 圖上的順序，要跟 process-items.py 一樣 */
 export const ITEM_ART = ['BALL', 'GLUE_BALL', 'GOLD_BALL', 'GOD_BALL', 'GOD_CRACK', 'ESSENCE', 'ESSENCE_BIG', 'REVIVE', 'ENERGY', 'WAKE', 'ATK_PILL', 'DEF_PILL',
-  'ACC_PILL', 'REPEL', 'REPEL_BIG', 'QUEUE_ROPE', 'WIFI_BOX', 'BOGO', 'PREMIUM', 'FEED'];
+  'ACC_PILL', 'REPEL', 'REPEL_BIG', 'QUEUE_ROPE', 'WIFI_BOX', 'BOGO', 'PREMIUM', 'FEED',
+  'CLUE_VOLCANO', 'CLUE_POSEIDON', 'CLUE_NUWA', 'CLUE_ZHUGE']; // 最後四個是唐先生留下的線索（data/gods.js）
 const SIZE = 64, COLS = 6;
 let sheet = null;
 export const loadItems = async () => { sheet = await loadImage('art/items/items.png'); };

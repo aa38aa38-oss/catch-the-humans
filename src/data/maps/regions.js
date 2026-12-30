@@ -10,9 +10,10 @@ const t = (species, plus, gradeId = 'CHOICE') => ({ species, plus, gradeId });
 
 /**
  * 把一張地圖的共同部分（傳送點、訓練家、天王、店面、工廠、路人）組起來。
+ * need：往下一張地圖的出口，要先學會哪一種能力（夜市往南的國道塞死了，要會飛）。people 的 sign：聊過就記下這個旗標（101 的第三個簽名）
  * trips：通往旁邊景點（trips.js）的路 [x, y, 去哪張地圖, 落點 x, y, 面向, 牆上的字, 字的 y（不寫就在路口上面）]，都在不擋主線的邊邊
  */
-function region({ id, name, look, base, rows, loot, back, next, trips, trainers, boss, people, heal, shop, factory, entrySign, signs = [], labels = [], floats }) {
+function region({ id, name, look, base, rows, loot, back, next, need, trips, trainers, boss, people, heal, shop, factory, entrySign, signs = [], labels = [], floats }) {
   const dy = rows.length - 20; // 中間有河的地圖比較高，河以下的東西整個往下移
   const trainerNpc = (tr, x, y, sit = { x: x - 1, y: y - 1 }) => ({ x, y, sprite: tr.sprite, sit, trainer: tr });
   return {
@@ -22,8 +23,7 @@ function region({ id, name, look, base, rows, loot, back, next, trips, trainers,
       { x: 9, y: 18 + dy, ...back[0], dir: back[0].dir ?? 'DOWN' },
       { x: 10, y: 18 + dy, ...back[1], dir: back[1].dir ?? 'DOWN' },
       ...(next ? [
-        { x: 9, y: 1, to: next, tx: 9, ty: 19, dir: 'UP' },
-        { x: 10, y: 1, to: next, tx: 10, ty: 19, dir: 'UP' },
+        ...[9, 10].map((x) => ({ x, y: 1, to: next, tx: x, ty: 19, dir: 'UP', ...(need && { need }) })),
       ] : []),
       ...trips.map(([x, y, to, tx, ty, dir]) => ({ x, y, to, tx, ty, dir })),
     ],
@@ -70,7 +70,7 @@ export const NIGHT_MARKET = region({
   ],
   loot: { '15,1': ['ESSENCE_BIG', 1], '17,2': ['GLUE_BALL', 3] },
   back: [{ to: 'TRAIN_GYM', tx: 19, ty: 2, dir: 'LEFT' }, { to: 'TRAIN_GYM', tx: 19, ty: 2, dir: 'LEFT' }],
-  next: 'HARBOR',
+  next: 'HARBOR', need: 'FLY',
   trips: [[19, 16, 'YANGMING', 1, 25, 'RIGHT', '陽明山→'], [0, 14, 'PALACE', 38, 26, 'LEFT', '←故宮', 15.05]],
   trainers: [
     { id: 'NM_CAT', name: '打彈珠的野貓', sprite: 'NPC_STUDENT', reward: 350, team: [t('CHEF', -2), t('ANGLER', -1), t('CHEN_PINGWEI', -1)],
@@ -253,7 +253,7 @@ export const TOWER101 = region({
   people: [
     { x: 7, y: 18, sprite: 'SALES', action: 'auction', lines: ['狐狸推銷員：「頂樓景觀套房，附人類管家。」', '「管家會逃跑。要換新的，這邊請。」'] },
     { x: 14, y: 16, sprite: 'PIGEON', lines: ['鴿子列車長：「休假來看風景。」', '「你的人類比上次壯多了。咕。」'] },
-    { x: 13, y: 8, sprite: 'NPC_DUCK', lines: ['鴨阿伯：「我爬樓梯上來的。91 層。」', '「右上角大石頭後面有避雷針，打雷會掉人類下來。掉的都很稀有。」'] },
+    { x: 13, y: 8, sprite: 'NPC_DUCK', sign: 'SIGN:TW_DUCK', lines: ['鴨阿伯：「我爬樓梯上來的。91 層。」', '「右上角大石頭後面有避雷針，打雷會掉人類下來。掉的都很稀有。」'] },
   ],
   heal: ['豬店員：「頂樓分店！小籠包是高麗菜餡的，請安心。」'],
   shop: ['浣熊店員：「頂樓旗艦店，黃金球現貨供應。」'],

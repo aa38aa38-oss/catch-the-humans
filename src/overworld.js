@@ -10,7 +10,7 @@ import { drawAtlasTile, drawRegionTile, drawObject, roomArt, needRoom } from './
 import { G, save } from './save.js';
 import { radarNow, nearby, RADAR_RATE } from './radar.js';
 import { HUMANS } from './data/humans.js';
-import { objects, objectAt, removeObject, npcPos, npcsOf, npcAt, passable, pushRock, resetRocks, hasSkill, worker } from './field.js';
+import { objects, objectAt, removeObject, npcPos, npcsOf, npcAt, passable, pushRock, resetRocks, hasSkill, worker, wallAt, metWall, storyWall } from './field.js';
 import { sideStep } from './sides.js';
 import { SKILLS } from './data/skills.js';
 import { W, H, VIEW, CLEAR, ctx, C, ELEMENT_COL, FONT, text, textWidth, box, chip, sprite, chain, aura, sfx, waiters, heldDir, clearTap, stroke, UI, tween, sleep } from './ui.js';
@@ -201,7 +201,7 @@ export function mapImage(id) {
   if (room) for (const img of [room.back, room.front]) img && g.drawImage(img, 0, 0);
   else m.rows.forEach((row, ty) => [...row].forEach((_, tx) => drawCell(g, m, tx, ty, tx * TILE, ty * TILE, 0)));
   drawFixtures(g, m, 0, 0, 0);
-  for (const o of objects(id)) drawObject(g, o.kind, o.x * TILE + 16, o.y * TILE + 31);
+  for (const o of objects(id)) drawObject(g, o.art ?? o.kind, o.x * TILE + 16, o.y * TILE + 31);
   return c;
 }
 
@@ -215,7 +215,7 @@ function drawThing(o, camX, camY, now) {
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
     ctx.beginPath(); ctx.ellipse(x, y - 2, 13, 4, 0, 0, Math.PI * 2); ctx.fill();
   }
-  drawObject(ctx, o.kind, x, y);
+  drawObject(ctx, o.art ?? o.kind, x, y);
 }
 
 /** 對話泡泡。x 是中間、y 是尖角的位置；below：畫在腳下（朝上做事時才不會蓋住樹和石頭） */
@@ -697,6 +697,8 @@ function facing(m) {
   if (npc) return { kind: 'npc', ...npc };
   const sign = m.signs?.find((s) => s.x === x && s.y === y);
   if (sign) return { kind: 'sign', ...sign };
+  const skill = wallAt(m, x, y); // 還沒學會的能力才過得去的地方：水、塞住的路、小樹、石頭
+  if (skill) return { kind: 'wall', skill };
   const object = objectAt(x, y);
   if (object) return { kind: object.kind, object };
   return null;
@@ -782,7 +784,7 @@ function follow(m) {
  * 在地圖上走，直到發生事情。回傳：
  *   { type: 'warp' }              走到另一張地圖了
  *   { type: 'encounter', area }   遇到野生人類
- *   { type: 'talk', thing }       跟人、看板、小樹、石頭、寶箱互動
+ *   { type: 'talk', thing }       跟人、看板、小樹、石頭、寶箱互動；thing.kind 是 wall 就是過不去的地方，要先學會 thing.skill
  *   { type: 'menu' }              按 B 打開選單
  *   { type: 'notice', text }      提示訊息（例如驅人噴霧用完）
  */
@@ -824,6 +826,15 @@ export async function explore() {
       if (fine && flowing() && !passable(m, nx, ny)) {
         const turn = corner(m, dir);
         if (turn) [dx, dy, nx, ny] = to(turn);
+      }
+      const stop = wallAt(m, nx, ny);
+      if (stop) { // 過不去：第一次撞到劇情裡的那個障礙，馬上演一段；之後頭上冒一句話就好
+        OW.walking = false;
+        aim = flow = null;
+        if (storyWall(stop) && !metWall(stop)) return { type: 'talk', thing: { kind: 'wall', skill: stop } };
+        speak(SKILLS[stop].wall.bump, 900);
+        await sleep(90);
+        continue;
       }
       if (!passable(m, nx, ny)) {
         OW.walking = false;

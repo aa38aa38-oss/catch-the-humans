@@ -13,6 +13,7 @@
 // edge: true 是戶外：地圖外面會照最邊邊那一格繼續鋪，不會看到一片黑
 // 機關：rows 裡的 6 是可以推的大石頭、7 是可以砍的小樹、9 是寶箱（內容寫在 loot：{ 'x,y': [道具, 數量] }），
 //       8 是合成工廠（左右連兩格）、~ 是要會游泳才能下去的水。規則在 src/field.js
+// treeArt：這張地圖的小樹改用哪一張圖。warps 的 need：要先學會哪一種能力才出得去（data/skills.js 的 wall）
 import { TPE_PLAZA, TPE_HALL, TPE_PLATFORM } from './taipei.js';
 import { RANCH } from './ranch.js';
 import { TRAIN_GYM } from './train.js';
@@ -31,6 +32,7 @@ for (const [id, m] of Object.entries(MAPS)) {
     if (!kind) return ch;
     const o = { kind, x, y, flag: `${kind === 'tree' ? 'CUT' : 'GOT'}:${id}:${x},${y}` }; // flag：砍掉、打開之後記在 G.flags 的名字
     if (kind === 'rock') o.i = rocks++; // 第幾顆石頭（存檔記位置用）
+    if (kind === 'tree' && m.treeArt) o.art = m.treeArt; // 換一張圖畫
     if (kind === 'loot') [o.item, o.n] = m.loot?.[`${x},${y}`] ?? [];
     m.objects.push(o);
     return m.base[''];

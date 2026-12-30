@@ -9,7 +9,7 @@ EL = {'FIRE': '火系', 'WATER': '水系', 'EARTH': '土系', 'WIND': '風系'}
 ANIMAL = {'COW': '牛', 'PIG': '豬', 'SHEEP': '羊', 'CHICKEN': '雞', 'DOG': '奇異果（柯基）'}
 NPC = {'BOSS_BEAR': '天王・黑熊夜市老闆', 'BOSS_PENGUIN': '天王・企鵝港口船長', 'BOSS_BOAR': '天王・山豬工頭', 'BOSS_EAGLE': '天王・老鷹董事長',
        'NPC_STUDENT': '路人・學生', 'NPC_DUCK': '路人・鴨子', 'NPC_RABBIT': '路人・兔子', 'NPC_MONKEY': '路人・猴子', 'NPC_TURTLE': '路人・烏龜',
-       'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子',
+       'NPC_FROG': '路人・青蛙', 'NPC_RACCOON': '路人・浣熊', 'NPC_MANTIS': '師傅・螳螂理髮師', 'NPC_BEETLE': '師傅・糞金龜搬家公司', 'NPC_BAT': '師傅・蝙蝠座艙長', 'NPC_OTTER': '師傅・水獺游泳教練', 'STAFF': '店員', 'CAT_STAFF': '貓店員', 'SALES': '業務員', 'RAT': '老鼠', 'PIGEON': '鴿子',
        'RES_PIG': '救援・松露豬滷蛋', 'RES_HEN': '救援・老母雞九層塔', 'RES_DUCK': '救援・番鴨薑母', 'RES_GOAT': '救援・黑山羊當歸', 'RES_COW': '救援・老乳牛蔥花',
        'NPC_TANG': '主線・唐先生', 'NPC_HAMSTER': '支線・早餐店倉鼠', 'NPC_QUEUE': '支線・排隊的人類', 'NPC_TANK': '支線・斷網的水族箱', 'NPC_FARMER': '支線・牛的舊主人',
        'NPC_MEETING': '支線・開會的石頭', 'NPC_HERON': '支線・無菜單料理夜鷺', 'NPC_WOLF': '支線・披著狼皮的羊', 'NPC_CLAW': '支線・夾娃娃機'}
@@ -50,6 +50,8 @@ for k, n in TILE.items(): want[f'05_地圖圖塊/{n}.png'] = f'art/source/tiles/
 
 BADGE = {'TRAIN': '1_列車徽章', 'FLAME': '2_火焰徽章', 'TIDE': '3_海潮徽章', 'ROCK': '4_磐石徽章', 'SKY': '5_蒼空徽章', 'TOP': '6_頂樓徽章'}
 for k, n in BADGE.items(): want[f'07_徽章/{n}.png'] = f'art/badges/{k}.png'
+want['05_地圖圖塊/發財樹（剪票口）.png'] = 'art/source/tiles/moneytree.png'
+for i, n in ((1, '球、補品'), (2, '其他、線索')): want[f'08_背包道具/道具第{i}張（{n}）.png'] = f'art/source/sheets/items{i}.png'
 
 miss = [v for v in want.values() if not os.path.exists(os.path.join(ROOT, v))]
 for dst, src in want.items():

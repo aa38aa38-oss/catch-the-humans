@@ -15,7 +15,7 @@ const { LANDING } = await import('./data/stages.js');
 const assert = (c, m) => { if (!c) { console.error('✘ ' + m); process.exit(1); } };
 const ids = Object.keys(HUMANS).filter((id) => !recipeTo(id) && habitatsOf(id).length); // 雷達只找野外抓得到的；進化後的人類要用合成的
 const stand = (map) => { const [x, y, dir] = LANDING[map]; G.pos = { map, x, y, dir }; resetRocks(); };
-const everywhere = () => { G.flags = Object.fromEntries([...Object.keys(MAPS).map((m) => `SEEN:${m}`), 'SKILL:CUT', 'SKILL:PUSH', 'SKILL:SWIM'].map((k) => [k, true])); };
+const everywhere = () => { G.flags = Object.fromEntries([...Object.keys(MAPS).map((m) => `SEEN:${m}`), 'SKILL:CUT', 'SKILL:PUSH', 'SKILL:FLY', 'SKILL:SWIM'].map((k) => [k, true])); };
 
 /** 照著腳印一格一格走（砍樹、推石頭、打訓練家、換地圖都是真的），回傳走了幾步；走不到就是錯誤訊息 */
 function follow() {
@@ -66,7 +66,12 @@ function follow() {
   const at = (id) => locate(id);
   assert(at('ANGLER').map === 'TPE_PLAZA' && at('ANGLER').hops === 0 && !at('ANGLER').locked, '釣客就在廣場');
   assert(at('RYOTSU').map === 'TPE_HALL' && at('RYOTSU').hops === 1 && !at('RYOTSU').locked, '大廳沒去過也能找，走進去就好');
+  assert(/砍樹/.test(at('BATMAN').locked), '月台被發財樹擋住了，要先學會砍樹');
+  G.flags['CUT:TPE_HALL:17,5'] = true;
   assert(at('BATMAN').map === 'TPE_PLATFORM' && at('BATMAN').hops === 2, '月台要換兩張地圖');
+  Object.assign(G.flags, { 'SEEN:NIGHT_MARKET': true, BOSS_BEAR: true });
+  assert(/飛天/.test(at('KISAME').locked), '打贏黑熊了，去港口還要會飛');
+  G.flags = { 'CUT:TPE_HALL:17,5': true };
   assert(/鴿子/.test(at('TANG_KI').locked) && /黑熊/.test(at('SANTA').locked) && /山豬/.test(at('WINDOW_FLYER').locked), '還去不了的，說明要先打贏誰');
   assert(/企鵝/.test(at('THING').locked), '好幾個地方都去不了時，講最早能去的那個');
   for (const r of RECIPES) assert(at(r.to).special && at(r.to).share === 0, `${HUMANS[r.to].name}也查得到牠藏在哪裡`);

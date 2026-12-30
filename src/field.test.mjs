@@ -177,18 +177,21 @@ newGame('DOG');
 markVisited();
 assert(learnSkills().length === 0, '一開始什麼都不會');
 G.flags.RANCHED = true;
-assert(learnSkills().join() === 'CUT' && learnSkills().length === 0, '參觀過養殖場就會砍樹，只通知一次');
-// 舊存檔：在夜市、兩個徽章 → 砍樹、推石、飛天一次學會；到港口再學游泳
+assert(learnSkills().length === 0, '能力要找師傅學，走到哪裡都不會突然學會');
+// 舊存檔：在夜市、兩個徽章 → 早就過了那兩個障礙，砍樹、推石直接會；飛天、游泳照新的規矩去學
 const done = Object.fromEntries(['CATCH', 'REST', 'CREW', 'RANCH', 'TRAIN', 'BEAR'].map((k) => [`Q:${k}`, true]));
 Object.assign(G, { flags: { QUESTS: true, ...done, TRAIN_LEADER: true, BOSS_BEAR: true, 'BADGE:列車徽章': true, 'BADGE:火焰徽章': true }, pos: { map: 'NIGHT_MARKET', x: 9, y: 4, dir: 'UP' } });
 markVisited();
 assert(['TPE_PLAZA', 'TRAIN_GYM', 'NIGHT_MARKET'].every(isSeen) && !isSeen('HARBOR'), '舊存檔去過的地方');
-assert(learnSkills().join() === 'CUT,PUSH,FLY' && !hasSkill('SWIM'), '舊存檔該會的能力');
+assert(learnSkills().join() === 'CUT,PUSH' && learnSkills().length === 0 && !hasSkill('FLY') && !hasSkill('SWIM'), '舊存檔該會的能力');
 assert(currentQuest().id === 'SAVE_HEN', '夜市的老母雞還等著救');
 G.flags['Q:SAVE_HEN'] = true;
-assert(currentQuest().id === 'PENGUIN', '後來才加的任務不會跑出來擋住進度');
+assert(currentQuest().id === 'WALL_FLY', '後來才加的任務不會跑出來擋住進度');
 G.pos.map = 'HARBOR'; markVisited();
-assert(learnSkills().join() === 'SWIM', '到港口學會游泳');
+G.flags['Q:SAVE_DUCK'] = true;
+assert(learnSkills().join() === 'FLY' && claimQuest().quest.id === 'WALL_FLY' && claimQuest().quest.id === 'LEARN_FLY' && currentQuest().id === 'CARD_HARBOR', '已經在港口的舊存檔，一定飛得過來');
+G.flags['BADGE:海潮徽章'] = true;
+assert(learnSkills().join() === 'SWIM', '打贏過企鵝的舊存檔，一定游得過去');
 G.humans = [createIndividual('human', 'ACE', 5, 'CHOICE'), createIndividual('human', 'ANGLER', 5, 'CHOICE')];
 G.team = [];
 assert(worker('SWIM') === null, '沒有人類就是自己來');
@@ -204,7 +207,7 @@ for (const [id, s] of Object.entries(STAGES)) {
   for (const [bg, line, cast] of s.pages) {
     assert(STORY_ART.includes(bg) || BATTLE_BG.includes(bg), `${id} 的劇情圖 ${bg} 不存在`);
     assert(twoLines(line, 21), `${id} 的劇情文字太長：${line}`);
-    for (const [who] of cast ?? []) assert(who[0] === '#' || HUMANS[who] || ANIMALS[who] || art.includes(`'${who}'`), `${id} 的角色 ${who} 不存在`);
+    for (const [who] of cast ?? []) assert(who[0] === '#' || (who[0] === '@' && who.slice(1) === id) || HUMANS[who] || ANIMALS[who] || art.includes(`'${who}'`), `${id} 的角色 ${who} 不存在`);
   }
 }
 // 景點：一句話最多一頁（42 個字），劇情一頁兩行

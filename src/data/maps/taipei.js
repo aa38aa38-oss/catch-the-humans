@@ -55,7 +55,7 @@ export const TPE_HALL = {
     '#....#......#.VVVV##',
     '#.............VVVVg#',
     '#FFFdF|XXXX|.CVVVVg#',
-    '#FFFFF.XXXX...VVV.G#',
+    '#FFFFF.XXXX...VVV7G#',
     '#FFFFF.XXXX...VVV.g#',
     '#FFFFF.X55X.......g#',
     '#EEEEE.X55X...WWW.g#',
@@ -69,6 +69,7 @@ export const TPE_HALL = {
   encounters: spots('TPE_HALL'),
   look: { W: 'puddle', F: 'grate', E: 'rubble', V: 'vent', X: 'chess', 5: 'chesstable' },
   base: { '': '.' },
+  treeArt: 'moneytree', // 剪票口的發財樹：把往月台的路塞死，要學會砍樹才進得去
   warps: [
     { x: 8, y: 14, to: 'TPE_PLAZA', tx: 9, ty: 2, dir: 'DOWN' },
     { x: 9, y: 14, to: 'TPE_PLAZA', tx: 10, ty: 2, dir: 'DOWN' },

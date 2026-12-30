@@ -47,10 +47,14 @@ import { G, save, load, newGame, currentSlot, freeSlot, lastSlot, saveCopy, team
 import { explore, drawWorld, drawProp, placeAt, appear, zoneArea, currentMap, camera, cutTree, fly, visit, showTitle, OW, TILE } from './overworld.js';
 import { mapScreen, ride, drawWorldMap } from './worldmap.js';
 import { teamPower, trainerPower, trainerLevels } from './levels.js';
-import { hasSkill, isSeen, learnSkills, markVisited, removeObject, resetRocks } from './field.js';
+import { hasSkill, isSeen, learnSkills, markVisited, metWall, storyWall, removeObject, resetRocks } from './field.js';
 import { SKILLS, LANTERN_WISH } from './data/skills.js';
 import { STAGES, LANDING, nodeOf } from './data/stages.js';
 import { currentQuest, claimQuest, questPoint, questLabel } from './quests.js';
+import { MISSIONS } from './data/missions.js';
+import { missionOf, missionDone, freshSeals, sealKey, faceOf } from './missions.js';
+import { drawMission, SEAL_AT } from './mission-card.js';
+import { bossCard, endBossCard, drawBossCard, needFace } from './boss-card.js';
 import { TRIP_IDS, stampCount, firstTrip } from './trip.js';
 import { ALBUM, ALBUM_FULL, NEARBY } from './data/maps/trips.js';
 import { locate, radarNow } from './radar.js';
@@ -96,7 +100,8 @@ let LOBBY = null; // 連線大廳
 let STORY = null; // 劇情的畫面 { img, prev, t0, title, cast }：cast 是站出來的角色
 let NOTICE = null; // 學到新能力時，地圖上方的標題
 const TOASTS = []; // 地圖上面跳出來的提示，一個接一個 { title, lines, col, until, map 只在這張地圖才有用 }，不用按鍵
-let QUEST = null; // 已經提示過的任務
+let QUEST = null; // 已經提示過的任務（任務卡的下一格也算新的）
+let SEAL = null; // 正在蓋章的任務卡 { map, i 第幾格, t0 }
 const fx = { flash: 0, stripes: 0, stars: [] };
 
 const posOf = (s) => (s === B.me ? 'bottom' : 'top');
@@ -480,6 +485,7 @@ function drawStory(now) {
         ctx.restore();
         continue;
       }
+      if (id[0] === '@') { drawMission(id.slice(1), x, 110, { t: now - STORY.t0 }); continue; } // 這一關的任務卡
       const feet = 187, sx = x + (1 - ease(Math.min(1, (now - STORY.t0) / 380))) * 90;
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.beginPath(); ctx.ellipse(sx, feet - 2, 11 * k, 2.6 * k, 0, 0, Math.PI * 2); ctx.fill();
@@ -642,8 +648,9 @@ function drawGuide(now) {
 /** 接到新任務：上面跳出提示幾秒，不會擋住操作 */
 function newQuestToast() {
   const quest = currentQuest();
-  if (!quest || QUEST === quest) return;
-  QUEST = quest;
+  const now = quest && `${quest.id}|${quest.title}`;
+  if (!quest || QUEST === now) return;
+  QUEST = now;
   const old = TOASTS.findIndex((t) => t.title.startsWith('新任務')); // 換地方就換任務了，還沒秀完的舊任務不用再秀
   if (old >= 0) TOASTS.splice(old, 1);
   toast(`新任務：${questLabel(quest)}`, quest.tip, C.hpR);
@@ -654,6 +661,7 @@ function newQuestToast() {
 async function checkQuest() {
   for (let r = claimQuest(); r; r = claimQuest()) {
     save();
+    if (r.quest.quiet) continue;
     jingle('levelup');
     await say(`★ 任務完成：${r.quest.title}\n得到了${r.got}！`);
   }
@@ -663,7 +671,12 @@ async function checkQuest() {
 
 function drawWorldScene(now) {
   drawWorld(now);
-  if (!UI.text && !UI.menu && OW.fade === 0 && !OW.lift && !OW.helper) drawGuide(now);
+  if (!UI.text && !UI.menu && !SEAL && OW.fade === 0 && !OW.lift && !OW.helper) drawGuide(now);
+  if (SEAL) {
+    ctx.fillStyle = `rgba(12,10,18,${0.5 * Math.min(1, (now - SEAL.t0) / 200)})`;
+    ctx.fillRect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, VIEW.b - VIEW.t);
+    drawMission(SEAL.map, W / 2, (CLEAR.t + 192) / 2, { big: true, fresh: SEAL.i, t: now - SEAL.t0 });
+  }
   if (NOTICE) {
     box(8, CLEAR.t + 6, W - 16, 42);
     text(NOTICE, W / 2, CLEAR.t + 18, C.win, FONT, 'center');
@@ -688,6 +701,7 @@ function backdropOf() {
 }
 
 function render(now) {
+  requestAnimationFrame(render); // 先排好下一格：萬一這一格畫壞了，遊戲也不會停住
   if (before === 'world' && scene !== 'world') keepWorld();
   if (scene === 'world' || scene === 'battle') field = scene;
   before = scene;
@@ -695,15 +709,14 @@ function render(now) {
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
   if (scene === 'battle' && !ARENA.tall && battleBg(B.bg ?? G.pos.map)) drawWings(battleBg(B.bg ?? G.pos.map));
-  else if (scene !== 'world') drawBackdrop(backdropOf(), scene === 'title' || scene === 'select' ? C.bg : null);
-  const draw = { bag: drawBag, wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  else if (scene !== 'world' && scene !== 'boss') drawBackdrop(backdropOf(), scene === 'title' || scene === 'select' ? C.bg : null);
+  const draw = { bag: drawBag, wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, boss: drawBossCard, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   drawWonBadge(now);
   if (fx.flash > 0) {
     ctx.fillStyle = `rgba(255,255,255,${fx.flash})`;
     ctx.fillRect(VIEW.l, VIEW.t, VIEW.r - VIEW.l, VIEW.b - VIEW.t);
   }
-  requestAnimationFrame(render);
 }
 
 // ───────── 標題與開場 ─────────
@@ -821,6 +834,7 @@ async function world() {
     clearText();
     music(mapSong());
     await arrive();
+    await seals();
     await checkQuest();
     tripTip();
     if (G.humans.length) keyNews();
@@ -874,6 +888,7 @@ async function arrive() {
   }
   await wearGifts();
   for (const w of MAPS[id].warps ?? []) needRoom(w.to); // 旁邊的景點先開始載圖，走過去才不用等
+  for (const { trainer } of MAPS[id].npcs ?? []) if (trainer && faceOf(trainer)) needFace(trainer.sprite ?? trainer.id); // 這一關魔王的大圖也先載
   if ((stage || trip) && !G.flags[`STORY:${id}`]) {
     const more = trip && firstTrip(id) ? ALBUM : [];
     G.flags[`STORY:${id}`] = true;
@@ -977,14 +992,76 @@ async function useObject({ kind, object: o }) {
     jingle('levelup');
     return say(`打開寶箱，得到了${ITEMS[o.item].name} ×${o.n}！`);
   }
-  if (kind === 'tree') return hasSkill('CUT') ? cutTree(o) : say(withAnimal('一棵小樹擋住了路。\n{animal}咬了一口，苦的。要是有人來砍就好了。'));
-  if (kind === 'rock') return say(hasSkill('PUSH') ? '一顆大石頭。直接朝它走過去，人類就會推。' : '一顆大石頭，動也不動。');
+  if (kind === 'tree') return cutTree(o);
+  if (kind === 'rock') return say('一顆大石頭。直接朝它走過去，人類就會推。');
+}
+
+// ───────── 特殊能力：遇到障礙 → 找師傅學 → 回來通過（文字在 data/skills.js，規則在 missions.js、field.js）─────────
+/** 過不去的地方。劇情裡的那個障礙，第一次遇到會有人告訴你去找誰學 */
+async function wallTalk(id) {
+  const w = SKILLS[id].wall;
+  if (!storyWall(id) || metWall(id)) return say(withAnimal(metWall(id) ? w.again : w.idle));
+  sfx('thud');
+  for (const line of w.lines) await say(withAnimal(line));
+  G.flags[`WALL:${id}`] = true;
+  save();
+}
+
+/** 師傅：還沒遇到障礙只會閒聊；遇到了才肯教，教完有的還會載你一程 */
+async function teacherTalk(id) {
+  const s = SKILLS[id], t = s.teacher, map = t.at[0];
+  if (hasSkill(id)) for (const line of t.after) await say(withAnimal(line));
+  else if (!metWall(id)) return say(withAnimal(t.early));
+  else {
+    const stand = [[t.who, 306, 3.6]];
+    await playStory([[map, t.lesson, stand], [map, s.story, stand]], `${t.name}的課`);
+    scene = 'world';
+    G.flags[`SKILL:${id}`] = true;
+    save();
+    NOTICE = `★ 新能力：${s.short}「${s.name}」`;
+    jingle('levelup');
+    await say(withAnimal(s.how));
+    NOTICE = null;
+  }
+  if (!t.to || isSeen(t.to)) return;
+  show(t.ask);
+  if ((await menu([t.yes, t.no], { x: 200, y: 96, w: 140, h: 96, rowH: 30 })) !== 0) return clearText();
+  // 第一次飛：升空之後，直接接到那一站的開場
+  clearText();
+  await fly(true);
+  const [x, y, dir] = LANDING[t.to];
+  OW.fade = 1;
+  await appear({ map: t.to, x, y, dir });
+  save();
+  await arrive();
+  scene = 'world';
+  await fly(false);
+}
+
+/** 任務卡：剛做完的格子蓋一個章，證人說一句唐先生的事；最後一格蓋完，天王就肯見你了 */
+async function seals() {
+  for (const [map, i] of freshSeals()) {
+    clearText();
+    G.flags[sealKey(map, i)] = true;
+    SEAL = { map, i, t0: performance.now() };
+    sfx('swish');
+    await sleep(SEAL_AT);
+    sfx('drop'); sfx('clank');
+    await sleep(260);
+    await say(withAnimal(MISSIONS[map].steps[i].line));
+    if (missionDone(map) && !freshSeals().some(([m]) => m === map)) { jingle('badge'); await say(withAnimal(MISSIONS[map].full)); }
+    save();
+  }
+  SEAL = null;
+  clearText();
 }
 
 const BENTO = { ask: '要吃便當休息嗎？', yes: '吃便當', bye: '豬店員：「下次再來喔！」', done: '大家點了素食便當。排骨的部分，誰都沒有碰。' };
 
 async function talk(thing) {
+  if (thing.kind === 'wall') return wallTalk(thing.skill);
   if (thing.trainer) return trainerTalk(thing.trainer);
+  if (thing.teach) return teacherTalk(thing.teach);
   if (thing.object) return useObject(thing);
   if (thing.rescue) return rescueTalk(thing.rescue);
   if (thing.rival) return rivalTalk(thing.rival);
@@ -996,6 +1073,7 @@ async function talk(thing) {
   if (thing.action === 'tower') return towerTalk();
   if (thing.action === 'stamp') return stampTalk();
   for (const line of thing.lines ?? []) await say(withAnimal(line));
+  if (thing.sign) { G.flags[thing.sign] = true; return save(); } // 聊過就算簽名了（data/missions.js）
   if (thing.shop) return shopMenu();
   if (thing.action === 'reset') { resetRocks(); sfx('drop'); return say('轟隆轟隆……石頭都滾回原位了。'); }
   if (thing.action === 'ranch') return ranchMenu();
@@ -1575,13 +1653,28 @@ const shortLabel = (h) => `${nameOf(h)} ${gradeOf(h.gradeId).name} Lv${h.level}`
 
 const elementOf = (h) => HUMANS[h.species].element;
 
+/** 手機直著拿時，清單上面空著一大塊：把這幾隻放大站成一排，最後一隻是游標指到的 */
+function drawAbove(row) {
+  const room = -CLEAR.t - 34, n = row.length, k = Math.min(2, room / 112, (W - 24 * (n - 1)) / (112 * n));
+  if (k < 0.8) return;
+  const w = 112 * k, step = w + 24, now = performance.now();
+  row.forEach((ind, i) => {
+    const x = W / 2 + (i - (n - 1) / 2) * step, last = i === n - 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.ellipse(x, -13, w * 0.36, 6 * k, 0, 0, Math.PI * 2); ctx.fill();
+    sprite(ind.species, x - w / 2, -12 - w - (last ? Math.abs(Math.sin(now / 420)) * 4 : 0), 4 * k, { smooth: true });
+    if (!last) text('＋', x + step / 2, -20 - w / 2, '#f8d040', FONT, 'center');
+  });
+}
+
 /**
  * 從養殖場的人類裡選一隻；沒有符合的就回傳 null。
  * 每一列右邊標屬性，下面的文字框說明游標指到的那隻：屬性、剋誰、怕誰。按 ▶（或點右下角的按鈕）看牠的招式。
  * main：正在合成的主體，右邊會標出牠的屬性；note(h)：再多一行說明 [文字, 顏色]
+ * mats：已經選好的材料，直著拿手機時跟主體一起站在上面
  * back：按 B 會怎樣，寫成按鈕放在左下角（點它就等於按 B）；[文字, true] 是「選好了」這種要往下走的，畫成醒目的顏色
  */
-async function pickHuman(prompt, list, { label = shortLabel, main, note, back = 'B 返回' } = {}) {
+async function pickHuman(prompt, list, { label = shortLabel, main, mats = [], note, back = 'B 返回' } = {}) {
   if (!list.length) return null;
   show(prompt);
   const i = await menu(list.map(label), {
@@ -1594,6 +1687,7 @@ async function pickHuman(prompt, list, { label = shortLabel, main, note, back = 
       UI.text = said;
     },
     extra: (idx) => {
+      drawAbove([main, ...mats, list[idx]].filter(Boolean));
       button('▶ 看招式', 356, 160, 'RIGHT');
       const [word, go] = [back].flat();
       button(word, 0, 160, 'B', { left: 18, col: go ? GO : C.soft });
@@ -1787,7 +1881,7 @@ async function doSynth(recipe = null) {
     if (!pool.length) break;
     const label = (h) => star(recipeFor(main, [h]), h); // 能觸發配方的材料標星號
     const m = await pickHuman(mats.length ? '要再加第 2 隻材料嗎？不加就按 B' : '材料 1：要餵哪一隻給他？（★ 會進化）', pool,
-      { label, main, note: (h) => feedNote(main, mats, h), back: mats.length ? ['B 選好了，開始合成', true] : 'B 返回' });
+      { label, main, mats, note: (h) => feedNote(main, mats, h), back: mats.length ? ['B 選好了，開始合成', true] : 'B 返回' });
     if (!m) break;
     mats.push(m);
   }
@@ -2890,6 +2984,8 @@ async function trainerTalk(tr) {
     for (const line of re?.done ?? tr.after) await say(withAnimal(line));
     return;
   }
+  const card = missionOf(tr.id);
+  if (card && !missionDone(card)) return say(withAnimal(MISSIONS[card].no)); // 任務卡還沒集滿
   for (const line of tr.intro) await say(withAnimal(line));
   if (!teamInds().some((ind) => hpOf(ind)[0] > 0)) {
     await say('你的隊伍都倒下了，先去便當店休息吧。');
@@ -2924,7 +3020,15 @@ async function trainerBattle(tr) {
   const st = createBattle({ mode: 'trainer', seed: (Math.random() * 2 ** 32) >>> 0, teams: [teamInds(), foes], trick: tr.trick && { id: tr.trick, rank: tr.rank ?? 0 } });
   const pet = st.sides[0].team.findIndex((f) => f.kind === 'animal' && f.hp > 0);
   if (r && pet >= 0) st.sides[0].active = pet; // 覺醒的人類只怕家畜，自己先上
+  const face = faceOf(tr); // 魔王：先出一張登場圖卡
+  if (face) {
+    clearText();
+    music('boss');
+    scene = 'boss';
+    await bossCard(face);
+  }
   startBattleView(st, 0, r ? null : tr.sprite);
+  endBossCard();
   if (r) B.pet = { ...r, over: 0 };
   if (tr.bg) B.bg = tr.bg;
   Object.assign(B, lift);
@@ -2933,14 +3037,14 @@ async function trainerBattle(tr) {
   B.onSwitch = (s, f) => (s === 0 ? joined.add(f.uid) : meet(f));
   music(r || tr.boss || (tr.leader && tr.reward >= 1000) ? 'boss' : 'trainer');
   // 雙方先亮相，再各自丟球派人類上場
-  await battleIntro(!!lift);
+  await battleIntro(!!lift || !!face);
   if (r) {
     await say(`${tr.name}擋在${r.name}前面！`);
     if (!G.flags.AWAKE) await say('★ 他是「覺醒的人類」！\n屬性對他沒有用，只有家畜打他才會痛。');
     G.flags.AWAKE = true;
     if (pet >= 0) await say(`這一場，${active(st, 0).name}自己上！`);
   } else {
-    if (!lift) await say(`${tr.name}向你挑戰！`);
+    if (!lift && !face) await say(`${tr.name}向你挑戰！`);
     const sent = `${tr.name}派出了${active(st, 1).name}！`;
     if (B.thrower[1]) await summon(1, sent); else await say(sent);
   }
@@ -2950,7 +3054,7 @@ async function trainerBattle(tr) {
     const T = TRICKS[tr.trick], flag = `TRICK:${tr.trick}`;
     B.trick = { ...st.trick };
     sfx('clank');
-    await say(T.intro);
+    if (!face) await say(T.intro); // 圖卡上已經寫了
     if (!G.flags[flag]) await say(T.hint);
     G.flags[flag] = true;
   }
@@ -3548,6 +3652,7 @@ if (location.hash === '#debug') {
     DATA_VERSION,
     data: { ANIMALS, HUMANS },
     get scene() { return scene; },
+    setScene: (s) => { scene = s; },
     get menu() { return UI.menu?.items; },
     get text() { return UI.text?.lines.join(''); },
     get battle() { return B; },

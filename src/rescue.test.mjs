@@ -55,11 +55,12 @@ const openMap = (id) => { // 訓練家都讓路、樹和寶箱都處理掉
 const same = (a, b) => [...a].filter((k) => !b.has(k));
 for (const id of [...RESCUES.map((r) => r.at[0]), TABLE_AT.map]) {
   newGame('DOG'); openMap(id);
-  assert(guests(MAPS[id]).length === 0, `${id}：還沒開始就有人`);
+  const visitors = () => guests(MAPS[id]).filter((g) => !g.teach); // 師傅一直都在
+  assert(visitors().length === 0, `${id}：還沒開始就有人`);
   const before = reach(id);
   if (id === TABLE_AT.map) RESCUES.forEach((r) => { G.flags[`SAVED:${r.id}`] = true; });
   else G.flags[`Q:${RESCUES.find((r) => r.at[0] === id).after}`] = true;
-  const people = guests(MAPS[id]);
+  const people = visitors();
   assert(people.length === (id === TABLE_AT.map ? 7 : 2), `${id}：該出現的人沒有出現`);
   const after = reach(id), near = (x, y) => around(x, y).some(([nx, ny]) => after.has(`${nx},${ny}`));
   for (const p of people) {
@@ -117,7 +118,7 @@ assert(questPoint(currentQuest()), '箭頭指得到車站大廳');
 G.flags['SAVED:PIG'] = true;
 assert(!cooking('PIG') && saved('PIG') && claimQuest().quest.id === 'SAVE_PIG' && at('TPE_PLAZA') === 'CUT', '救完接著走主線');
 flag('CUT', 'TRAIN');
-assert(at('TPE_PLAZA') === 'BEAR' && at('NIGHT_MARKET') === 'SAVE_HEN');
+assert(at('TPE_PLAZA') === 'CARD_NIGHT_MARKET' && at('NIGHT_MARKET') === 'SAVE_HEN');
 flag('BEAR', 'PENGUIN', 'BOAR', 'EAGLE');
 assert(at('TPE_PLAZA') === 'FINAL', '最後一晚還沒走完，先回去找老鷹');
 flag('FINAL');

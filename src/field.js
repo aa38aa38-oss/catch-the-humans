@@ -1,7 +1,7 @@
 // 地圖上的機關：小樹、大石頭、寶箱、可以游泳的水，還有對付它們的特殊能力。
 // 這裡只有規則，不碰畫面（方便測試）。畫法在 overworld.js，名字和說明在 data/skills.js。
 //
-// 存檔記在 G.flags：SKILL:代號（學會的能力）、CUT:地圖:x,y（砍掉的樹）、GOT:地圖:x,y（開過的寶箱）、
+// 存檔記在 G.flags：SKILL:代號（學會的能力）、WALL:代號（遇到過那個障礙）、CUT:地圖:x,y（砍掉的樹）、GOT:地圖:x,y（開過的寶箱）、
 // SEEN:地圖（去過的地圖）、STORY:地圖（看過的關卡劇情）。石頭的位置記在 G.rocks，離開地圖就歸位。
 import { MAPS } from './data/maps/index.js';
 import { TILES } from './data/tiles.js';
@@ -22,20 +22,35 @@ export function markVisited() {
   ROUTE.slice(0, ROUTE.findLastIndex(been) + 1).forEach((id) => { G.flags[`SEEN:${id}`] = true; });
   if (G.flags.RANCHED || been('RANCH')) G.flags['SEEN:RANCH'] = true;
   for (const id of TRIP_IDS) if (been(id)) G.flags[`SEEN:${id}`] = true;
+  if (isSeen('TPE_PLATFORM')) G.flags[`CUT:${GATE}`] = true; // 剪票口的發財樹是後來才長的，進去過的人不用再砍
 }
+/** 剪票口的發財樹是哪一棵 */
+export const GATE = `${SKILLS.CUT.wall.at[0]}:${SKILLS.CUT.wall.at.slice(1)}`;
 
-/** 什麼時候學會 */
-const WHEN = {
-  CUT: () => G.flags.RANCHED || badgeCount() >= 1,
-  PUSH: () => isSeen('NIGHT_MARKET'),
-  FLY: () => G.flags['BADGE:火焰徽章'],
-  SWIM: () => isSeen('HARBOR'),
+/** 遇到過這種過不去的地方了：師傅才肯教。剪票口的樹早就不見了（舊存檔），就當作看過 */
+export const metWall = (id) => !!G.flags[`WALL:${id}`] || (id === 'CUT' && !!G.flags[`CUT:${GATE}`]);
+/** 站在這張地圖上碰到的，是不是劇情裡的那個障礙（夜市的大石頭、港口的海…）；其他地方的樹和石頭只提醒一句 */
+export const storyWall = (id, map = G.pos.map) => SKILLS[id].wall.at[0] === map;
+/** 能力本來要先遇到障礙、再去找師傅學（missions.js）。這裡是給舊存檔補的：那個障礙早就過去了，就直接會 */
+const PAST = {
+  CUT: () => badgeCount() >= 1,
+  PUSH: () => G.flags['BADGE:火焰徽章'],
+  FLY: () => isSeen('HARBOR'),
+  SWIM: () => G.flags['BADGE:海潮徽章'],
 };
 /** 把現在該會的能力都學起來，回傳這次新學會的代號 */
 export function learnSkills() {
-  const got = Object.keys(SKILLS).filter((id) => !hasSkill(id) && WHEN[id]());
+  const got = Object.keys(SKILLS).filter((id) => !hasSkill(id) && PAST[id]());
   for (const id of got) G.flags[`SKILL:${id}`] = true;
   return got;
+}
+
+const BLOCK = { tree: 'CUT', rock: 'PUSH' };
+/** (x, y) 這一格是不是現在的能力過不去的東西。回傳要學哪一種能力，過得去就是 null */
+export function wallAt(m, x, y) {
+  const o = objectAt(x, y), warp = m.warps?.find((w) => w.x === x && w.y === y);
+  const need = o ? BLOCK[o.kind] : warp ? warp.need : m.rows[y]?.[x] === '~' ? 'SWIM' : null;
+  return need && !hasSkill(need) ? need : null;
 }
 
 /** 派誰去做：屬性對的優先，再來是排第一的；一個人類都沒有就是 null（家畜自己來） */

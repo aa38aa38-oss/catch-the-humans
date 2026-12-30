@@ -66,10 +66,19 @@ function trips() {
   for (const [id, t] of out) {
     const free = reach(id, t.x, t.y, false);
     for (const w of MAPS[id].warps ?? []) {
+      if (w.need && !hasSkill(w.need)) continue; // 還出不去的路（國道塞死了）
       if (!out.has(w.to) && (isSeen(w.to) || free.has(at(w.x, w.y)))) out.set(w.to, { hops: t.hops + 1, next: t.next ?? w.to, x: w.tx, y: w.ty });
     }
   }
   return out;
+}
+
+/** 還去不了的原因（最多 18 個字）。擋住路的是還沒學會的能力時，先說要學什麼 */
+export function whyNot(map, tile = null) {
+  if (tile === '~' && isSeen(map) && !hasSkill('SWIM')) return '他在水裡，要先學會游泳。';
+  if (map === 'TPE_PLATFORM' && !isSeen(map) && !hasSkill('CUT')) return '剪票口被樹擋住，先學會砍樹。';
+  if (map === 'HARBOR' && !isSeen(map) && G.flags.BOSS_BEAR && !hasSkill('FLY')) return '國道塞死了，先學會飛天。';
+  return nodeOf(map).hint ?? '再往前走，就會到那裡。';
 }
 
 /**
@@ -82,7 +91,7 @@ export function locate(species, memo = {}) {
   return habitatsOf(species).map((a) => {
     const trip = memo.trips.get(a.map);
     const tiles = trip && (memo[a.map] ??= new Set([...reach(a.map, trip.x, trip.y, true)].map((c) => MAPS[a.map].rows[Math.floor(c / 100)][c % 100]))); // 那張地圖走得到哪些格子
-    const locked = tiles?.has(a.tile) ? null : nodeOf(a.map).hint ?? '再往前走，就會到那裡。';
+    const locked = tiles?.has(a.tile) ? null : whyNot(a.map, a.tile);
     const share = (a.encounters.find((e) => e.species === species)?.weight ?? 0) / a.encounters.reduce((s, e) => s + e.weight, 0);
     return { ...a, hops: trip?.hops ?? 90 + NODES.indexOf(nodeOf(a.map)), next: trip?.next, locked, share };
   }).sort((a, b) => !!a.locked - !!b.locked || a.hops - b.hops || (a.tile === '~') - (b.tile === '~') || b.share - a.share)[0];

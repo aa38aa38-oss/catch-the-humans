@@ -47,7 +47,7 @@ export const HABITAT_SIZE = 64;
 
 /** art/tiles/objects.png：地圖上的機關、工廠、交通工具、劇情道具和景點擺設，一排 4 個，一個 64×64，靠下置中。交通工具都朝右 */
 const OBJECTS = ['tree', 'rock', 'stump', 'loot', 'factory', 'lantern', 'buoy', 'sign', 'train', 'truck', 'ship', 'crate', 'pot', 'table', 'elevator',
-  'stamp', 'tea', 'busstop', 'vending', 'skybus', 'cart'];
+  'stamp', 'tea', 'busstop', 'vending', 'skybus', 'cart', 'moneytree'];
 const OBJECT_SIZE = 64;
 
 const bgs = {};

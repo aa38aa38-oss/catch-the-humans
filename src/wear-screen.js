@@ -80,7 +80,7 @@ export async function wearScreen(ind) {
 
 /** 新衣服：後面一圈光，牠穿著站在中間；一次拿到好幾套就輪流穿給你看 */
 function drawGift(now) {
-  const t = (now - V.t0) / 1000, k = Math.min(1, t / 0.45), n = V.gift.length, look = V.gift[Math.floor(t / 1.1) % n].id;
+  const t = Math.max(0, now - V.t0) / 1000, k = Math.min(1, t / 0.45), n = V.gift.length, look = V.gift[Math.floor(t / 1.1) % n].id;
   const bg = battleBg(V.map);
   ctx.fillStyle = C.night; ctx.fillRect(0, 0, W, H);
   if (bg) ctx.drawImage(bg, 0, 0, W, 192);

@@ -208,7 +208,9 @@ def objects(path, props, trips, S=64):
     for i, size in enumerate(TRIP_SIZE):
         c, r = i % 3, i // 3
         put(15 + i, cut_object(im.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)), size, {1: 0.45, 2: 1, 4: 0.75, 5: 1}.get(i, 0)))
-    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：21 個物件')
+    tree = cut_object(Image.open(os.path.join(ROOT, 'art/source/tiles/moneytree.png')).convert('RGB'), (54, 60), 1)   # 剪票口的發財樹
+    tree.putalpha(tree.getchannel('A').point(lambda v: 0 if v < 100 else 255)); put(21, tree)                       # 葉子很細，邊緣不要半透明才看得清楚
+    out.save(os.path.join(ROOT, 'art/tiles/objects.png'), optimize=True); print('objects.png：22 個物件')
 
 # 救援劇情的分鏡：一張大圖 2×2 格（白線分開）→ 切成一格一張放進 art/source/bg/，再照戰鬥背景的做法縮小
 STORY = {'rescue_scenes1': ['COOK_PIG', 'COOK_HEN', 'COOK_DUCK', 'COOK_GOAT'],
