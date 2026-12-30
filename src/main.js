@@ -33,7 +33,7 @@ import { TOP, starts, liftOpen, guardOf, guardTeam, mirrorTeam, nextFloor, recor
 import { drawLift, enterLift, backToLift, refreshLift, rideTo, openLift, walkOut, liftMenu, floorBg } from './tower-screen.js';
 import { ELEMENT_NAMES, beats, fears, getMultiplier } from './elements.js';
 import { drawMoveInfo, drawMark, elementHelp, drawHelp } from './help.js';
-import { createIndividual, nameOf, movesLearnedAt, knownMoves, refillPp } from './individual.js';
+import { createIndividual, nameOf, movesLearnedAt, knownMoves, refillPp, swapMoves } from './individual.js';
 import { movesScreen, drawMoves, learnMove as learnFlow } from './moves-screen.js';
 import { canConnect, openRoom } from './net.js';
 import { myPresence, checkOpponent, setupBattle, encodeAct, mustChoose, stepActions } from './pvp.js';
@@ -59,6 +59,8 @@ import { recipeTo } from './data/recipes.js';
 import { boostedName, synthesize, synthPlan, synthBlock, recipeFor, recipesOf, completedBy, owned, feedEffect, shipPrice, MAX_MATERIALS, MAX_BOOST } from './ranch.js';
 import { ITEMS } from './data/items.js';
 import { openShop, drawShop } from './shop.js';
+import { pickBag, closeBag, hopBag, drawBag } from './bag-screen.js';
+import { loadItems } from './item-art.js';
 import { MAPS } from './data/maps/index.js';
 import { music, jingle, musicOn, toggleMusic } from './music.js';
 import { jukebox, drawJukebox } from './jukebox.js';
@@ -67,7 +69,7 @@ import { SIZE, loadArt, ART, hasArt } from './sprites.js';
 import { loadScenes, battleBg, roomArt, needRoom, needArt, drawObject } from './scenes.js';
 import { loadFx, cast, impact, endCast, drawFx, fxShake } from './battle-fx.js';
 import { loadWear, hatOver } from './wear-art.js';
-import { freshWear, reaction } from './wear.js';
+import { freshWear, reaction, putSet } from './wear.js';
 import { wearScreen, giftScreen, drawWear } from './wear-screen.js';
 import { drawFloor } from './habitat.js';
 import { playSynth, drawSynth } from './synth-scene.js';
@@ -658,7 +660,7 @@ function drawWorldScene(now) {
 function render(now) {
   ctx.imageSmoothingEnabled = false;
   UI.hot.length = 0;
-  const draw = { wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
+  const draw = { bag: drawBag, wear: drawWear, evolve: drawEvolveScene, slots: drawSlots, badges: drawBadges, lift: drawLift, radar: drawRadar, recipes: drawRecipes, moves: drawMoves, jukebox: drawJukebox, help: drawHelp, synth: drawSynth, stats: drawStats, team: drawTeam, secret: drawSecret, title: drawTitle, select: drawSelect, story: drawStory, battle: drawBattle, ranch: drawRanch, card: drawCard, lobby: drawLobby, world: drawWorldScene, map: drawWorldMap, shop: drawShop }[scene];
   draw?.(now);
   drawWonBadge(now);
   if (fx.flash > 0) {
@@ -794,6 +796,9 @@ async function world() {
       await sideStory(ev.side);
     } else if (ev.type === 'talk') {
       await talk(ev.thing);
+    } else if (ev.type === 'jump') {
+      await ev.run();
+      scene = 'world';
     } else if (ev.type === 'menu') {
       if ((await worldMenu()) === 'title') return titleScreen();
     }
@@ -862,7 +867,7 @@ async function wearGifts() {
   if (await giftScreen(G.animal, got, G.pos.map)) await wearScreen(G.animal);
   scene = back;
   save();
-  if (first) await say('以後想換衣服：\n選單的「隊伍」→ 選牠 → 換衣服。');
+  if (first) await say('以後想換衣服：\n打開「背包」→「衣服」那一頁。');
 }
 
 /** 旁邊有景點可以逛：第一次來到這張主線地圖時提一次，不用按鍵。剛開始玩的時候先不要分心 */
@@ -1537,8 +1542,9 @@ const elementOf = (h) => HUMANS[h.species].element;
  * 從養殖場的人類裡選一隻；沒有符合的就回傳 null。
  * 每一列右邊標屬性，下面的文字框說明游標指到的那隻：屬性、剋誰、怕誰。按 ▶（或點右下角的按鈕）看牠的招式。
  * main：正在合成的主體，右邊會標出牠的屬性；note(h)：再多一行說明 [文字, 顏色]
+ * back：按 B 會怎樣，寫成按鈕放在左下角（點它就等於按 B）；[文字, true] 是「選好了」這種要往下走的，畫成醒目的顏色
  */
-async function pickHuman(prompt, list, { label = shortLabel, main, note } = {}) {
+async function pickHuman(prompt, list, { label = shortLabel, main, note, back = 'B 返回' } = {}) {
   if (!list.length) return null;
   show(prompt);
   const i = await menu(list.map(label), {
@@ -1552,6 +1558,8 @@ async function pickHuman(prompt, list, { label = shortLabel, main, note } = {}) 
     },
     extra: (idx) => {
       button('▶ 看招式', 356, 160, 'RIGHT');
+      const [word, go] = [back].flat();
+      button(word, 0, 160, 'B', { left: 18, col: go ? GO : C.soft });
       const { top, rows, rowH } = UI.menu, el = elementOf(list[idx]), y = 233;
       list.slice(top, top + rows).forEach((h, k) => chip(ELEMENT_NAMES[elementOf(h)], 332, 14 + k * rowH, ELEMENT_COL[elementOf(h)]));
       let x = TEXT_X + chip(`${ELEMENT_NAMES[el]}屬性`, TEXT_X, y, ELEMENT_COL[el]) + 10;
@@ -1568,6 +1576,9 @@ async function pickHuman(prompt, list, { label = shortLabel, main, note } = {}) 
   });
   return i < 0 ? null : list[i];
 }
+
+/** 「就這樣決定」的按鈕顏色，跟下面的 B 鍵同色 */
+const GO = '#c23a62';
 
 /** 材料的說明：餵牠會怎樣 */
 function feedNote(main, mats, h) {
@@ -1738,7 +1749,8 @@ async function doSynth(recipe = null) {
     const pool = G.humans.filter((h) => h.uid !== main.uid && !mats.includes(h) && !isGod(h.species) && (!recipe || mats.length || recipeFor(main, [h]) === recipe));
     if (!pool.length) break;
     const label = (h) => star(recipeFor(main, [h]), h); // 能觸發配方的材料標星號
-    const m = await pickHuman(mats.length ? '材料 2（按 B：只用 1 隻）' : '材料 1：要餵哪一隻給他？（★ 會進化）', pool, { label, main, note: (h) => feedNote(main, mats, h) });
+    const m = await pickHuman(mats.length ? '要再加第 2 隻材料嗎？不加就按 B' : '材料 1：要餵哪一隻給他？（★ 會進化）', pool,
+      { label, main, note: (h) => feedNote(main, mats, h), back: mats.length ? ['B 選好了，開始合成', true] : 'B 返回' });
     if (!m) break;
     mats.push(m);
   }
@@ -2009,13 +2021,13 @@ async function teamScreen({ lock = false } = {}) {
     }
 
     const inTeam = at < TEAM_SLOTS, human = ind.kind === 'human';
-    const opts = inTeam ? ['看說明', '換招式', '換位置', ...(human ? [] : ['換衣服']), ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看說明', '換招式', '換上場'];
+    const opts = inTeam ? ['看說明', '招式・位置', '出場順序', ...(human ? [] : ['換衣服']), ...(human && bench.length && !lock ? ['換別隻'] : []), ...(human && !lock ? ['移出隊伍'] : [])] : ['看說明', '招式・位置', '換上場'];
     const c = opts[await menu(opts, { x: 224, y: 40, w: 160, h: 26 + opts.length * 34, rowH: 34 })];
     if (c === '看說明') await statsScreen(ind, { start: 'moves' });
-    if (c === '換招式') { scene = 'moves'; await movesScreen(ind); }
+    if (c === '招式・位置') { scene = 'moves'; await movesScreen(ind); }
     if (c === '換衣服') { scene = 'wear'; await wearScreen(ind); }
-    if (c === '換位置') {
-      const j = await pickRow(0, team.length, { title: `${nameOf(ind)}要跟誰換位置？`, start: at });
+    if (c === '出場順序') {
+      const j = await pickRow(0, team.length, { title: `${nameOf(ind)}要跟誰換順序？`, start: at });
       if (j >= 0) { [team[at], team[j]] = [team[j], team[at]]; at = j; setTeamOrder(team); }
     }
     if (c === '換別隻') {
@@ -2236,7 +2248,31 @@ function trickNote(id) {
   return null;
 }
 
-/** 選技能，回傳行動或 null（按 B 返回） */
+const MOVE_BOX = { x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 170 };
+
+/** 戰鬥中把兩招的位置對調，不花回合。先選一招，再選要跟誰換；換好回傳那一招的新位置，沒換回傳 null */
+async function moveSwap(f, start) {
+  const names = f.moves.map((m) => MOVES[m].name);
+  const ask = async (a, b, from) => {
+    const i = await menu(names, { ...MOVE_BOX, col: (k) => (k === from ? GO : C.ink), extra: () => {
+      box(132, 88, W - 132, 104);
+      text(a, 146, 118, from == null ? C.ink : GO);
+      text(b, 146, 144, C.soft);
+    } }, { start: from ?? start });
+    return i < 0 ? null : i;
+  };
+  const a = await ask('要移動哪一招？', 'A 選擇　B 返回', null);
+  if (a === null) return null;
+  const b = await ask(`「${names[a]}」`, '要跟哪一招換位置？', a);
+  if (b === null || a === b) return null;
+  for (const list of [f.moves, f.pp]) [list[a], list[b]] = [list[b], list[a]];
+  const ind = findInd(f.uid);
+  if (ind) swapMoves(ind, a, b); // 記到牠身上，下一場也是這個順序
+  sfx('ping');
+  return b;
+}
+
+/** 選技能，回傳行動或 null（按 B 返回）。連線對戰兩邊要照同一個順序算，所以途中不能換位置 */
 async function chooseMove() {
   const f = active(B.st, B.me);
   if (!hasPp(f)) {
@@ -2249,17 +2285,26 @@ async function chooseMove() {
   const foe = active(B.st, 1 - B.me);
   for (;;) {
     clearText();
-    // 招式 2×2 排在文字框；上方小框說明游標那一招有什麼用、打眼前的對手有沒有效
-    const i = await menu(f.moves.map((m) => MOVES[m].name), {
-      x: 0, y: 192, w: W, h: 96, rowH: 34, cols: 2, colW: 170,
+    // 招式 2×2 排在文字框，最下面一排是換位置；上方小框說明游標那一招有什麼用、打眼前的對手有沒有效
+    const n = f.moves.length, swap = B.st.mode !== 'pvp' && n > 1, rowH = swap ? 25 : 34;
+    const i = await menu([...f.moves.map((m) => MOVES[m].name), ...(swap ? ['換招式的位置'] : [])], {
+      ...MOVE_BOX, rowH, col: (k) => (k === n ? C.soft : C.ink),
       extra: (idx) => {
+        if (idx === n) {
+          box(132, 88, W - 132, 104);
+          text('把常用的招式，', 146, 106);
+          text('排到順手的位置。', 146, 130);
+          text('不會花掉一回合。', 146, 154, C.soft);
+          return;
+        }
         box(132, 88, W - 132, 104);
         const note = B.trick && trickNote(f.moves[idx]) ? trickNote(f.moves[idx]) : !foe.awake || MOVES[f.moves[idx]].kind !== 'attack' ? undefined : f.kind === 'animal' ? ['▲ 家畜打他最痛！傷害 ×2', C.hpG] : ['屬性對他沒有用，換家畜上！', AWAKE_COL];
         drawMoveInfo(f.moves[idx], 146, 100, W - 160, { pp: f.pp[idx], foe: foe.element, note });
-        if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * 34));
+        if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, 32 + (k % 2) * 170 + textWidth(MOVES[m].name), 208 + Math.floor(k / 2) * rowH));
       },
     }, { start });
     if (i < 0) return null;
+    if (i === n) { start = (await moveSwap(f, 0)) ?? n; continue; }
     if (f.pp[i] > 0) {
       B.used[f.slot] = f.moves[i];
       return { type: 'move', index: i };
@@ -2298,30 +2343,39 @@ async function chooseMember({ forced = false } = {}) {
   }
 }
 
-// ───────── 背包 ─────────
-const bagList = (filter) => Object.entries(G.bag).filter(([id, n]) => n > 0 && ITEMS[id] && filter(ITEMS[id])).map(([id, n]) => ({ id, n }));
+// ───────── 背包（畫面在 bag-screen.js）─────────
+const FIELD_ONLY = ['repel', 'queue', 'lure', 'bogo']; // 電梯裡用不到的
 
-/** 從背包選一個道具，回傳道具 id 或 null */
-async function chooseItem(prompt, filter, note = () => '') {
-  const list = bagList(filter);
-  if (!list.length) {
-    await say('背包裡沒有可以用的道具。');
-    return null;
-  }
-  show(prompt);
-  const i = await menu(list.map((x) => `${ITEMS[x.id].name}　×${x.n}${note(ITEMS[x.id])}`), LIST_BOX);
-  return i < 0 ? null : list[i].id;
-}
-
-/** 在地圖上用道具；at：在哪個畫面打開的（電梯裡也可以用） */
+/** 在地圖上打開背包；at：在哪個畫面打開的（電梯裡也可以用）。用掉排隊繩會回傳 { area }：馬上遇到那一區的人類 */
 async function fieldBag(at = 'world') {
-  for (;;) {
+  try { return await openBag(at); } finally {
+    closeBag();
     scene = at;
     if (at === 'lift') refreshLift();
-    const id = await chooseItem('要用什麼？（B 關閉）', (it) => it.use !== 'battle' && (at === 'world' || !['repel', 'queue', 'lure', 'bogo'].includes(it.kind)));
-    if (!id) return;
+  }
+}
+async function openBag(at) {
+  for (;;) {
+    scene = 'bag';
+    const got = await pickBag({
+      mode: 'field', tabs: ['FOOD', 'BALL', 'TOOL', 'WEAR', 'KEY'],
+      off: (it) => (it.kind === 'ball' ? `${it.desc.split('。')[0]}。遇到人類的時候才能丟。` : it.use === 'battle' ? `${it.desc}（戰鬥中才能用）` : at === 'lift' && FIELD_ONLY.includes(it.kind) ? '電梯裡用不到。' : null),
+    });
+    if (!got) return null;
+    const { id } = got;
+    if (got.tab === 'WEAR') {
+      if (id === 'CLOSET') { scene = 'wear'; await wearScreen(G.animal); save(); continue; }
+      putSet(G.animal, id === 'NONE' ? null : id);
+      save();
+      hopBag();
+      sfx(id === 'NONE' ? 'move' : 'swish');
+      continue;
+    }
+    if (got.tab === 'KEY') {
+      if (id === 'BADGES') { scene = 'badges'; await badgeScreen(); }
+      continue;
+    }
     const it = ITEMS[id];
-    if (it.kind === 'broken') { await say(it.desc); continue; }
     if (it.kind === 'repel') {
       if (G.repel > 0) { await say(`驅人噴霧的效果還有 ${G.repel} 步。`); continue; }
       G.repel = it.steps;
@@ -2335,6 +2389,7 @@ async function fieldBag(at = 'world') {
       if (!area) { await say('這裡不會有人來排。\n到會遇到人類的地方，再把繩子拉開。'); continue; }
       addItem(id, -1);
       save();
+      scene = at;
       await say('你把繩子拉開，什麼都沒有賣。\n三秒之後，已經有一個人類站在後面了。');
       return { area };
     }
@@ -2418,11 +2473,19 @@ async function fieldBag(at = 'world') {
  *   null          取消
  */
 async function battleBag(canCatch, why = '不能收服別人養的人類！') {
+  try { return await openBattleBag(canCatch, why); } finally { closeBag(); scene = 'battle'; }
+}
+async function openBattleBag(canCatch, why) {
+  const foe = canCatch && active(B.st, 1).species;
   for (;;) {
-    const foe = canCatch && active(B.st, 1).species; // 選球的時候，旁邊寫這顆球的節奏會不會亂
-    const id = await chooseItem('要用什麼？', (it) => it.use !== 'field' && it.use !== 'none', (it) => (!foe || it.kind !== 'ball' ? '' : isGod(foe) !== (it.star === 4) ? '　抓不住' : `　${RHYTHM[chaosOf(it.star, starsOf(foe))]}`));
-    if (!id) return null;
-    const it = ITEMS[id];
+    scene = 'bag';
+    const got = await pickBag({
+      mode: canCatch ? 'wild' : 'duel', tabs: ['BALL', 'FOOD', 'TOOL'], first: canCatch ? 'BALL' : 'FOOD', hide: true,
+      off: (it) => (it.use === 'field' || it.use === 'none' ? '戰鬥中不能用。' : null),
+      note: (it) => (!foe || it.kind !== 'ball' ? null : isGod(foe) !== (it.star === 4) ? ['抓不住他', C.hpR] : [RHYTHM[chaosOf(it.star, starsOf(foe))], [C.good, C.struggle, C.hpR][chaosOf(it.star, starsOf(foe))]]), // 選球的時候，寫這顆球的節奏會不會亂
+    });
+    if (!got) return null;
+    const { id } = got, it = ITEMS[id];
     if (it.kind === 'ball') {
       if (!canCatch) { await say(why); continue; }
       if (isGod(foe) && it.star < 4) { await say(`${it.name}還沒碰到祂，自己就先打開了。\n抓神，要用「神級寶貝球」。`); continue; }
@@ -2436,6 +2499,7 @@ async function battleBag(canCatch, why = '不能收服別人養的人類！') {
     const f = side.team[j];
     if (it.kind === 'revive') {
       if (f.hp > 0) { await say(`${f.name}還站得好好的。`); continue; }
+      scene = 'battle';
       addItem(id, -1);
       f.hp = Math.ceil(f.stats.hp * it.heal);
       f.status = null;
@@ -2445,6 +2509,7 @@ async function battleBag(canCatch, why = '不能收服別人養的人類！') {
     if (f.hp <= 0) { await say(`${f.name}已經倒下了，${it.name}救不回來。`); continue; }
     if (it.kind === 'cure') {
       if (!f.status) { await say(`${f.name}沒有異常狀態。`); continue; }
+      scene = 'battle';
       addItem(id, -1);
       f.status = null;
       f.sleepTurns = 0;
@@ -2453,12 +2518,14 @@ async function battleBag(canCatch, why = '不能收服別人養的人類！') {
     } else if (it.kind === 'stage') {
       if (j !== side.active) { await say('只能給場上的隊員用。'); continue; }
       if (f.stages[it.stat] >= 2) { await say('再吃也沒有效果了。'); continue; }
+      scene = 'battle';
       addItem(id, -1);
       f.stages[it.stat]++;
       sfx('heal');
       await say(`${f.name}用了${it.name}，${{ atk: '攻擊', def: '防禦', acc: '命中' }[it.stat]}提升了！`);
     } else if (it.kind === 'heal') {
       if (f.hp >= f.stats.hp) { await say(`${f.name}的體力已經是滿的。`); continue; }
+      scene = 'battle';
       addItem(id, -1);
       const nhp = Math.min(f.stats.hp, f.hp + Math.ceil(f.stats.hp * it.heal));
       f.hp = nhp;
@@ -2466,6 +2533,7 @@ async function battleBag(canCatch, why = '不能收服別人養的人類！') {
       if (j === side.active) await play([{ t: 'hp', side: 0, hp: nhp }]);
       await say(`${f.name}喝了${it.name}，體力回復了！`);
     } else {
+      scene = 'battle';
       addItem(id, -1);
       f.pp = f.moves.map((m) => MOVES[m].pp);
       const own = findInd(f.uid);
@@ -3398,6 +3466,7 @@ async function boot() {
   await Promise.all([loadFont(), loadArt(), loadScenes()]);
   loadFx(); // 特效圖在背景載入，不拖慢標題畫面
   loadBadges();
+  loadItems();
   loadWear();
   requestAnimationFrame(render);
   // 檢查美術用：網址加 ?test-battle=代號，直接跟那隻人類打
@@ -3425,5 +3494,6 @@ if (location.hash === '#debug') {
     // 直接跳到某一段來測：__cth.go(() => __cth.fn.wildBattle('TPE_PLAZA_POND'))，做完回到地圖
     fn: { wearScreen: async (ind) => { scene = 'wear'; await wearScreen(ind ?? G.animal); }, wearGifts, teamScreen, wildBattle, speciesDex, trainerBattle, rivalTalk, finale, playCard, tangTalk, ranchMenu, shopMenu, trainerTalk, sideStory, petTalk, clawTalk, careerTalk, talk, arrive, playStage, playStory, climb, lastChoice, topOfTower },
     go: async (f) => { await f(); scene = 'world'; },
+    play: (f) => { OW.jump = f; }, // 站在地圖上時用這個：演完才回到地圖，按鍵不會兩邊都收到
   };
 }

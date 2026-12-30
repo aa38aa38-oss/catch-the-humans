@@ -298,7 +298,7 @@ export const UI = { text: null, menu: null, hot: [] };
 export const hot = (x, y, w, h, key) => UI.hot.push({ x, y, w, h, key });
 cv.addEventListener('pointerdown', (e) => {
   const x = (e.offsetX * W) / cv.clientWidth, y = (e.offsetY * H) / cv.clientHeight;
-  const b = UI.hot.find((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+  const b = UI.hot.findLast((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h); // 後面畫的疊在上面，先算它
   if (b) { e.preventDefault(); emit(b.key); }
 });
 export const TEXT_X = 18, TEXT_W = W - 36;
@@ -381,7 +381,7 @@ export function show(text, width = TEXT_W) {
 export const clearText = () => (UI.text = null);
 
 /**
- * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?, side?}；{hidden: true} 只管按鍵，清單由場景自己畫
+ * 選單。box: {x, y, w, h, rowH, cols?, colW?, rows?, extra?, side?, col?(第幾項) 字的顏色, keys? 另外要接的鍵}；{hidden: true} 只管按鍵，清單由場景自己畫
  * side(M)：單排清單按 ▶ 打開的頁（例如看招式）。先收起清單，看完放回來；要換游標位置就改 M.index、M.top
  * 回傳選到的索引；按 B 取消回傳 -1。guard：打開後先不理按鍵幾毫秒（前一個畫面還在連按 A 時才不會誤選）
  */
@@ -401,12 +401,18 @@ export function menu(items, box, { cancel = true, start = 0, guard = 0 } = {}) {
         if (to !== i) { M.index = to; sfx('move'); return; }
         k = 'A';
       }
+      if (M.keys?.includes(k)) { // 呼叫的人自己要處理的鍵（例如背包的 ◀▶ 換分類）：回傳鍵的名字
+        waiters.delete(f);
+        UI.menu = null;
+        return res(k);
+      }
       if (k === 'UP') i -= cols;
       if (k === 'DOWN') i += cols;
       if (cols > 1 && k === 'LEFT') i -= 1;
       if (cols > 1 && k === 'RIGHT') i += 1;
       if (i !== M.index) {
         if (cols === 1) i = (i + n) % n;
+        else if (i >= n && k === 'DOWN' && Math.floor(M.index / cols) < Math.floor((n - 1) / cols)) i = n - 1; // 最後一排沒有排滿：停在最後一個
         else if (i < 0 || i >= n) i = M.index;
         if (i !== M.index) sfx('move');
         M.index = i;
@@ -553,7 +559,6 @@ export function chip(label, x, y, col) {
   text(label, x + 4, y + 1, '#ffffff');
   return w;
 }
-/** 畫面上的按鈕：手指點，或按 key 那個鍵都可以。right：右邊對齊哪裡；點得到的範圍比看起來大一圈 */
 /** 星級：深色底的一排黃星星。回傳寬度 */
 export function starTag(n, x, y) {
   const w = n * 13 + 9;
@@ -568,9 +573,10 @@ export function starTag(n, x, y) {
   return w;
 }
 
-export function button(label, right, y, key) {
-  const w = textWidth(label) + 14, x = right - w;
-  ctx.fillStyle = C.ink;
+/** 畫面上的按鈕：手指點，或按 key 那個鍵都可以。right：右邊對齊哪裡（給 left 就改成對齊左邊）；點得到的範圍比看起來大一圈 */
+export function button(label, right, y, key, { col = C.ink, left = null } = {}) {
+  const w = textWidth(label) + 14, x = left ?? right - w;
+  ctx.fillStyle = col;
   ctx.beginPath(); ctx.roundRect(x, y, w, 22, 5); ctx.fill();
   text(label, x + 7, y + 3, '#ffffff');
   hot(x - 12, y - 8, w + 24, 38, key);
@@ -594,6 +600,7 @@ export function drawText() {
     ctx.moveTo(292, 264); ctx.lineTo(304, 264); ctx.lineTo(298, 271);
     ctx.fill();
   }
+  if (T.arrow) hot(0, 192, W, 96, 'A'); // 等翻頁的時候，點文字框也可以翻
 }
 export function drawMenu() {
   const M = UI.menu;
@@ -603,14 +610,16 @@ export function drawMenu() {
     M.items.forEach((it, i) => {
       const x = M.x + 30 + (i % M.cols) * M.colW;
       const y = M.y + 16 + Math.floor(i / M.cols) * M.rowH;
-      text(it, x, y);
+      text(it, x, y, M.col?.(i));
       if (i === M.index) cursor(x - 14, y);
+      hot(x - 22, y + 8 - M.rowH / 2, M.colW, M.rowH, `PICK${i}`);
     });
   } else {
     M.items.slice(M.top, M.top + M.rows).forEach((it, i) => {
       const y = M.y + 14 + i * M.rowH;
-      text(it, M.x + 30, y);
+      text(it, M.x + 30, y, M.col?.(M.top + i));
       if (M.top + i === M.index) cursor(M.x + 16, y);
+      hot(M.x + 4, y + 8 - M.rowH / 2, M.w - 8, M.rowH, `PICK${M.top + i}`); // 手指點一下選到這一列，再點一下就是決定
     });
     if (M.items.length > M.rows) {
       const total = M.items.length;

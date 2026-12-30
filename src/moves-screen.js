@@ -1,13 +1,13 @@
 // 換招式畫面：左邊是帶上場的 4 招和存起來的招式，右邊是說明。
-// 用在兩個地方：隊伍選單的「換招式」（movesScreen）、滿 4 招時學新招（learnScreen）。
+// 用在兩個地方：隊伍選單的「招式・位置」（movesScreen，也用來調整戰鬥選單裡的位置）、滿 4 招時學新招（learnScreen）。
 // 學過的招都會留著，所以這裡不管怎麼選都不會弄丟招式。
-import { W, H, ctx, C, FONT, UI, ELEMENT_COL, GRADE_COL, box, text, chip, cursor, sprite, wrap, menu, sfx, say, clearText } from './ui.js';
+import { W, H, ctx, C, FONT, UI, ELEMENT_COL, GRADE_COL, box, text, chip, cursor, sprite, wrap, menu, sfx, say, clearText, hot } from './ui.js';
 import { ELEMENT_NAMES } from './elements.js';
 import { MOVES, HUMANS, gradeOf } from './data/index.js';
 import { MOVE_SLOTS, nameOf, swapMoves, gainMove } from './individual.js';
 import { drawMoveInfo } from './help.js';
 
-const LW = 152, X = LW + 12, CW = W - X - 12; // 左欄寬、右欄文字的左邊和寬度
+const LW = 162, X = LW + 12, CW = W - X - 12; // 左欄寬、右欄文字的左邊和寬度
 const ROWS = 5; // 存起來的一次看得到幾招
 const STORE = 'STORE'; // 學新招時多的一列：先存起來
 
@@ -19,6 +19,14 @@ const ta = (ind) => (ind.kind === 'human' ? '他' : '牠'); // 人類用「他�
 const rowsOf = (ind) => [...Array.from({ length: MOVE_SLOTS }, (_, i) => ind.moves[i] ?? null), ...ind.stock];
 const rowY = (i) => (i < MOVE_SLOTS ? 36 + i * 23 : V.fresh ? 184 : 160 + (i - MOVE_SLOTS - V.top) * 23);
 const ppOf = (i) => (i < MOVE_SLOTS ? V.ind.pp?.[i] : V.ind.stockPp?.[V.rows[i]]) ?? MOVES[V.rows[i]].pp;
+
+/** 四格小圖：這一招在戰鬥選單的哪個位置（左上、右上、左下、右下） */
+function spot(i, x, y) {
+  for (let k = 0; k < 4; k++) {
+    ctx.fillStyle = k === i ? '#c23a62' : '#cfcbbb';
+    ctx.fillRect(x + (k % 2) * 7, y + Math.floor(k / 2) * 6, 6, 5);
+  }
+}
 
 function drawList(now) {
   const { ind, rows, fresh, from, to, first, index } = V, stored = rows.length - MOVE_SLOTS;
@@ -44,9 +52,11 @@ function drawList(now) {
       ctx.fillRect(9, y - 3, LW - 18, 22);
     }
     ctx.globalAlpha = i >= from && i < to ? 1 : 0.35; // 現在不能選的變淡
-    text(m === STORE ? '先存起來' : m ? MOVES[m].name : '（空位）', 26, y, m ? C.ink : C.soft);
+    if (i < MOVE_SLOTS && m) spot(i, 23, y + 3);
+    text(m === STORE ? '先存起來' : m ? MOVES[m].name : '（空位）', i < MOVE_SLOTS ? 41 : 26, y, m ? C.ink : C.soft);
     ctx.globalAlpha = 1;
-    if (i === index) cursor(13, y);
+    if (i === index) cursor(12, y);
+    if (UI.menu?.hidden && i >= from && i < to) hot(8, y - 4, LW - 16, 23, `PICK${i - from}`);
   });
   if (!fresh && stored > ROWS) {
     const h = ROWS * 23 - 5;
@@ -83,7 +93,7 @@ export function drawMoves(now) {
     else {
       ctx.fillStyle = '#ece8dc';
       ctx.fillRect(X - 5, 100, CW + 10, 88);
-      const tip = fresh ? `四招都不動，新招先收好。\n想用的時候，到「隊伍」選${ta(ind)}，再選「換招式」。` : rows[off] === null ? '這格是空的，直接帶上場。' : '再選一招，兩招就會互換。';
+      const tip = fresh ? `四招都不動，新招先收好。\n想用的時候，到「隊伍」選${ta(ind)}，再選「招式・位置」。` : rows[off] === null ? '這格是空的，直接帶上場。' : '再選一招，兩招就會互換。';
       wrap(tip, CW).forEach((l, i) => text(l, X, 106 + i * 21, C.soft));
     }
   } else {
@@ -119,7 +129,7 @@ function glow(...rows) {
   V.glow = { rows, until: performance.now() + 700 };
 }
 
-/** 隊伍選單的「換招式」：選一招，再選另一招，兩招互換。scene 由呼叫的人切換 */
+/** 隊伍選單的「招式・位置」：選一招，再選另一招，兩招互換。scene 由呼叫的人切換 */
 export async function movesScreen(ind) {
   clearText();
   V = { ind, rows: rowsOf(ind), index: 0, from: 0, to: 0, top: 0, first: null, fresh: null, glow: null, tip: '' };
@@ -128,14 +138,14 @@ export async function movesScreen(ind) {
     V.rows = rowsOf(ind);
     V.first = null;
     const n = V.rows.length;
-    at = await pick(0, n, { start: at, tip: '要換哪一招？\n帶上場最多 4 招。\nA 選擇　B 返回' });
+    at = await pick(0, n, { start: at, tip: '選兩招，就會互換位置。\n小格子是戰鬥時的位置。\nA 選擇　B 返回' });
     if (at < 0) break;
     const stored = at >= MOVE_SLOTS, id = V.rows[at];
     if (!id && n === MOVE_SLOTS) continue; // 空位，也沒有存起來的招可以放
     V.first = at;
     const to = await pick(0, stored ? MOVE_SLOTS : n, {
       start: stored ? 0 : n > MOVE_SLOTS ? MOVE_SLOTS : at,
-      tip: `${stored ? '要換下哪一招？\n換下的會存起來。' : id ? `要跟哪一招互換？\n${n > MOVE_SLOTS ? '換下的會存起來。' : '可以調整招式的順序。'}` : '要帶哪一招上場？\n'}\nA 決定　B 取消`,
+      tip: `${stored ? '要換下哪一招？\n換下的會存起來。' : id ? `要跟哪一招互換？\n${n > MOVE_SLOTS ? '換下的會存起來。' : '戰鬥時的位置會跟著換。'}` : '要帶哪一招上場？\n'}\nA 決定　B 取消`,
     });
     if (to < 0 || to === at) continue;
     const other = V.rows[to];
@@ -185,5 +195,5 @@ export async function learnMove(ind, id, { enter, leave }) {
   const off = await learnScreen(ind, id);
   leave();
   if (off) sfx('ping');
-  await say(off ? `「${mv}」換上場了！\n「${MOVES[off].name}」存起來，之後可以換回來。` : `「${mv}」先存起來了。\n想用的時候：隊伍 → 選${ta(ind)} → 換招式。`);
+  await say(off ? `「${mv}」換上場了！\n「${MOVES[off].name}」存起來，之後可以換回來。` : `「${mv}」先存起來了。\n想用的時候：隊伍 → 選${ta(ind)} → 招式・位置。`);
 }

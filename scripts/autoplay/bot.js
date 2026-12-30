@@ -28,16 +28,20 @@ const choose = (n) => { UI.menu.index = n; tap('z'); };
 const find = (M, re) => M.items.findIndex((x) => re.test(typeof x === 'string' ? x : JSON.stringify(x)));
 const FIRST = [/^新遊戲$/, /就是牠/, /便當|休息|泡|喝|坐|吃|好啊|進去/, /救牠/, /^挑戰$/, /再比一場/, /下樓/, /讓他去/, /還是要丟/, /快速收服/, /^開門$/, /^合成$/, /現在穿上/];
 const LAST = [/換牠上場/, /去換衣服/, /投錢/, /進場/, /再走一次/];
-let lastB = null, foeUid = null, turns = 0, throws = 0;
+let lastB = null, foeUid = null, turns = 0, throws = 0, flips = 0;
 function onMenu(M) {
   const items = M.items.map(String), key = items.join('｜').replace(/\d+/g, '#').slice(0, 90);
   if (items[0] === '技能') return onBattle(M);
   bot.menus[key] = (bot.menus[key] ?? 0) + 1;
   if (cth.scene === 'title') { const n = find(M, opts.resume ? /繼續/ : /新遊戲|重新開始/); return choose(Math.max(0, n)); }
   if (cth.scene === 'battle' && M.cols === 2) return choose(plan?.type === 'move' ? plan.index : bestMove());
-  if (cth.scene === 'battle' && plan?.type === 'item' && find(M, /雞精/) >= 0) return choose(find(M, /雞精/));
-  if (cth.scene === 'battle' && plan?.type === 'item' && find(M, / Lv\d+ /) >= 0) { plan = null; return choose(cth.battle.st.sides[0].active); }
-  if (cth.scene === 'battle' && find(M, /球　×/) >= 0) return choose(bestBall(M));
+  if (cth.scene === 'bag') { // 背包有分頁：這一頁沒有要的東西就往右翻
+    if (find(M, / Lv\d+ /) >= 0) { plan = null; return choose(cth.battle.st.sides[0].active); }
+    const want = plan?.type === 'item' ? find(M, /雞精/) : find(M, /球　×/) >= 0 ? bestBall(M) : -1;
+    if (want >= 0) { flips = 0; return choose(want); }
+    if (++flips > 6) { flips = 0; plan = null; return tap('x'); }
+    return tap('ArrowRight');
+  }
   if (cth.scene === 'battle' && find(M, / Lv\d+ /) >= 0 && plan?.type === 'switch') { const k = plan.slot; plan = null; return choose(k); }
   if (cth.scene === 'battle' && find(M, / Lv\d+ /) >= 0 && !opts.cheat) return choose(bestSlot());
   if (cth.scene === 'battle' && find(M, / Lv\d+ /) >= 0) { const st = cth.battle.st, i = st.sides[0].team.findIndex((f, k) => f.hp > 0 && k !== st.sides[0].active); return choose(Math.max(0, i)); }

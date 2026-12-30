@@ -681,6 +681,7 @@ export async function explore() {
   try {
     for (;;) {
       await new Promise((r) => requestAnimationFrame(r));
+      if (OW.jump) { const run = OW.jump; OW.jump = null; return { type: 'jump', run }; } // 自動測試用：從地圖上直接跳去演某一段
       const m = currentMap();
       const k = keys.shift();
       if (k === 'B') return { type: 'menu' };
