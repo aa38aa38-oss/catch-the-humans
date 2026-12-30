@@ -2433,9 +2433,9 @@ async function chooseMove() {
           text('不會花掉一回合。', 146, y + 36, C.soft);
           return;
         }
-        const y = tipBox(98);
+        const y = tipBox(90); // 再高就會蓋到對手的腳
         const note = B.trick && trickNote(f.moves[idx]) ? trickNote(f.moves[idx]) : !foe.awake || MOVES[f.moves[idx]].kind !== 'attack' ? undefined : f.kind === 'animal' ? ['▲ 家畜打他最痛！傷害 ×2', C.hpG] : ['屬性對他沒有用，換家畜上！', AWAKE_COL];
-        drawMoveInfo(f.moves[idx], 146, y + 12, W - 160, { pp: f.pp[idx], foe: foe.element, note, tight: true });
+        drawMoveInfo(f.moves[idx], 146, y + 9, W - 160, { pp: f.pp[idx], foe: foe.element, note, tight: true });
         if (!foe.awake) f.moves.forEach((m, k) => drawMark(m, foe.element, MOVE_BOX.padX + 2 + (k % 2) * MOVE_BOX.colW + textWidth(MOVES[m].name), TALK.y + MOVE_BOX.padY + Math.floor(k / 2) * MOVE_BOX.rowH));
       },
     }, { start });

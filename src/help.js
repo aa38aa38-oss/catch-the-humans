@@ -16,7 +16,7 @@ export function drawMoveInfo(id, x, y, w, { pp, foe, note, left, tight } = {}) {
   text(moveStats(id), sx, y + 1);
   text(pp === undefined ? `PP${m.pp}` : `${pp}/${m.pp}`, x + w, y + 1, pp === 0 ? C.hpR : C.soft, FONT, 'right');
   if (left !== undefined) return text(describeMove(id), left, y + 22); // 說明從最左邊寫起，一行放得下 21 個字（battle.test.mjs 會檢查）
-  const [d, last] = tight ? [21, 60] : [24, 64];
+  const [d, last] = tight ? [20, 57] : [24, 64];
   wrap(describeMove(id), w).slice(0, 2).forEach((l, i) => text(l, x, y + d + i * 19));
   if (note) text(note[0], x, y + last, note[1]);
   if (note || foe === undefined) return;
